@@ -1,8 +1,10 @@
 import { type ResourceNode, resources, type Skill, type Station, type WorldMap } from '@rpg/content';
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
+import { WATER_LEVEL } from './terrain.ts';
 
-const SEA_LEVEL = -0.22;
+/** Just over the water, to be seen. */
+const SEA_LEVEL = WATER_LEVEL + 0.03;
 const STONE = 0x77716c;
 /** What shines in each kind of place, or swims in it. */
 const COLORS: Record<string, number> = {

@@ -57,7 +57,7 @@ function showStatus(status: ConnectionStatus | 'loading' | 'failed' | 'unreachab
   reload.hidden = !['outdated', 'failed', 'unreachable', 'taken', 'signed_out'].includes(status);
 }
 
-function start(stage: Stage, state: WorldState): void {
+function start(stage: Stage, state: WorldState): Orders {
   const url = new URL('/ws', location.href);
   url.protocol = location.protocol === 'https:' ? 'wss:' : 'ws:';
   const toast = createToast(element('toast'));
@@ -114,6 +114,7 @@ function start(stage: Stage, state: WorldState): void {
     requestAnimationFrame(refresh);
   };
   refresh();
+  return orders;
 }
 
 function showDebug({ info }: Stage, { self, entities }: WorldState): void {
@@ -139,9 +140,11 @@ async function play(): Promise<void> {
   showStatus('loading');
   const state = new WorldState();
   const stage = await Stage.load(canvas, worldMap, state);
-  // Lets the browser tests click on a tile and look at what the page knows.
-  if (debugging) Object.assign(window, { rpg: { state, screenOf: (tile: Tile) => stage.screenOf(tile) } });
-  start(stage, state);
+  const orders = start(stage, state);
+  // Lets the browser tests click on a tile, cross the map and look at what the page knows.
+  if (debugging) {
+    Object.assign(window, { rpg: { state, orders, screenOf: (tile: Tile) => stage.screenOf(tile) } });
+  }
 }
 
 showWorld(false);

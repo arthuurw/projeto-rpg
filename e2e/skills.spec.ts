@@ -40,7 +40,7 @@ async function buy(page: Page, ...names: string[]): Promise<void> {
 test('from the vein to the weapon in hand', async ({ page }) => {
   await newcomer(page);
   await buy(page, 'Picareta', 'Martelo');
-  await walk(page, { x: 57, y: 40 }, { x: 66, y: 34 }, { x: 71, y: 26 }, { x: 71, y: 23 });
+  await walk(page, { x: 71, y: 23 });
 
   await clickTile(page, { x: 70, y: 21 }, 5);
   await expect(page.locator('#activity')).toHaveText(/Veio de cobre: (trabalhando|esgotado)/);
@@ -51,7 +51,7 @@ test('from the vein to the weapon in hand', async ({ page }) => {
   await expect(page.locator('#skills')).toContainText('Mineração2');
   await page.getByRole('button', { name: 'Mochila' }).click();
 
-  await walk(page, { x: 71, y: 26 }, { x: 66, y: 34 }, { x: 57, y: 40 }, { x: 51, y: 41 });
+  await walk(page, { x: 51, y: 41 });
   await clickTile(page, { x: 50, y: 39 }, 12);
   await expect(page.locator('#counter-title')).toHaveText('Bigorna');
   await make(page, 'Barra de ferro');
@@ -69,12 +69,12 @@ test('from the vein to the weapon in hand', async ({ page }) => {
 test('from the pier to the dish, or to the ashes', async ({ page }) => {
   await newcomer(page);
   await buy(page, 'Linha de pesca');
-  await walk(page, { x: 40, y: 48 }, { x: 27, y: 42 }, { x: 20, y: 38 }, { x: 14, y: 38 });
+  await walk(page, { x: 14, y: 38 });
   await clickTile(page, { x: 13, y: 40 });
   await expect(page.locator('#activity')).toHaveText('Cardume de sardinhas: trabalhando…');
   await expect(carried(page, 'Sardinha crua')).toHaveCount(3, { timeout: 120_000 });
 
-  await walk(page, { x: 20, y: 38 }, { x: 27, y: 42 }, { x: 31, y: 47 }, { x: 39, y: 46 });
+  await walk(page, { x: 39, y: 46 });
   await clickTile(page, { x: 38, y: 44 }, 12);
   await expect(page.locator('#counter-title')).toHaveText('Forno da taverna');
   const raw = await carried(page, 'Sardinha crua').count();

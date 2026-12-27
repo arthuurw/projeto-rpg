@@ -7,7 +7,7 @@ import { GroundItems } from './ground-items.ts';
 import { Orbit } from './orbit.ts';
 import { loadScenery } from './scenery.ts';
 import { Sharpness } from './sharpness.ts';
-import { createTerrain, type TerrainView } from './terrain.ts';
+import { createTerrain, type TerrainView, WATER_LEVEL } from './terrain.ts';
 import { Workplaces } from './workplaces.ts';
 
 const SKY = 0xa9cbd8;
@@ -127,7 +127,9 @@ export class Stage {
 
   /** Where a tile is on the page, for tests to click on. */
   screenOf({ x, y }: Tile): { x: number; y: number } {
-    const point = new THREE.Vector3(x, this.terrain.heightAt(x, y), y).project(this.camera);
+    // Of a tile at sea, what one sees is the water.
+    const surface = Math.max(WATER_LEVEL, this.terrain.heightAt(x, y));
+    const point = new THREE.Vector3(x, surface, y).project(this.camera);
     const { left, top, width, height } = this.renderer.domElement.getBoundingClientRect();
     return { x: left + ((point.x + 1) / 2) * width, y: top + ((1 - point.y) / 2) * height };
   }

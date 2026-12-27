@@ -1,5 +1,5 @@
 verified_sha: b4abb0dd20583511fd4eb9ca1670ca273f0c261a
-fix_pass_sha: 33b64618ecb44a158a3d111874f3fba7ab94b373
+fix_pass_sha: 20826faef9f5c494902afd63043b8896739f29b3
 
 # Revisão: Inventory (OPE-7, OPE-8)
 

@@ -43,6 +43,7 @@ Atualize cada issue ao começar e ao integrar, com o link do pull request, e cor
 - PostgreSQL: já instalado, mas desligado; `service postgresql start`. Na primeira vez, defina a senha: `su postgres -c "psql -c \"ALTER USER postgres PASSWORD 'postgres'\""`.
 - GitHub: `gh pr` é recusado; use `gh api repos/arthuurw/projeto-rpg/...`.
 - Documentação em site bloqueado: leia a fonte oficial no GitHub, como `github/docs` e `discord/discord-api-docs`.
+- Integração contínua vermelha: leia no log o estado da página antes de supor causa, e não repita a execução na esperança de passar. A máquina de lá desenha a poucos quadros por segundo; `taskset -c 0,1` aproxima daqui.
 - Sem placa de vídeo: confira chamadas de desenho e triângulos, nunca conclua sobre quadros por segundo. Teste de navegador espera a condição, não um tempo fixo; antes de integrar um teste novo, repita-o com `--repeat-each 10`.
 
 ## Guardas

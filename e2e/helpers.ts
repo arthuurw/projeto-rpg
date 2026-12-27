@@ -20,8 +20,20 @@ interface Tile {
 
 /** Clicks on a tile of the world; the page has to be open with `?debug`. */
 export async function clickTile(page: Page, tile: Tile, above = 0): Promise<void> {
-  const { x, y } = await page.evaluate((t) => Reflect.get(window, 'rpg').screenOf(t), tile);
-  await page.mouse.click(x, y - above);
+  const find = (): Promise<Tile> =>
+    page.evaluate((t) => {
+      const { x, y } = Reflect.get(window, 'rpg').screenOf(t);
+      return { x: Math.round(x), y: Math.round(y) };
+    }, tile);
+  // The camera glides after the player, and a tile found on the way is somewhere else by the click.
+  let at = await find();
+  await expect(async () => {
+    const before = at;
+    await page.waitForTimeout(250);
+    at = await find();
+    expect(at).toEqual(before);
+  }).toPass({ timeout: 20_000 });
+  await page.mouse.click(at.x, at.y - above);
 }
 
 export function whereIs(page: Page): Promise<Tile> {
@@ -31,16 +43,12 @@ export function whereIs(page: Page): Promise<Tile> {
   });
 }
 
-/** Walks through each of the stops, clicking as far as the screen shows at a time. */
-export async function walk(page: Page, ...stops: Tile[]): Promise<void> {
-  for (const stop of stops) {
-    await expect(async () => {
-      const at = await whereIs(page);
-      const reach = (distance: number, most: number) => Math.max(-most, Math.min(most, distance));
-      const next = { x: at.x + reach(stop.x - at.x, 6), y: at.y + reach(stop.y - at.y, 4) };
-      if (next.x !== at.x || next.y !== at.y) await clickTile(page, next);
-      await expect.poll(() => whereIs(page), { timeout: 6000 }).toEqual(next);
-      expect(next).toEqual(stop);
-    }).toPass({ timeout: 90_000 });
-  }
+/** Goes to a tile however far it is; clicking all the way there is for the tests about walking. */
+export async function walk(page: Page, target: Tile): Promise<void> {
+  await expect(async () => {
+    const from = await whereIs(page);
+    await page.evaluate((t) => Reflect.get(window, 'rpg').orders.go({ action: 'walk', target: t }), target);
+    const steps = Math.max(Math.abs(target.x - from.x), Math.abs(target.y - from.y));
+    await expect.poll(() => whereIs(page), { timeout: 5000 + steps * 600 }).toEqual(target);
+  }).toPass({ timeout: 90_000 });
 }
