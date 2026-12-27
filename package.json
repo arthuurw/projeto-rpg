@@ -20,13 +20,21 @@
     "typecheck": "npm run typecheck --workspaces --if-present && tsc -p tsconfig.json",
     "test": "vitest run",
     "check": "npm run lint && npm run typecheck && npm run test",
-    "e2e": "npm run build && playwright test"
+    "e2e": "npm run build && playwright test",
+    "load": "npm run build && node tools/load/main.ts"
   },
   "devDependencies": {
     "@biomejs/biome": "2.6.12",
+    "@gltf-transform/core": "4.5.1",
+    "@gltf-transform/extensions": "4.5.1",
+    "@gltf-transform/functions": "4.5.1",
     "@playwright/test": "1.63.0",
+    "@rpg/content": "0.0.0",
+    "@rpg/protocol": "0.0.0",
     "@types/node": "22.20.8",
+    "@types/ws": "8.18.2",
     "typescript": "7.1.2",
-    "vitest": "5.1.2"
+    "vitest": "5.1.2",
+    "ws": "8.23.4"
   }
 }

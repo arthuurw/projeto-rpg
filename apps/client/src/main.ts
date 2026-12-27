@@ -1,9 +1,15 @@
 import './style.css';
-import { type ConnectionState, connect, type Socket } from './connection.ts';
-import { pickLanguage, texts } from './i18n.ts';
+import { type Tile, worldMap } from '@rpg/content';
+import { type ConnectionStatus, connect, type Socket } from './connection.ts';
+import { contentText, pickLanguage, translator } from './i18n.ts';
+import { createMinimap } from './minimap.ts';
+import { randomUuid } from './random-uuid.ts';
+import { Stage } from './render/stage.ts';
+import { WorldState } from './world-state.ts';
 
 const language = pickLanguage(navigator.language);
-const text = texts[language];
+const text = translator(language);
+const debugging = new URLSearchParams(location.search).has('debug');
 
 function element<T extends HTMLElement>(id: string): T {
   const found = document.getElementById(id);
@@ -11,25 +17,81 @@ function element<T extends HTMLElement>(id: string): T {
   return found as T;
 }
 
-const status = element('status');
-const tickRow = element('tick-row');
-const tick = element('tick');
+/** Rewriting the same text would make screen readers announce it again. */
+function setText(target: HTMLElement, value: string): void {
+  if (target.textContent !== value) target.textContent = value;
+}
+
+const canvas = element<HTMLCanvasElement>('world');
+const minimap = element<HTMLCanvasElement>('minimap');
 const reload = element<HTMLButtonElement>('reload');
 
 document.documentElement.lang = language;
-element('tick-label').textContent = text.tick;
-reload.textContent = text.reload;
+canvas.ariaLabel = text('world');
+minimap.ariaLabel = text('minimap');
+element('tick-label').textContent = text('tick');
+reload.textContent = text('reload');
 reload.addEventListener('click', () => location.reload());
 
-function render(state: ConnectionState): void {
-  const label = text[`status.${state.status}`];
-  // Rewriting the same text would make screen readers announce it on every tick.
-  if (status.textContent !== label) status.textContent = label;
-  tickRow.hidden = state.status !== 'online';
-  reload.hidden = state.status !== 'outdated';
-  if (state.status === 'online') tick.textContent = String(state.tick);
+function showStatus(status: ConnectionStatus | 'loading' | 'failed'): void {
+  const online = status === 'online';
+  const label = text(`status.${status}`);
+  setText(element('status'), online ? label : '');
+  element('tick-row').hidden = !online;
+  element('connection').hidden = !online;
+  element('notice').hidden = online;
+  setText(element('notice-text'), online ? '' : label);
+  reload.hidden = !['outdated', 'failed', 'taken'].includes(status);
 }
 
-const url = new URL('/ws', location.href);
-url.protocol = location.protocol === 'https:' ? 'wss:' : 'ws:';
-connect({ open: () => new WebSocket(url) as Socket, onState: render });
+function start(stage: Stage, state: WorldState): void {
+  const url = new URL('/ws', location.href);
+  url.protocol = location.protocol === 'https:' ? 'wss:' : 'ws:';
+  let seq = 0;
+  const send = connect({
+    open: () => new WebSocket(url) as Socket,
+    tab: randomUuid(),
+    onStatus: showStatus,
+    onMessage: (message) => state.apply(message),
+  });
+  stage.onPick = (target) => send({ type: 'intent', seq: ++seq, action: 'walk', target });
+
+  const drawMinimap = createMinimap(minimap, worldMap);
+  const refresh = () => {
+    const { self } = state;
+    if (self) {
+      setText(element('region'), contentText(language, `region.${worldMap.regionAt(self.x, self.y).id}`));
+      setText(element('tick'), String(state.tick));
+      drawMinimap(state);
+    }
+    if (debugging) showDebug(stage, state);
+    requestAnimationFrame(refresh);
+  };
+  refresh();
+}
+
+function showDebug({ info }: Stage, { self, entities }: WorldState): void {
+  element('debug').hidden = false;
+  setText(
+    element('debug'),
+    [
+      `fps ${info.fps.toFixed(0)}`,
+      `calls ${info.calls}`,
+      `triangles ${info.triangles}`,
+      `entities ${entities.size}`,
+      `tile ${self?.x},${self?.y}`,
+    ].join('\n'),
+  );
+}
+
+showStatus('loading');
+try {
+  const state = new WorldState();
+  const stage = await Stage.load(canvas, worldMap, state);
+  // Lets the browser tests click on a tile and look at what the page knows.
+  if (debugging) Object.assign(window, { rpg: { state, screenOf: (tile: Tile) => stage.screenOf(tile) } });
+  start(stage, state);
+} catch (error) {
+  console.error(error);
+  showStatus('failed');
+}

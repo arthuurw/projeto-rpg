@@ -1,5 +1,5 @@
 import { expect, test } from '@playwright/test';
-import { startServer } from './server.ts';
+import { startServer } from '../tools/server-process.ts';
 
 test('the page connects, follows the tick and survives a restart', async ({ page }) => {
   const server = await startServer();
@@ -13,7 +13,7 @@ test('the page connects, follows the tick and survives a restart', async ({ page
   await expect(page.getByText('Sem conexão. Tentando de novo…')).toBeVisible();
   await expect(tick).toBeHidden();
 
-  const restarted = await startServer(server.port);
+  const restarted = await startServer({ port: server.port });
   await expect(page.getByText('Conectado', { exact: true })).toBeVisible({ timeout: 15_000 });
   await expect(tick).toBeVisible();
   await restarted.stop();

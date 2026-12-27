@@ -28,6 +28,7 @@ jobs:
       - run: npm run check
       - run: npx playwright install --with-deps --only-shell chromium
       - run: npm run e2e
+      - run: npm run load -- --bots 100 --seconds 20
 
   security:
     runs-on: ubuntu-latest

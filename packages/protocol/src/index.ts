@@ -1,28 +1,71 @@
 import { z } from 'zod';
 
+// Zod compiles validators with `new Function` when it can; the page's security policy forbids that, and
+// even probing for it is reported in the console.
+z.config({ jitless: true });
+
 /** Bumped whenever a client built before the change could no longer play. */
-export const PROTOCOL_VERSION = 1;
+export const PROTOCOL_VERSION = 2;
 
 /** Largest message a client may send, in bytes. */
 export const MAX_CLIENT_MESSAGE_BYTES = 4096;
 
 const count = z.int().nonnegative();
+const tile = z.object({ x: z.int(), y: z.int() });
 
-export const helloSchema = z.object({ type: z.literal('hello'), protocol: count });
+const helloSchema = z.object({
+  type: z.literal('hello'),
+  protocol: count,
+  /** `CONTENT_VERSION` the page was built with. Absent in pages older than protocol 2. */
+  content: z.string().max(64).optional(),
+  /** Random, one per page load: lets a page that lost its connection take its own player back. */
+  tab: z.uuid().optional(),
+});
 
-export const clientMessageSchema = z.discriminatedUnion('type', [helloSchema]);
+const intentSchema = z.object({
+  type: z.literal('intent'),
+  /** Grows with each intent the client sends. */
+  seq: count,
+  action: z.literal('walk'),
+  target: tile,
+});
 
-export const closingReasonSchema = z.enum(['version_mismatch', 'maintenance']);
+const clientMessageSchema = z.discriminatedUnion('type', [helloSchema, intentSchema]);
 
-export const serverMessageSchema = z.discriminatedUnion('type', [
-  z.object({ type: z.literal('welcome'), tick: count, tickMs: z.int().positive() }),
-  z.object({ type: z.literal('tick'), tick: count }),
-  z.object({ type: z.literal('closing'), reason: closingReasonSchema }),
+const entitySchema = z.object({ id: z.string(), kind: z.literal('player'), x: z.int(), y: z.int() });
+
+const serverMessageSchema = z.discriminatedUnion('type', [
+  z.object({
+    type: z.literal('welcome'),
+    tick: count,
+    tickMs: z.int().positive(),
+    /** Id of the receiver's own player, which is also in `entities`. */
+    self: z.string(),
+    entities: z.array(entitySchema),
+  }),
+  z.object({
+    type: z.literal('tick'),
+    tick: count,
+    /** The last intent this tick took into account, when there was one. */
+    ack: count.optional(),
+    enter: z.array(entitySchema),
+    /** Tiles each entity went through during the tick, in order. */
+    move: z.array(z.object({ id: z.string(), steps: z.array(z.tuple([z.int(), z.int()])).min(1) })),
+    leave: z.array(z.string()),
+  }),
+  z.object({ type: z.literal('rejected'), seq: count, reason: z.enum(['out_of_map']) }),
+  z.object({
+    type: z.literal('closing'),
+    reason: z.enum(['version_mismatch', 'maintenance', 'session_taken']),
+  }),
 ]);
 
 export type ClientMessage = z.infer<typeof clientMessageSchema>;
+export type Intent = z.infer<typeof intentSchema>;
 export type ServerMessage = z.infer<typeof serverMessageSchema>;
-export type ClosingReason = z.infer<typeof closingReasonSchema>;
+export type TickMessage = Extract<ServerMessage, { type: 'tick' }>;
+export type Entity = z.infer<typeof entitySchema>;
+export type ClosingReason = Extract<ServerMessage, { type: 'closing' }>['reason'];
 
 /** Returns the message, or `null` when the text is not one this protocol declares. */
 export function parseClientMessage(text: string): ClientMessage | null {
