@@ -1,5 +1,12 @@
 import { describe, expect, it } from 'vitest';
-import { buildMap, CONTENT_VERSION, contentTexts, type MapData, worldMap } from '../src/index.ts';
+import {
+  buildMap,
+  CONTENT_VERSION,
+  contentTexts,
+  contentVersion,
+  type MapData,
+  worldMap,
+} from '../src/index.ts';
 
 const everywhere: MapData['regions'][number] = {
   id: 'all',
@@ -128,7 +135,14 @@ describe('the world', () => {
     }
   });
 
-  it('identifies its version', () => {
+  it('changes version with the map, the texts or the terrains', () => {
+    const versions = [
+      contentVersion({ a: 1 }, 'x'),
+      contentVersion({ a: 2 }, 'x'),
+      contentVersion({ a: 1 }, 'y'),
+    ];
+    expect(new Set(versions).size).toBe(3);
+
     expect(CONTENT_VERSION).toMatch(/^[0-9a-f]{16}$/);
   });
 });

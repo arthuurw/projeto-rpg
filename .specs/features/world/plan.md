@@ -3,7 +3,7 @@
 **Approved**: plano não apresentado ao dono. A construção se apoia no `AGENTS.md`, que estende a aprovação do TDD (seção 16, 2026-12-26) ao `plan.md`
 **Settled mid-build:** none
 **Review:** sent at 5fbf29a
-**Fix pass:**
+**Fix pass:** done - `ping` e `pong` contam no limite e há teto de bytes por conexão; a página abre por endereço de rede em HTTP; o resumo do conteúdo cobre textos e terrenos; `npm run load` gera a página antes
 **Break the plan:** round 1 - critical: 1 - quadros por segundo sem medição nem registro: virou orçamento de cena medido com 100 personagens (22), endereço aberto durante a carga (17) e pendência que bloqueia arte nova (Differences); high: 4 - alvo de 50 jogadores e peso da primeira carga (18, 23), fantasma de si mesmo após queda silenciosa (15), expulsão que demorava 30 s (24), página com mapa antigo (25)
 
 ## Problem

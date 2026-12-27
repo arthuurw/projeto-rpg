@@ -3,6 +3,7 @@ import { type Tile, worldMap } from '@rpg/content';
 import { type ConnectionStatus, connect, type Socket } from './connection.ts';
 import { contentText, pickLanguage, translator } from './i18n.ts';
 import { createMinimap } from './minimap.ts';
+import { randomUuid } from './random-uuid.ts';
 import { Stage } from './render/stage.ts';
 import { WorldState } from './world-state.ts';
 
@@ -49,7 +50,7 @@ function start(stage: Stage, state: WorldState): void {
   let seq = 0;
   const send = connect({
     open: () => new WebSocket(url) as Socket,
-    tab: crypto.randomUUID(),
+    tab: randomUuid(),
     onStatus: showStatus,
     onMessage: (message) => state.apply(message),
   });

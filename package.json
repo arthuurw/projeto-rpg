@@ -21,7 +21,7 @@
     "test": "vitest run",
     "check": "npm run lint && npm run typecheck && npm run test",
     "e2e": "npm run build && playwright test",
-    "load": "node tools/load/main.ts"
+    "load": "npm run build && node tools/load/main.ts"
   },
   "devDependencies": {
     "@biomejs/biome": "2.6.12",

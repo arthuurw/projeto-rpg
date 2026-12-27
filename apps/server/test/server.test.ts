@@ -254,6 +254,12 @@ describe('expulsion', () => {
     expect(await closed).toBe(1008);
   });
 
+  it.each(['ping', 'pong'] as const)('expels a client that floods with %s frames', async (frame) => {
+    const { closed, socket } = await enter();
+    for (let i = 0; i < 61; i++) socket[frame]();
+    expect(await closed).toBe(1008);
+  });
+
   it.each([
     ['breaks the protocol', '{"type":"intent"}'],
     ['says hello twice', hello()],

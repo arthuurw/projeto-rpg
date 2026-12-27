@@ -1,5 +1,5 @@
 import { createServer, type IncomingMessage, type ServerResponse } from 'node:http';
-import type { AddressInfo } from 'node:net';
+import type { AddressInfo, Socket } from 'node:net';
 import type { Duplex } from 'node:stream';
 import { CONTENT_VERSION, worldMap } from '@rpg/content';
 import { type ClientMessage, MAX_CLIENT_MESSAGE_BYTES, PROTOCOL_VERSION } from '@rpg/protocol';
@@ -73,7 +73,7 @@ export function createGameServer(config: Config): GameServer {
 
   /** Finds connections whose other end vanished without closing, which TCP alone can take minutes to notice. */
   const heartbeat = setInterval(() => {
-    for (const connection of connections) connection.checkAlive();
+    for (const connection of connections) connection.checkHealth();
   }, HEARTBEAT_MS);
   heartbeat.unref();
 
@@ -98,12 +98,12 @@ export function createGameServer(config: Config): GameServer {
     if (!isAllowedOrigin(request.headers.origin, request.headers.host, config.allowedOrigins)) {
       return refuseUpgrade(socket, '403 Forbidden');
     }
-    sockets.handleUpgrade(request, socket, head, accept);
+    sockets.handleUpgrade(request, socket, head, (webSocket) => accept(webSocket, request.socket));
   });
 
-  function accept(socket: WebSocket): void {
+  function accept(socket: WebSocket, tcp: Socket): void {
     let seat: Seat | null = null;
-    const connection = openConnection(socket, {
+    const connection = openConnection(socket, () => tcp.bytesRead, {
       onMessage(message) {
         if (seat) {
           if (message.type === 'intent') seat.submit(message);

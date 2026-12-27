@@ -15,6 +15,8 @@ const CLOSE_GRACE_MS = 2000;
 const MAX_BUFFERED_BYTES = 1024 * 1024;
 const RATE_LIMIT = 60;
 const RATE_WINDOW_MS = 3000;
+/** Far above what 60 messages in 3 s take; catches floods of anything that never becomes a message. */
+const MAX_BYTES_PER_CHECK = 512 * 1024;
 
 export const CLOSE_GOING_AWAY = 1001;
 export const CLOSE_POLICY = 1008;
@@ -23,8 +25,8 @@ export interface Connection {
   send(message: ServerMessage): void;
   /** Stops listening at once, tells the client why when there is a `reason`, and hangs up. */
   close(code: number, reason?: ClosingReason): void;
-  /** Hangs up when the client has not answered the previous call. */
-  checkAlive(): void;
+  /** Hangs up when the client has not answered the previous call, or sent far too much since. */
+  checkHealth(): void;
 }
 
 export interface ConnectionHandlers {
@@ -37,7 +39,11 @@ export interface ConnectionHandlers {
  * Wraps a socket so that only well-formed messages, at an acceptable pace, reach the game. The first
  * one has to come within 5 s.
  */
-export function openConnection(socket: WebSocket, handlers: ConnectionHandlers): Connection {
+export function openConnection(
+  socket: WebSocket,
+  bytesRead: () => number,
+  handlers: ConnectionHandlers,
+): Connection {
   let open = true;
   let alive = true;
   let killTimer: NodeJS.Timeout | undefined;
@@ -45,6 +51,7 @@ export function openConnection(socket: WebSocket, handlers: ConnectionHandlers):
   /** When each of the last messages came, as a ring. */
   const arrivals = new Float64Array(RATE_LIMIT).fill(Number.NEGATIVE_INFINITY);
   let received = 0;
+  let bytesBefore = bytesRead();
 
   function end(): void {
     if (!open) return;
@@ -76,19 +83,26 @@ export function openConnection(socket: WebSocket, handlers: ConnectionHandlers):
     return now - oldest < RATE_WINDOW_MS;
   }
 
+  /** Counts one more frame; false when it was one too many, and the connection is over. */
+  function accept(): boolean {
+    if (!open) return false;
+    if (!isTooFast()) return true;
+    log('warn', 'ws.too_fast');
+    close(CLOSE_POLICY);
+    return false;
+  }
+
   socket.on('message', (data, isBinary) => {
-    if (!open) return;
-    if (isTooFast()) {
-      log('warn', 'ws.too_fast');
-      return close(CLOSE_POLICY);
-    }
+    if (!accept()) return;
     const message = isBinary ? null : parseClientMessage(data.toString());
     if (!message) return close(CLOSE_POLICY);
     clearTimeout(helloTimer);
     handlers.onMessage(message);
   });
+  // Control frames cost the server as much as messages, so they count towards the same limit.
+  socket.on('ping', accept);
   socket.on('pong', () => {
-    alive = true;
+    if (accept()) alive = true;
   });
   // `ws` closes the socket by itself after an error, such as 1009 for a message over the limit.
   socket.on('error', (error) => log('warn', 'ws.error', { message: error.message }));
@@ -100,8 +114,10 @@ export function openConnection(socket: WebSocket, handlers: ConnectionHandlers):
   return {
     send,
     close,
-    checkAlive() {
-      if (!alive) return socket.terminate();
+    checkHealth() {
+      const flooded = bytesRead() - bytesBefore > MAX_BYTES_PER_CHECK;
+      bytesBefore = bytesRead();
+      if (!alive || flooded) return socket.terminate();
       alive = false;
       socket.ping();
     },
