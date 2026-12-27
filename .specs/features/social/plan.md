@@ -2,7 +2,7 @@
 
 **Approved**: plano não apresentado ao dono. A construção se apoia no `AGENTS.md`, que estende a aprovação do TDD (seção 16, 2026-12-26) ao `plan.md`
 **Settled mid-build:** none
-**Review:**
+**Review:** sent at 2090eba
 **Fix pass:**
 **Break the plan:** round 1 - critical: 2 - high: 4 - a revisão muda também ao trocar de etapa, e qualquer mudança da oferta do outro é destacada (5, 6); excluir conta com sanção em vigor é recusado (22, 23); golpe e outra aba também cancelam, e abrir a troca para o trabalho em andamento (7, 12); fala de conta excluída não é guardada (19); fala espera o banco, e o chat se cala se ele demora (24); denúncia vale para quem já saiu (17)
 
