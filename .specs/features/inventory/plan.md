@@ -3,7 +3,7 @@
 **Approved**: plano não apresentado ao dono. A construção se apoia no `AGENTS.md`, que estende a aprovação do TDD (seção 16, 2026-12-26) ao `plan.md`
 **Settled mid-build:** none
 **Review:** sent at 7e54ff4
-**Fix pass:**
+**Fix pass:** done - linhas do livro-razão só saem da memória quando gravadas, e cada gravação leva as que faltam (1); `busy` vale também para quem já tem algo em trânsito, ao largar e ao pegar (2); saída recusada é tentada de novo e passa adiante para quem volta (3); mochila cheia recusa antes de andar e o prazo do chão é conferido no início do tick (notas)
 **Break the plan:** round 1 - critical: 2 - gravação sem linha no livro-razão não tinha como ser reconhecida após resposta perdida (14, 15); espaço de quem chega ou volta não era reservado, e um item confirmado podia sumir (10); high: 3 - volta com estado antigo sem a proteção que sai junto com a fila atual (29), item alheio pego por id adivinhado (6), quem volta durante a espera era tirado do mundo (19)
 
 ## Problem

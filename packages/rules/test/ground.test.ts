@@ -180,6 +180,29 @@ describe('picking up', () => {
     expect(arena.world.ground.get(item.id)).toEqual(item);
   });
 
+  it('says it cannot be written down instead of waiting for a change that is stuck', () => {
+    const { arena, ana, item } = dropped('1 hammer', '1 bread');
+    arena.tick({ ana: drop(1) });
+    arena.canChange = false;
+    expect(arena.reasonFor('ana', pickUp(item.id))).toBe('busy');
+    expect(ana.goal).toBeNull();
+    expect(arena.world.ground.has(item.id)).toBe(true);
+  });
+
+  it('does not even set out when there is no room', () => {
+    const { arena, ana, item } = dropped('1 hammer');
+    ana.x = 4;
+    ana.inventory.slots.fill({ item: 'bread', quantity: 1 });
+    expect(arena.reasonFor('ana', pickUp(item.id))).toBe('inventory_full');
+    expect(ana.x).toBe(4);
+  });
+
+  it('comes too late on the tick the item vanishes', () => {
+    const { arena, item } = dropped('1 hammer');
+    while (arena.world.now < item.expiresAt - 1) arena.tick();
+    expect(arena.reasonFor('ana', pickUp(item.id))).toBe('not_there');
+  });
+
   it('gives up on another order', () => {
     const { arena, ana, item } = dropped('1 hammer');
     ana.x = 4;

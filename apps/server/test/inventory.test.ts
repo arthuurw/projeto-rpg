@@ -202,6 +202,59 @@ describe('from hand to hand', () => {
   }, 30_000);
 });
 
+describe('when the database refuses a write for good', () => {
+  /** The next save of a character takes a while and is then refused, once. */
+  const refuseNextSave = () =>
+    database.query(`
+      CREATE SEQUENCE saves;
+      CREATE FUNCTION refuse_once() RETURNS trigger LANGUAGE plpgsql AS $$
+      BEGIN
+        IF nextval('saves') = 1 THEN
+          PERFORM pg_sleep(1);
+          RAISE EXCEPTION 'no' USING ERRCODE = '23514';
+        END IF;
+        RETURN NEW;
+      END $$;
+      CREATE TRIGGER refuse_once BEFORE UPDATE ON character FOR EACH ROW EXECUTE FUNCTION refuse_once();`);
+
+  async function sellsTheKnife() {
+    const ana = await someone();
+    await ana.order({ action: 'use', target: 'general_store' });
+    await eventually(() => expect(ana.window()).toBe('general_store'), 15_000);
+    await ana.order({ action: 'sell', slot: 0, quantity: 1 });
+    expect(ana.inventory()).toContain('28 coin');
+    return ana;
+  }
+
+  it('keeps what the books say with what everyone has, whatever is written next', async () => {
+    const ana = await sellsTheKnife();
+    await refuseNextSave();
+    await eventually(async () => {
+      const [saves] = await database.query<{ called: boolean }>('SELECT is_called AS called FROM saves');
+      expect(saves?.called).toBe(true);
+    }, 35_000);
+    await ana.order({ action: 'drop', slot: 1 });
+    await eventually(() => expect(ana.ground()).toHaveLength(1), 10_000);
+    expect(await differences()).toEqual([]);
+    const stored = await database.query("SELECT quantity::int FROM item_stack WHERE item = 'coin'");
+    expect(stored).toEqual([{ quantity: 28 }]);
+  }, 70_000);
+
+  it('does not lose what someone did before leaving', async () => {
+    const ana = await sellsTheKnife();
+    await refuseNextSave();
+    ana.socket.close();
+    await ana.closed;
+    await new Promise((resolve) => setTimeout(resolve, 2500));
+    const back = await someone(world.url, ana.account);
+    expect(back.inventory()).toContain('28 coin');
+    expect(await world.server.stop()).toBe(true);
+    expect(await differences()).toEqual([]);
+    const stored = await database.query("SELECT quantity::int FROM item_stack WHERE item = 'coin'");
+    expect(stored).toEqual([{ quantity: 28 }]);
+  }, 40_000);
+});
+
 describe('when the server is killed', () => {
   it('never leaves more than there was, whatever it was doing', async () => {
     await world.server.stop();

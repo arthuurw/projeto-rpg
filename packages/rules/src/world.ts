@@ -1,5 +1,5 @@
 import type { Station, Tile, WorldMap } from '@rpg/content';
-import { available, expect, isLocked, type Stack, settle } from './container.ts';
+import { available, expect, hasRoom, isLocked, type Stack, settle } from './container.ts';
 import { createPathfinder, type FindPath } from './pathfinding.ts';
 import { createPlayer, type LedgerLine, PLACES, type Player, type Snapshot } from './player.ts';
 import { applyOwnAction, type OwnAction } from './trade.ts';
@@ -148,6 +148,7 @@ export function halt(player: Player): void {
 /** Advances the world by one tick. */
 export function runTick(world: World, { actions, random, newId, canChange }: TickInput): TickResult {
   world.now += 1;
+  for (const item of world.ground.values()) if (world.now >= item.expiresAt) world.ground.delete(item.id);
   const result: TickResult = { moves: new Map(), rejections: [], changes: [], postponed: new Set() };
   // Drawn again each tick, so that being first is never anyone's lasting advantage.
   const order = shuffle([...world.players.values()], random);
@@ -157,7 +158,8 @@ export function runTick(world: World, { actions, random, newId, canChange }: Tic
   for (const player of order) {
     const action = actions.get(player.id);
     if (!action) continue;
-    if (action.action === 'drop' && player.change) {
+    // Said at once when nothing can be written down: waiting for the change under way could take forever.
+    if (action.action === 'drop' && player.change && canChange) {
       result.postponed.add(player.id);
       continue;
     }
@@ -171,7 +173,6 @@ export function runTick(world: World, { actions, random, newId, canChange }: Tic
     const reason = arrive(world, player, { newId, canChange, changes: result.changes });
     if (reason) refuse(player, seq, reason);
   }
-  for (const item of world.ground.values()) if (world.now >= item.expiresAt) world.ground.delete(item.id);
   return result;
 }
 
@@ -195,6 +196,7 @@ function act(
       const item = world.ground.get(action.target);
       // The same answer whether it does not exist or is someone else's secret.
       if (!item || !canSeeItem(world, player, item)) return 'not_there';
+      if (!hasRoom(player.inventory, item)) return 'inventory_full';
       halt(player);
       player.path = world.findPath(player, item);
       player.goal = { kind: 'pick_up', target: item.id, seq: action.seq };
@@ -247,8 +249,8 @@ function arrive(world: World, player: Player, context: ChangeContext): Rejection
     if (station.kind === 'bank') player.news.add('bank');
     return null;
   }
-  // One change at a time; the goal stays for the next tick.
-  if (player.change) return null;
+  // One change at a time; the goal stays for the next tick, unless nothing can be written down.
+  if (player.change && context.canChange) return null;
   player.goal = null;
   const item = world.ground.get(goal.target);
   // Someone else was first, and the player sees it gone.
@@ -262,9 +264,9 @@ function drop(
   { slot, seq }: { slot: number; seq: number },
   { newId, canChange, changes }: ChangeContext,
 ): RejectionReason | null {
+  if (!canChange) return 'busy';
   const stack = available(player.inventory, slot);
   if (!stack) return isLocked(player.inventory, slot) ? 'in_transit' : 'empty_slot';
-  if (!canChange) return 'busy';
   const id = newId();
   player.inventory.leaving[slot] = true;
   begin(changes, {

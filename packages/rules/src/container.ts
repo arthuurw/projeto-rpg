@@ -97,6 +97,10 @@ export function add(container: Container, stack: Stack, items: Items = catalogue
   return true;
 }
 
+export function hasRoom(container: Container, stack: Stack, items: Items = catalogue): boolean {
+  return sum(placesFor(container, stack, items)) >= stack.quantity;
+}
+
 /** Keeps the room for something on its way in; all of it or nothing. */
 export function expect(container: Container, stack: Stack, items: Items = catalogue): boolean {
   const places = placesFor(container, stack, items);

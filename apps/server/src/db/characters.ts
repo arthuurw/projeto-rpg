@@ -1,6 +1,7 @@
 import { randomUUID } from 'node:crypto';
 import { type LedgerLine, nameKey, type OwnedStack, type Snapshot, STARTER_KIT } from '@rpg/rules';
 import pg from 'pg';
+import { characterIdOf, playerIdOf } from '../ids.ts';
 import { type Job, Refused } from './writer.ts';
 
 export interface LoadedCharacter {
@@ -18,7 +19,19 @@ export type CreateResult = 'created' | 'name_taken' | 'has_character';
 export interface CharacterWrite {
   characterId: string;
   snapshot: Snapshot;
+  /**
+   * Every line that explains the snapshot and is not known to be written yet, including those that
+   * earlier writes still on their way also carry: whichever succeeds first records them.
+   */
   ledger: readonly LedgerLine[];
+}
+
+/** What has been written so far, shared by all writes. */
+export interface WrittenState {
+  /** Version each character is at. */
+  readonly versions: Map<string, number>;
+  /** Lines already in the ledger, so that no other write repeats them. */
+  readonly recorded: WeakSet<LedgerLine>;
 }
 
 export interface WriteRequest {
@@ -62,7 +75,7 @@ export function createCharacter(accountId: string, name: string): Job<CreateResu
           from: 'game',
           fromId: null,
           to: 'character',
-          toId: id,
+          toId: playerIdOf(id),
           origin: null,
         })),
       );
@@ -107,9 +120,9 @@ export function loadCharacter(accountId: string): Job<LoadedCharacter | null> {
 
 /**
  * Writes whole characters over the version each one is known to have, with the ledger lines that
- * explain them. `versions` is looked at when the job's turn comes, and advances when it is written.
+ * explain them. `state` is looked at when the job's turn comes, and advances when it is written.
  */
-export function writeCharacters(request: WriteRequest, versions: Map<string, number>): Job<true> {
+export function writeCharacters(request: WriteRequest, { versions, recorded }: WrittenState): Job<true> {
   const { characters, change, ended } = request;
   /** Version each character had when this started, so that a lost answer can be told from a lost write. */
   let before: number[] = [];
@@ -125,7 +138,8 @@ export function writeCharacters(request: WriteRequest, versions: Map<string, num
         if (rowCount !== 1) throw new Refused(STALE);
         await client.query('DELETE FROM item_stack WHERE character_id = $1', [characterId]);
         await insertStacks(client, characterId, snapshot.stacks);
-        await insertLedger(client, randomUUID(), ledger);
+        const missing = ledger.filter((line) => !recorded.has(line));
+        await insertLedger(client, randomUUID(), missing);
       }
       if (change) await insertLedger(client, change.id, change.ledger);
       if (ended) {
@@ -146,8 +160,9 @@ export function writeCharacters(request: WriteRequest, versions: Map<string, num
       return Number(rows[0]?.version) === (before[0] ?? 0) + 1 ? true : undefined;
     },
     written() {
-      characters.forEach(({ characterId }, index) => {
+      characters.forEach(({ characterId, ledger }, index) => {
         versions.set(characterId, (before[index] ?? 0) + 1);
+        for (const line of ledger) recorded.add(line);
       });
     },
   };
@@ -194,6 +209,8 @@ async function insertStacks(client: pg.ClientBase, characterId: string, stacks: 
 
 async function insertLedger(client: pg.ClientBase, changeId: string, lines: readonly LedgerLine[]) {
   if (lines.length === 0) return;
+  const ownerIn = (kind: LedgerLine['from'], id: string | null) =>
+    kind === 'character' && id !== null ? characterIdOf(id) : id;
   await client.query(
     `INSERT INTO value_ledger (change_id, reason, from_kind, from_id, to_kind, to_id, item, quantity, origin)
      SELECT $1, * FROM unnest($2::text[], $3::text[], $4::text[], $5::text[], $6::text[], $7::text[],
@@ -202,9 +219,9 @@ async function insertLedger(client: pg.ClientBase, changeId: string, lines: read
       changeId,
       lines.map(({ reason }) => reason),
       lines.map(({ from }) => from),
-      lines.map(({ fromId }) => fromId),
+      lines.map(({ from, fromId }) => ownerIn(from, fromId)),
       lines.map(({ to }) => to),
-      lines.map(({ toId }) => toId),
+      lines.map(({ to, toId }) => ownerIn(to, toId)),
       lines.map(({ item }) => item),
       lines.map(({ quantity }) => quantity),
       lines.map(({ origin }) => origin),

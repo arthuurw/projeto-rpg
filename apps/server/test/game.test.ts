@@ -287,7 +287,7 @@ describe('things changing hands', () => {
         characters: [{ characterId: '1', snapshot: { stacks: [kit[0]] } }],
         change: {
           ledger: [
-            { reason: 'drop', from: 'character', fromId: '1', to: 'ground', item: 'coin', quantity: 25 },
+            { reason: 'drop', from: 'character', fromId: 'p1', to: 'ground', item: 'coin', quantity: 25 },
           ],
         },
       },
@@ -344,6 +344,15 @@ describe('things changing hands', () => {
     a.act(1, drop(1));
     run();
     expect(a.messages.at(-2)).toEqual({ type: 'rejected', seq: 1, reason: 'busy' });
+    recorder.keepsUp = true;
+    a.act(5, drop(1));
+    run();
+    recorder.keepsUp = false;
+    a.act(6, drop(0));
+    run();
+    // Also to someone whose own change is stuck: the page only sends the next order after an answer.
+    expect(a.messages.at(-2)).toEqual({ type: 'rejected', seq: 6, reason: 'busy' });
+    expect(a.last()).toMatchObject({ ack: 6 });
     a.act(2, { action: 'equip', slot: 0 });
     run();
     expect(a.last()).toMatchObject({ ack: 2, gear: [{ id: 'p1', weapon: 'deck_knife', shield: null }] });
@@ -416,8 +425,8 @@ describe('things changing hands', () => {
     a.act(2, { action: 'buy', item: 'bread', quantity: 1 });
     run(49);
     expect(writes[0]?.characters[0]?.ledger).toMatchObject([
-      { reason: 'buy', item: 'coin', quantity: 4, fromId: '1', toId: 'general_store' },
-      { reason: 'buy', item: 'bread', quantity: 1, fromId: 'general_store', toId: '1' },
+      { reason: 'buy', item: 'coin', quantity: 4, fromId: 'p1', toId: 'general_store' },
+      { reason: 'buy', item: 'bread', quantity: 1, fromId: 'general_store', toId: 'p1' },
     ]);
     await writes[0]?.answer('refused');
     run(50);
@@ -425,6 +434,45 @@ describe('things changing hands', () => {
     await writes[1]?.answer('written');
     run(50);
     expect(writes[2]?.characters[0]?.ledger).toEqual([]);
+  });
+
+  it('sends the lines still unconfirmed with every write, so that none is left without its lines', async () => {
+    const { join, run, writes } = setup();
+    const a = join('a', { stacks: kit, position: { x: 39, y: 40 } });
+    a.act(1, { action: 'use', target: 'general_store' });
+    run();
+    a.act(2, { action: 'buy', item: 'bread', quantity: 1 });
+    run(49);
+    a.act(3, drop(0));
+    run();
+    expect(writes).toHaveLength(2);
+    expect(writes[1]?.characters[0]?.ledger).toEqual(writes[0]?.characters[0]?.ledger);
+    await writes[0]?.answer('refused');
+    await writes[1]?.answer('written');
+    run(60);
+    expect(writes[2]?.characters[0]?.ledger).toEqual([]);
+  });
+
+  it('tries a refused exit again, and hands its lines over to who comes back first', async () => {
+    const { game, join, run, writes } = setup();
+    const a = join('a', { stacks: kit, position: { x: 39, y: 40 } });
+    a.act(1, { action: 'use', target: 'general_store' });
+    run();
+    a.act(2, { action: 'buy', item: 'bread', quantity: 1 });
+    run();
+    a.leave();
+    await writes[0]?.answer('refused');
+    run(49);
+    expect(writes).toHaveLength(1);
+    run();
+    expect(writes).toHaveLength(2);
+    expect(writes[1]).toMatchObject({ ended: 'play-a', characters: writes[0]?.characters });
+    await writes[1]?.answer('refused');
+    const memory = game.departed('1');
+    join('b', { ...memory, characterId: '1' }).leave();
+    expect(writes[2]?.characters[0]?.ledger).toHaveLength(2);
+    await writes[2]?.answer('written');
+    expect(game.departed('1')).toBeNull();
   });
 
   it('ends only when everyone is out and written down', async () => {

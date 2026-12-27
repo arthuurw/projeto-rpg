@@ -54,7 +54,7 @@ export interface Player extends Tile {
   window: string | null;
   /** The change of hands this player is part of, until it is written down; one at a time. */
   change: string | null;
-  /** What happened to the player's things since the last time they were written down. */
+  /** What happened to the player's things and is not known to be written down yet. */
   ledger: LedgerLine[];
   /** What changed since the last time the player was told. */
   readonly news: Set<PrivatePart>;

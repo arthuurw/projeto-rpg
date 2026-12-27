@@ -1,5 +1,5 @@
 import { randomUUID } from 'node:crypto';
-import { EQUIPMENT_SLOTS, items, type WorldMap } from '@rpg/content';
+import { EQUIPMENT_SLOTS, items, type Tile, type WorldMap } from '@rpg/content';
 import type { Entity, Gear, Held, Intent, PrivateState, ServerMessage, TickMessage } from '@rpg/protocol';
 import {
   type Action,
@@ -22,6 +22,7 @@ import {
   snapshotOf,
 } from '@rpg/rules';
 import type { CharacterWrite } from './db/characters.ts';
+import { characterIdOf, playerIdOf } from './ids.ts';
 import type { Recorder, WriteOutcome } from './keeper.ts';
 import { log } from './log.ts';
 
@@ -48,6 +49,8 @@ export interface Arrival {
   /** Where it was last saved; `null` for someone who has never been in the world. */
   position: { x: number; y: number } | null;
   stacks: OwnedStack[];
+  /** What happened to those things and is not known to be written down yet. */
+  ledger?: readonly LedgerLine[];
   /** Id of the stretch of play that starts now. */
   playSession: string;
 }
@@ -85,8 +88,15 @@ interface Session {
 interface Settlement {
   change: Change;
   outcome: WriteOutcome;
-  /** Lines written along with the change, to be kept if it was refused. */
-  carried: Map<Player, LedgerLine[]>;
+}
+
+/** Someone who left, as they were, until that is written down. */
+interface Departure {
+  readonly memory: Omit<Arrival, 'playSession'>;
+  readonly playSession: string;
+  refusals: number;
+  /** Tick to try again at, after a refusal. */
+  retryTick: number;
 }
 
 export interface GameOptions {
@@ -96,6 +106,9 @@ export interface GameOptions {
   recorder: Recorder;
 }
 
+/** When stopping there is no later, so a refused exit is tried again this many times on the spot. */
+const LAST_ATTEMPTS = 3;
+
 /** A crash loses at most this much. */
 const SAVE_EVERY_MS = 30_000;
 
@@ -104,55 +117,53 @@ export function createGame({ map, tickMs, random, recorder }: GameOptions): Game
   /** By character: one is in the world at most once (D4). */
   const sessions = new Map<string, Session>();
   /** Characters that left and whose last save is still on its way: until then this is the newest state. */
-  const leaving = new Map<string, Omit<Arrival, 'playSession'>>();
+  const leaving = new Map<string, Departure>();
   /** What the database answered since the last tick. */
   const settlements: Settlement[] = [];
   const saveEveryTicks = Math.floor(SAVE_EVERY_MS / tickMs);
   let currentTick = 0;
   let whenDrained: (() => void) | null = null;
 
-  /** Hands the player's ledger over to a write; `giveBack` returns it if the write is refused. */
-  function takeLedger(player: Player): LedgerLine[] {
-    return player.ledger.splice(0);
+  function writeOf({ characterId, player }: Session): CharacterWrite {
+    return { characterId, snapshot: snapshotOf(player), ledger: [...player.ledger] };
   }
 
-  function writeOf({ characterId, player }: Session, ledger: readonly LedgerLine[]): CharacterWrite {
-    return { characterId, snapshot: snapshotOf(player), ledger: ledger.map(toRecord) };
+  /** Lines stay with the player until they are known to be in the database, whichever write took them. */
+  function forget(player: Player, { ledger }: CharacterWrite): void {
+    const written = new Set(ledger);
+    player.ledger = player.ledger.filter((line) => !written.has(line));
   }
 
   function save(session: Session): void {
-    const { player } = session;
-    const ledger = takeLedger(player);
+    const written = writeOf(session);
     session.savedTick = currentTick;
     session.saving = true;
-    void recorder
-      .write({ characters: [writeOf(session, ledger)], change: null, ended: null })
-      .then((outcome) => {
-        session.saving = false;
-        if (outcome === 'refused') player.ledger.unshift(...ledger);
-        if (outcome === 'stale') expel(session);
-      });
+    void recorder.write({ characters: [written], change: null, ended: null }).then((outcome) => {
+      session.saving = false;
+      if (outcome === 'written') forget(session.player, written);
+      if (outcome === 'stale') expel(session);
+    });
   }
 
   function write(change: Change): void {
-    const carried = new Map(change.players.map((player) => [player, takeLedger(player)]));
-    const characters = change.players.flatMap((player) => {
-      const session = sessionOf(player);
-      if (!session) return [];
-      session.savedTick = currentTick;
-      return [writeOf(session, carried.get(player) ?? [])];
-    });
-    const ledger = change.ledger.map(toRecord);
-    void recorder.write({ characters, change: { id: change.id, ledger }, ended: null }).then((outcome) => {
-      settlements.push({ change, outcome, carried });
+    const involved = change.players.flatMap((player) => sessionOf(player) ?? []);
+    const characters = involved.map(writeOf);
+    for (const session of involved) session.savedTick = currentTick;
+    const { id, ledger } = change;
+    void recorder.write({ characters, change: { id, ledger }, ended: null }).then((outcome) => {
+      if (outcome === 'written') {
+        involved.forEach(({ player }, index) => {
+          forget(player, characters[index] as CharacterWrite);
+        });
+      }
+      settlements.push({ change, outcome });
       if (whenDrained) settleAll();
     });
   }
 
   function settleAll(): void {
-    for (const { change, outcome, carried } of settlements.splice(0)) {
+    for (const { change, outcome } of settlements.splice(0)) {
       const rejections = settleChange(world, change, outcome === 'written');
-      if (outcome !== 'written') for (const [player, ledger] of carried) player.ledger.unshift(...ledger);
       for (const player of change.players) {
         const session = sessionOf(player);
         if (!session) continue;
@@ -185,23 +196,34 @@ export function createGame({ map, tickMs, random, recorder }: GameOptions): Game
     const { characterId, player, playSession } = session;
     remove(session);
     const { x, y, stacks } = snapshotOf(player);
-    const memory = { characterId, name: player.name, position: { x, y }, stacks };
-    leaving.set(characterId, memory);
-    const ledger = takeLedger(player);
-    void recorder
-      .write({ characters: [writeOf(session, ledger)], change: null, ended: playSession })
-      .then((outcome) => {
-        const back = sessions.get(characterId);
-        if (outcome === 'refused') {
-          // Whoever came back meanwhile carries on from this state, so its lines are theirs to record.
-          if (back) back.player.ledger.unshift(...ledger);
-          else log('error', 'character.not_saved_on_exit', { character: characterId });
-        }
-        if (leaving.get(characterId) === memory) leaving.delete(characterId);
-        // They came back to a state that turned out to be wrong.
-        if (outcome === 'stale' && back) expel(back);
-        checkDrained();
-      });
+    const memory = { characterId, name: player.name, position: { x, y }, stacks, ledger: player.ledger };
+    const departure = { memory, playSession, refusals: 0, retryTick: Number.POSITIVE_INFINITY };
+    leaving.set(characterId, departure);
+    writeDown(departure);
+  }
+
+  function writeDown(departure: Departure): void {
+    const { memory, playSession } = departure;
+    const { characterId, stacks, ledger } = memory;
+    const snapshot = { ...(memory.position as Tile), stacks };
+    departure.retryTick = Number.POSITIVE_INFINITY;
+    const character = { characterId, snapshot, ledger: ledger ?? [] };
+    void recorder.write({ characters: [character], change: null, ended: playSession }).then((outcome) => {
+      const back = sessions.get(characterId);
+      if (outcome === 'written' && back) forget(back.player, character);
+      // They came back to a state that turned out to be wrong.
+      if (outcome === 'stale' && back) expel(back);
+      // Whoever came back, or left again since, carries on from this state with the same lines.
+      if (leaving.get(characterId) !== departure) return;
+      if (outcome === 'refused') {
+        departure.refusals += 1;
+        log('error', 'character.exit_refused', { character: characterId, times: departure.refusals });
+        if (!whenDrained) departure.retryTick = currentTick + saveEveryTicks;
+        else if (departure.refusals < LAST_ATTEMPTS) writeDown(departure);
+        else leaving.delete(characterId);
+      } else leaving.delete(characterId);
+      checkDrained();
+    });
   }
 
   /** What is in memory cannot be trusted, so it goes away without being written. */
@@ -330,10 +352,10 @@ export function createGame({ map, tickMs, random, recorder }: GameOptions): Game
       const session = sessions.get(characterId);
       return session?.client ? session.tab : null;
     },
-    departed: (characterId) => leaving.get(characterId) ?? null,
+    departed: (characterId) => leaving.get(characterId)?.memory ?? null,
     takeOver,
 
-    join(client, { characterId, name, position, stacks, playSession }, tab) {
+    join(client, { characterId, name, position, stacks, ledger = [], playSession }, tab) {
       const present = takeOver(client, characterId, tab);
       if (present) return present;
       const snapshot: Snapshot = { ...(position ?? birthTile(map, random)), stacks };
@@ -348,7 +370,10 @@ export function createGame({ map, tickMs, random, recorder }: GameOptions): Game
         intent: null,
         seen: new Set(),
       };
+      session.player.ledger.push(...ledger);
       sessions.set(characterId, session);
+      // From here on what they were is part of what they are.
+      leaving.delete(characterId);
       recorder.startPlaying(playSession, characterId);
       return seat(session, client);
     },
@@ -382,31 +407,17 @@ export function createGame({ map, tickMs, random, recorder }: GameOptions): Game
         const due = currentTick - session.savedTick >= saveEveryTicks;
         if (due && !session.saving && !player.change) save(session);
       }
+      for (const departure of leaving.values()) if (currentTick >= departure.retryTick) writeDown(departure);
     },
 
     drained() {
       return new Promise((resolve) => {
         whenDrained = resolve;
+        for (const departure of leaving.values()) if (departure.refusals > 0) writeDown(departure);
         settleAll();
       });
     },
   };
-}
-
-/** Player ids are told apart from the other things in sight by their first letter. */
-function playerIdOf(characterId: string): string {
-  return `p${characterId}`;
-}
-
-function characterIdOf(playerId: string): string {
-  return playerId.slice(1);
-}
-
-/** The ledger outlives the world, so it names characters by the id they have in the database. */
-function toRecord(line: LedgerLine): LedgerLine {
-  const idOf = (kind: LedgerLine['from'], id: string | null) =>
-    kind === 'character' && id !== null ? characterIdOf(id) : id;
-  return { ...line, fromId: idOf(line.from, line.fromId), toId: idOf(line.to, line.toId) };
 }
 
 function isGroundItem(thing: Player | GroundItem): thing is GroundItem {

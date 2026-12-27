@@ -6,6 +6,7 @@ import {
   STALE,
   startPlaying,
   type WriteRequest,
+  type WrittenState,
   writeCharacters,
 } from './db/characters.ts';
 import { Refused, type Writer } from './db/writer.ts';
@@ -32,7 +33,7 @@ export interface Recorder {
 /** Reads and writes characters, in order, keeping track of the version each one is at. */
 export class Keeper implements Recorder {
   private readonly writer: Writer;
-  private readonly versions = new Map<string, number>();
+  private readonly state: WrittenState = { versions: new Map(), recorded: new WeakSet() };
 
   constructor(writer: Writer) {
     this.writer = writer;
@@ -56,7 +57,7 @@ export class Keeper implements Recorder {
     return this.writer.enqueue({
       ...loadCharacter(accountId),
       written: (character) => {
-        if (character) this.versions.set(character.id, character.version);
+        if (character) this.state.versions.set(character.id, character.version);
       },
     });
   }
@@ -69,7 +70,7 @@ export class Keeper implements Recorder {
 
   async write(request: WriteRequest): Promise<WriteOutcome> {
     try {
-      await this.writer.enqueue(writeCharacters(request, this.versions));
+      await this.writer.enqueue(writeCharacters(request, this.state));
       return 'written';
     } catch (error) {
       const characters = request.characters.map(({ characterId }) => characterId).join(', ');
