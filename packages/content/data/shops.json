@@ -1,0 +1,14 @@
+{
+  "general_store": {
+    "sells": [
+      "bread",
+      "pickaxe",
+      "hammer",
+      "fishing_line",
+      "deck_knife",
+      "wool_cap",
+      "plank_shield",
+      "padded_vest"
+    ]
+  }
+}
