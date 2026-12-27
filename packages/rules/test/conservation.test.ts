@@ -53,11 +53,20 @@ it.each(Array.from({ length: 40 }, (_, seed) => seed))(
     const random = randomFrom(seed);
     const pick = <T>(list: readonly T[]): T => list[Math.floor(random() * list.length)] as T;
     const below = (limit: number) => Math.floor(random() * limit);
-    const { map } = sketch('SB....', '.G....', '......', '......', '......', '......');
+    const { map } = sketch('SB....', '.G.M..', '......', 'F..O..', '......', '...W..');
     const arena = new Arena(map);
     arena.random = random;
     const records = new Records();
-    const kit = carrying('3 coin', '1 deck_knife', '1 bread', '400 coin', '1 plank_shield');
+    const kit = carrying(
+      '3 coin',
+      '1 deck_knife',
+      '1 bread',
+      '400 coin',
+      '1 plank_shield',
+      '1 pickaxe',
+      '1 hammer',
+      '1 fishing_line',
+    );
     // Two piles of coins on purpose: nothing may assume there is one.
     const players = ['ana', 'bia', 'cid'].map((id) => arena.add(id, undefined, kit));
     for (const player of players) {
@@ -93,11 +102,19 @@ it.each(Array.from({ length: 40 }, (_, seed) => seed))(
         () => ({ action: 'withdraw', slot: below(5), quantity }),
         () => ({ action: 'buy', item: pick([...(shops.general_store?.sells ?? []), COIN]), quantity }),
         () => ({ action: 'sell', slot, quantity }),
+        () => ({ action: 'gather', target: pick(['copper_vein_3', 'sardine_shoal_3']) }),
+        () => ({ action: 'gather', target: pick(['copper_vein_3', 'sardine_shoal_3']) }),
+        () => ({ action: 'use', target: pick(['forge', 'stove']) }),
+        () => ({
+          action: 'produce',
+          recipe: pick(['copper_bar', 'copper_sword', 'cooked_sardine']),
+          quantity,
+        }),
       ])();
     };
 
-    for (let tick = 0; tick < 600; tick++) {
-      const orders = Object.fromEntries(players.filter(() => random() < 0.8).map(({ id }) => [id, order()]));
+    for (let tick = 0; tick < 900; tick++) {
+      const orders = Object.fromEntries(players.filter(() => random() < 0.35).map(({ id }) => [id, order()]));
       for (const change of arena.tick(orders).changes) {
         // One in five is never written down; the others at once, though the game hears of it later.
         const written = random() < 0.8;
@@ -115,7 +132,7 @@ it.each(Array.from({ length: 40 }, (_, seed) => seed))(
         }
       }
     }
-    expect(records.ledger.some(({ reason }) => reason === 'pick_up')).toBe(true);
+    expect(records.ledger.some(({ reason }) => reason === 'gather')).toBe(true);
     expect(Object.keys(items)).toContain(COIN);
   },
 );

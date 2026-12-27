@@ -3,9 +3,65 @@
   "bread": { "value": 4 },
   "deck_knife": { "value": 8, "slot": "weapon", "model": "dagger" },
   "wool_cap": { "value": 12, "slot": "head" },
-  "hammer": { "value": 15 },
-  "fishing_line": { "value": 15 },
+  "hammer": { "value": 9 },
+  "fishing_line": { "value": 9 },
   "plank_shield": { "value": 18, "slot": "shield", "model": "shield_round" },
-  "pickaxe": { "value": 20 },
-  "padded_vest": { "value": 24, "slot": "body" }
+  "pickaxe": { "value": 12 },
+  "padded_vest": { "value": 24, "slot": "body" },
+  "copper_ore": { "value": 4 },
+  "copper_bar": { "value": 12 },
+  "copper_sword": {
+    "value": 36,
+    "slot": "weapon",
+    "model": "sword_1handed",
+    "requires": { "skill": "attack", "level": 1 }
+  },
+  "copper_shield": {
+    "value": 48,
+    "slot": "shield",
+    "model": "shield_badge",
+    "requires": { "skill": "defence", "level": 1 }
+  },
+  "copper_helm": { "value": 36, "slot": "head", "requires": { "skill": "defence", "level": 1 } },
+  "copper_cuirass": { "value": 60, "slot": "body", "requires": { "skill": "defence", "level": 1 } },
+  "iron_ore": { "value": 14 },
+  "iron_bar": { "value": 42 },
+  "iron_sword": {
+    "value": 126,
+    "slot": "weapon",
+    "model": "sword_1handed",
+    "requires": { "skill": "attack", "level": 15 }
+  },
+  "iron_shield": {
+    "value": 168,
+    "slot": "shield",
+    "model": "shield_badge",
+    "requires": { "skill": "defence", "level": 15 }
+  },
+  "iron_helm": { "value": 126, "slot": "head", "requires": { "skill": "defence", "level": 15 } },
+  "iron_cuirass": { "value": 210, "slot": "body", "requires": { "skill": "defence", "level": 15 } },
+  "tidesteel_bar": { "value": 135 },
+  "tidesteel_sword": {
+    "value": 405,
+    "slot": "weapon",
+    "model": "sword_1handed",
+    "requires": { "skill": "attack", "level": 30 }
+  },
+  "tidesteel_shield": {
+    "value": 540,
+    "slot": "shield",
+    "model": "shield_badge",
+    "requires": { "skill": "defence", "level": 30 }
+  },
+  "tidesteel_helm": { "value": 405, "slot": "head", "requires": { "skill": "defence", "level": 30 } },
+  "tidesteel_cuirass": { "value": 675, "slot": "body", "requires": { "skill": "defence", "level": 30 } },
+  "tide_ore": { "value": 45 },
+  "raw_sardine": { "value": 3 },
+  "cooked_sardine": { "value": 5 },
+  "raw_seabass": { "value": 10 },
+  "cooked_seabass": { "value": 18 },
+  "raw_grouper": { "value": 28 },
+  "cooked_grouper": { "value": 50 },
+  "seaweed": { "value": 3 },
+  "burnt_fish": { "value": 1 }
 }

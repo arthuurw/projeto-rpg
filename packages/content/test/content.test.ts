@@ -7,6 +7,9 @@ import {
   contentVersion,
   items,
   type MapData,
+  recipes,
+  resources,
+  SKILLS,
   shops,
   worldMap,
 } from '../src/index.ts';
@@ -140,6 +143,34 @@ describe('the world', () => {
       expect(sells).not.toContain(COIN);
     }
     for (const { id, kind } of worldMap.stations) if (kind === 'shop') expect(shops).toHaveProperty(id);
+  });
+
+  it('gathers and makes only what exists, with a name for each thing', () => {
+    const used = [
+      ...Object.values(resources).flatMap(({ tool, item }) => [tool, item]),
+      ...Object.values(recipes).flatMap(({ tool, materials, product, burnt }) => [
+        tool,
+        ...Object.keys(materials),
+        product,
+        burnt,
+      ]),
+    ];
+    for (const id of used) if (id) expect(items).toHaveProperty(id);
+    const keys = [
+      ...Object.keys(resources).map((id) => `resource.${id}`),
+      ...SKILLS.map((id) => `skill.${id}`),
+    ];
+    for (const key of keys) expect(contentTexts.pt).toHaveProperty([key]);
+  });
+
+  it('has every resource somewhere a person can stand beside', () => {
+    const { nodes, isWalkable } = worldMap;
+    expect(new Set(nodes.map(({ id }) => id)).size).toBe(nodes.length);
+    expect([...new Set(nodes.map(({ resource }) => resource))].sort()).toEqual(Object.keys(resources).sort());
+    for (const { id, x, y } of nodes) {
+      const beside = [-1, 0, 1].flatMap((dx) => [-1, 0, 1].map((dy) => isWalkable(x + dx, y + dy)));
+      expect([id, beside.includes(true)]).toEqual([id, true]);
+    }
   });
 
   it('has the same texts in both languages, one for each region', () => {

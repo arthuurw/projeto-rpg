@@ -1,0 +1,68 @@
+{
+  "copper_vein": {
+    "skill": "mining",
+    "level": 1,
+    "tool": "pickaxe",
+    "item": "copper_ore",
+    "xp": 18,
+    "ticks": 4,
+    "chance": [0.35, 0.9],
+    "respawnTicks": 12
+  },
+  "iron_vein": {
+    "skill": "mining",
+    "level": 15,
+    "tool": "pickaxe",
+    "item": "iron_ore",
+    "xp": 40,
+    "ticks": 4,
+    "chance": [0.25, 0.75],
+    "respawnTicks": 25
+  },
+  "tide_vein": {
+    "skill": "mining",
+    "level": 30,
+    "tool": "pickaxe",
+    "item": "tide_ore",
+    "xp": 85,
+    "ticks": 4,
+    "chance": [0.15, 0.55],
+    "respawnTicks": 60
+  },
+  "sardine_shoal": {
+    "skill": "fishing",
+    "level": 1,
+    "tool": "fishing_line",
+    "item": "raw_sardine",
+    "xp": 18,
+    "ticks": 5,
+    "chance": [0.35, 0.9]
+  },
+  "seabass_shoal": {
+    "skill": "fishing",
+    "level": 15,
+    "tool": "fishing_line",
+    "item": "raw_seabass",
+    "xp": 40,
+    "ticks": 5,
+    "chance": [0.25, 0.75]
+  },
+  "grouper_shoal": {
+    "skill": "fishing",
+    "level": 30,
+    "tool": "fishing_line",
+    "item": "raw_grouper",
+    "xp": 85,
+    "ticks": 5,
+    "chance": [0.15, 0.55]
+  },
+  "seaweed_bed": {
+    "skill": "fishing",
+    "level": 1,
+    "item": "seaweed",
+    "xp": 4,
+    "ticks": 4,
+    "chance": [0.5, 0.9],
+    "respawnTicks": 10
+  }
+}

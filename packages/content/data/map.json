@@ -13,7 +13,36 @@
   ],
   "stations": [
     { "id": "bank", "kind": "bank", "x": 41, "y": 39, "rotation": 0 },
-    { "id": "general_store", "kind": "shop", "x": 49, "y": 42, "rotation": 0 }
+    { "id": "general_store", "kind": "shop", "x": 49, "y": 42, "rotation": 0 },
+    { "id": "forge", "kind": "forge", "x": 52, "y": 38, "rotation": 0 },
+    { "id": "stove", "kind": "stove", "x": 37, "y": 43, "rotation": 90 }
+  ],
+  "nodes": [
+    { "id": "seaweed_bed_1", "resource": "seaweed_bed", "x": 19, "y": 35 },
+    { "id": "seaweed_bed_2", "resource": "seaweed_bed", "x": 21, "y": 42 },
+    { "id": "seaweed_bed_3", "resource": "seaweed_bed", "x": 19, "y": 42 },
+    { "id": "seaweed_bed_4", "resource": "seaweed_bed", "x": 18, "y": 33 },
+    { "id": "copper_vein_1", "resource": "copper_vein", "x": 70, "y": 21 },
+    { "id": "copper_vein_2", "resource": "copper_vein", "x": 70, "y": 18 },
+    { "id": "copper_vein_3", "resource": "copper_vein", "x": 77, "y": 23 },
+    { "id": "copper_vein_4", "resource": "copper_vein", "x": 80, "y": 24 },
+    { "id": "copper_vein_5", "resource": "copper_vein", "x": 74, "y": 20 },
+    { "id": "copper_vein_6", "resource": "copper_vein", "x": 83, "y": 22 },
+    { "id": "iron_vein_1", "resource": "iron_vein", "x": 68, "y": 14 },
+    { "id": "iron_vein_2", "resource": "iron_vein", "x": 69, "y": 11 },
+    { "id": "iron_vein_3", "resource": "iron_vein", "x": 87, "y": 18 },
+    { "id": "iron_vein_4", "resource": "iron_vein", "x": 88, "y": 14 },
+    { "id": "iron_vein_5", "resource": "iron_vein", "x": 82, "y": 19 },
+    { "id": "tide_vein_1", "resource": "tide_vein", "x": 72, "y": 8 },
+    { "id": "tide_vein_2", "resource": "tide_vein", "x": 85, "y": 9 },
+    { "id": "tide_vein_3", "resource": "tide_vein", "x": 87, "y": 11 },
+    { "id": "sardine_shoal_1", "resource": "sardine_shoal", "x": 9, "y": 36 },
+    { "id": "sardine_shoal_2", "resource": "sardine_shoal", "x": 13, "y": 40 },
+    { "id": "sardine_shoal_3", "resource": "sardine_shoal", "x": 16, "y": 36 },
+    { "id": "seabass_shoal_1", "resource": "seabass_shoal", "x": 7, "y": 42 },
+    { "id": "seabass_shoal_2", "resource": "seabass_shoal", "x": 7, "y": 34 },
+    { "id": "grouper_shoal_1", "resource": "grouper_shoal", "x": 3, "y": 38 },
+    { "id": "grouper_shoal_2", "resource": "grouper_shoal", "x": 3, "y": 35 }
   ],
   "shapes": [
     {

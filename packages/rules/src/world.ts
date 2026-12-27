@@ -1,8 +1,9 @@
-import type { Station, Tile, WorldMap } from '@rpg/content';
+import type { ResourceNode, Station, Tile, WorldMap } from '@rpg/content';
 import { available, expect, hasRoom, isLocked, type Stack, settle } from './container.ts';
 import { createPathfinder, type FindPath } from './pathfinding.ts';
 import { createPlayer, type LedgerLine, PLACES, type Player, type Snapshot } from './player.ts';
 import { applyOwnAction, type OwnAction } from './trade.ts';
+import { obstacleToGather, startGathering, startProducing, stopWorking, work } from './work.ts';
 
 /** How far a player sees, in tiles along each axis. */
 export const VIEW_RANGE = 16;
@@ -26,6 +27,8 @@ export interface World {
   readonly map: WorldMap;
   readonly players: Map<string, Player>;
   readonly ground: Map<string, GroundItem>;
+  /** Tick at which each spent vein comes back. */
+  readonly spent: Map<string, number>;
   readonly findPath: FindPath;
   /** Ticks since the world began. */
   now: number;
@@ -38,6 +41,8 @@ export type Action =
   | { action: 'pick_up'; target: string }
   | { action: 'use'; target: string }
   | { action: 'close' }
+  | { action: 'gather'; target: string }
+  | { action: 'produce'; recipe: string; quantity: number }
   | OwnAction;
 
 export const REJECTION_REASONS = [
@@ -55,6 +60,11 @@ export const REJECTION_REASONS = [
   'in_transit',
   /** Changes of hands cannot be written down at the moment. */
   'busy',
+  'level_too_low',
+  'no_tool',
+  'no_materials',
+  /** Not a refusal: what was in the oven went wrong. */
+  'burnt',
   /** It could not be written down; everything is back where it was. */
   'not_saved',
 ] as const;
@@ -108,6 +118,7 @@ export function createWorld(map: WorldMap): World {
     map,
     players: new Map(),
     ground: new Map(),
+    spent: new Map(),
     findPath: createPathfinder(map),
     now: 0,
     nextGroundId: 1,
@@ -125,7 +136,7 @@ export function birthTile({ spawn, isWalkable }: WorldMap, random: () => number)
 export function addPlayer(world: World, who: Pick<Player, 'id' | 'name'>, snapshot: Snapshot): Player {
   if (world.players.has(who.id)) throw new Error(`player ${who.id} is already in the world`);
   const { x, y } = world.map.isWalkable(snapshot.x, snapshot.y) ? snapshot : world.map.spawn;
-  const player = createPlayer(who, { x, y, stacks: snapshot.stacks });
+  const player = createPlayer(who, { ...snapshot, x, y });
   world.players.set(player.id, player);
   return player;
 }
@@ -142,6 +153,7 @@ export function canSeeItem(world: World, viewer: Player, item: GroundItem): bool
 export function halt(player: Player): void {
   player.path = [];
   player.goal = null;
+  stopWorking(player);
   closeWindow(player);
 }
 
@@ -149,6 +161,7 @@ export function halt(player: Player): void {
 export function runTick(world: World, { actions, random, newId, canChange }: TickInput): TickResult {
   world.now += 1;
   for (const item of world.ground.values()) if (world.now >= item.expiresAt) world.ground.delete(item.id);
+  for (const [node, returnsAt] of world.spent) if (world.now >= returnsAt) world.spent.delete(node);
   const result: TickResult = { moves: new Map(), rejections: [], changes: [], postponed: new Set() };
   // Drawn again each tick, so that being first is never anyone's lasting advantage.
   const order = shuffle([...world.players.values()], random);
@@ -171,6 +184,11 @@ export function runTick(world: World, { actions, random, newId, canChange }: Tic
     if (!player.goal || !hasArrived(world, player)) continue;
     const { seq } = player.goal;
     const reason = arrive(world, player, { newId, canChange, changes: result.changes });
+    if (reason) refuse(player, seq, reason);
+  }
+  for (const player of order) {
+    const seq = player.activity?.seq ?? 0;
+    const reason = work(world, player, random);
     if (reason) refuse(player, seq, reason);
   }
   return result;
@@ -210,6 +228,20 @@ function act(
       player.goal = { kind: 'use', target: station.id, seq: action.seq };
       return null;
     }
+    case 'gather': {
+      const node = nodeOf(world, action.target);
+      if (!node) return 'not_there';
+      const { activity } = player;
+      if (activity?.kind === 'gather' && activity.node === node.id) return null;
+      const obstacle = obstacleToGather(player, node.resource);
+      if (obstacle) return obstacle;
+      halt(player);
+      if (!isBeside(player, node)) player.path = world.findPath(player, node);
+      player.goal = { kind: 'gather', target: node.id, seq: action.seq };
+      return null;
+    }
+    case 'produce':
+      return startProducing(world, player, action.recipe, action.quantity, action.seq);
     case 'close':
       closeWindow(player);
       return null;
@@ -231,9 +263,10 @@ function step(player: Player, moves: TickResult['moves']): void {
 
 function hasArrived(world: World, player: Player): boolean {
   if (player.path.length === 0) return true;
-  if (player.goal?.kind !== 'use') return false;
-  const station = stationOf(world, player.goal.target);
-  return station !== null && isBeside(player, station);
+  const { goal } = player;
+  if (!goal || goal.kind === 'pick_up') return false;
+  const place = goal.kind === 'use' ? stationOf(world, goal.target) : nodeOf(world, goal.target);
+  return place !== null && isBeside(player, place);
 }
 
 function arrive(world: World, player: Player, context: ChangeContext): RejectionReason | null {
@@ -248,6 +281,13 @@ function arrive(world: World, player: Player, context: ChangeContext): Rejection
     player.news.add('window');
     if (station.kind === 'bank') player.news.add('bank');
     return null;
+  }
+  if (goal.kind === 'gather') {
+    player.goal = null;
+    const node = nodeOf(world, goal.target);
+    if (!node || !isBeside(player, node)) return 'not_there';
+    player.path = [];
+    return startGathering(world, player, node, goal.seq);
   }
   // One change at a time; the goal stays for the next tick, unless nothing can be written down.
   if (player.change && context.canChange) return null;
@@ -357,6 +397,10 @@ export function settleChange(world: World, change: Change, written: boolean): Re
 
 function stationOf(world: World, id: string | null): Station | null {
   return world.map.stations.find((station) => station.id === id) ?? null;
+}
+
+function nodeOf(world: World, id: string): ResourceNode | null {
+  return world.map.nodes.find((node) => node.id === id) ?? null;
 }
 
 function isBeside(player: Tile, station: Tile): boolean {
