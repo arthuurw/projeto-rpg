@@ -304,6 +304,11 @@ export class Stage {
     return closest;
   }
 
+  /** For good: drawing a world nobody sees holds back whatever the page does next. */
+  stop(): void {
+    this.renderer.setAnimationLoop(null);
+  }
+
   private pickAt(clientX: number, clientY: number): Pick | null {
     const { left, top, width, height } = this.renderer.domElement.getBoundingClientRect();
     const pointer = new THREE.Vector2(((clientX - left) / width) * 2 - 1, 1 - ((clientY - top) / height) * 2);

@@ -199,7 +199,9 @@ function start(stage: Stage, state: WorldState): Orders {
 
   const drawMinimap = createMinimap(minimap, worldMap);
   const drawNames = createNames(element('names'));
+  leaving.signal.addEventListener('abort', () => stage.stop());
   const refresh = () => {
+    if (leaving.signal.aborted) return;
     const { self } = state;
     if (self) {
       setText(element('region'), contentText(language, `region.${worldMap.regionAt(self.x, self.y).id}`));

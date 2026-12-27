@@ -3,7 +3,7 @@
 **Approved**: plano não apresentado ao dono. A construção se apoia no `AGENTS.md`, que estende a aprovação do TDD ao `plan.md`; a fatia foi pedida pelo dono em 2026-12-27, com as palavras registradas no Design Doc
 **Settled mid-build:** none
 **Review:** sent at a784345
-**Fix pass:**
+**Fix pass:** done - os 6 achados: envio diz de qual conta é, e a troca de conta em outra aba é recusada (1); login expirado leva a `/opiniao`, que diz que nada foi enviado e guarda o texto (2); "Sair" tem prazo, e o mundo para de ser desenhado (3); versão desconhecida aparece como tal (4); emoji e tabulação ficam como foram escritos (5); rascunho não enviado é mostrado antes de sair (6). Das notas, também: `@` e endereços neutralizados, resposta perdida no caminho, teclado, janelas atrás do formulário, endereço com acento ou barra
 **Break the plan:** round 1 - critical: 1 - high: 6 - formulário que não leu a resposta do dia a apagava: só envia depois de ler, e o envio diz em qual resposta se baseou (3, 4); rascunho passava ao próximo no mesmo computador: preso à conta e apagado ao sair (7); "Sair" deixava o personagem parado e exposto: sai do mundo antes de oferecer (5); restaurar cópia sem a tabela desfazia exclusões: migra antes, corrigido em Operation (11); opinião sobrevivia à exclusão feita por versão antiga: a limpeza a apaga e o relatório a ignora (11); nome da versão traz data: o relatório diz só se é a atual (9, 12); comentário posterior tirava a nota do resumo: vale a última de cada pergunta (9)
 
 ## Problem
@@ -82,7 +82,7 @@ New: `feedback`. One-way constraints: conta + dia únicos; ao menos uma resposta
 | Route | In | Out | Status | Who |
 | --- | --- | --- | --- | --- |
 | `GET /feedback` | - | a opinião de hoje e `offer` | `200`, `401` | dono da sessão; sem sessão `401` |
-| `POST /feedback` | `fun`, `return`, `liked`, `disliked`, todas opcionais | - | `204`, `400`, `401`, `403`, `409`, `429`, `503` | dono da sessão; sem sessão `401`, de outra origem `403` |
+| `POST /feedback` | `fun`, `return`, `liked`, `disliked`, todas opcionais | - | `204`, `400`, `401`, `403`, `409`, `429`, `503` | dono da sessão; sem sessão, ou com a de outra conta, `401`, de outra origem `403` |
 | `POST /feedback/decline` | - | - | `204`, `401`, `403`, `503` | dono da sessão; sem sessão `401`, de outra origem `403` |
 | `GET /opiniao` | - | página | `200` | quem quiser; sem login, `401` de `/feedback` e a página pede o login |
 
@@ -108,7 +108,7 @@ Do botão ao banco.
 4. The server SHALL recusar texto acima de 1.000 caracteres, nota fora de 1 a 5, envio de outra origem, sem login ou acima do limite por conta; e SHALL não registrar o texto
 5. WHEN alguém clica em "Sair" depois de 20 minutos jogados no dia, sem ter respondido nem recusado hoje THEN o personagem SHALL sair do mundo e o formulário SHALL ser oferecido, e "Agora não" SHALL sair na hora e valer pelo dia
 6. IF o servidor não responde em 2 s se deve oferecer THEN "Sair" SHALL sair sem oferecer
-7. IF o envio falha ou o login expirou THEN o formulário SHALL avisar, manter o texto e permitir tentar de novo
+7. IF o envio falha ou o login expirou THEN o formulário SHALL avisar, manter o texto e permitir tentar de novo; quem sai com texto não enviado SHALL vê-lo antes, e só perdê-lo se disser "Agora não"
 8. The page `/opiniao` SHALL mostrar as mesmas perguntas só com o login, sem entrar no mundo, e voltar a ela depois do login
 
 ### S2: OPE-23, o dono lê as respostas (P1)
