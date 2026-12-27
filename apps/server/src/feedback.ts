@@ -51,13 +51,24 @@ export function createFeedback({ config, auth, store, database }: FeedbackOption
     const session = auth.token(request);
     const accountId = session ? await store.account(session) : null;
     if (!accountId) return sendJson(response, 401, { error: 'unauthorized' });
-    if (!isPost) return sendJson(response, 200, await readFeedback(database, accountId, timeZone));
+    // The account goes along for the page to keep the draft of one person from the next.
+    if (!isPost) {
+      return sendJson(response, 200, {
+        account: accountId,
+        ...(await readFeedback(database, accountId, timeZone)),
+      });
+    }
     if (pathname === '/feedback/decline') await declineFeedback(database, accountId, timeZone);
     else {
       if (!limit(accountId)) return sendJson(response, 429, { error: 'too_many_requests' });
-      const answers = parseAnswers(await readJsonBody(request, MAX_BODY_BYTES));
-      if (!answers) return sendJson(response, 400, { error: 'invalid_answers' });
-      await saveFeedback(database, accountId, answers, { timeZone, version });
+      const body = await readJsonBody(request, MAX_BODY_BYTES);
+      const answers = parseAnswers(body);
+      const { basedOn = null } = (body ?? {}) as { basedOn?: unknown };
+      if (!answers || (basedOn !== null && typeof basedOn !== 'string')) {
+        return sendJson(response, 400, { error: 'invalid_answers' });
+      }
+      const saved = await saveFeedback(database, accountId, answers, { timeZone, version, basedOn });
+      if (!saved) return sendJson(response, 409, { error: 'answered_elsewhere' });
     }
     response.writeHead(204).end();
   }

@@ -19,14 +19,20 @@ export interface Answers {
 const ANSWERS = 'fun, will_return AS "willReturn", liked, disliked';
 const today = (parameter: string) => `(now() AT TIME ZONE ${parameter})::date`;
 
+/** What the account has answered today. */
+export interface Answered extends Answers {
+  /** Names this very answer: who sends another says which one they had seen. */
+  revision: string;
+}
+
 /** What the account has answered today, and whether to ask before it leaves. */
 export async function readFeedback(
   database: Queryable,
   accountId: string,
   timeZone: string,
-): Promise<{ today: Answers | null; offer: boolean }> {
-  const { rows: answered } = await database.query<Answers>(
-    `SELECT ${ANSWERS} FROM feedback WHERE account_id = $1 AND day = ${today('$2')}`,
+): Promise<{ today: Answered | null; offer: boolean }> {
+  const { rows: answered } = await database.query<Answered>(
+    `SELECT ${ANSWERS}, at::text AS revision FROM feedback WHERE account_id = $1 AND day = ${today('$2')}`,
     [accountId, timeZone],
   );
   const { rows } = await database.query<{ offer: boolean }>(
@@ -42,23 +48,28 @@ export async function readFeedback(
   return { today: mine, offer: mine === null && (rows[0]?.offer ?? false) };
 }
 
-/** The last answer of the day is the one that counts. */
+/**
+ * The last answer of the day is the one that counts. False when today's is not the one its author had seen
+ * (`basedOn`, `null` for none): what they wrote elsewhere would be lost without them knowing.
+ */
 export async function saveFeedback(
   database: Queryable,
   accountId: string,
   { fun, willReturn, liked, disliked }: Answers,
-  { timeZone, version }: { timeZone: string; version: string },
-): Promise<void> {
-  await database.query(
+  { timeZone, version, basedOn }: { timeZone: string; version: string; basedOn: string | null },
+): Promise<boolean> {
+  const { rowCount } = await database.query(
     `INSERT INTO feedback (account_id, day, fun, will_return, liked, disliked, version)
-     VALUES ($1, ${today('$2')}, $3, $4, $5, $6, coalesce((
+     SELECT id, ${today('$2')}, $3, $4, $5, $6, coalesce((
        SELECT p.version FROM play_session p JOIN character c ON c.id = p.character_id
        WHERE c.account_id = $1 ORDER BY p.started_at DESC LIMIT 1
-     ), $7))
+     ), $7) FROM account WHERE id = $1 AND provider <> 'deleted'
      ON CONFLICT (account_id, day) DO UPDATE SET fun = excluded.fun, will_return = excluded.will_return,
-       liked = excluded.liked, disliked = excluded.disliked, version = excluded.version, at = now()`,
-    [accountId, timeZone, fun, willReturn, liked, disliked, version],
+       liked = excluded.liked, disliked = excluded.disliked, version = excluded.version, at = now()
+     WHERE feedback.at::text IS NOT DISTINCT FROM $8`,
+    [accountId, timeZone, fun, willReturn, liked, disliked, version, basedOn],
   );
+  return rowCount === 1;
 }
 
 export async function declineFeedback(
@@ -72,32 +83,46 @@ export async function declineFeedback(
   ]);
 }
 
+/** Also what is left of accounts deleted by a version that did not know about opinions. */
 export async function eraseOldFeedback(database: Queryable): Promise<number> {
   const { rowCount } = await database.query(
-    'DELETE FROM feedback WHERE at < now() - make_interval(months => $1)',
+    `DELETE FROM feedback USING account a
+     WHERE a.id = account_id AND (at < now() - make_interval(months => $1) OR a.provider = 'deleted')`,
     [KEPT_MONTHS],
   );
   return rowCount ?? 0;
 }
 
+/** Whatever each person last said to each question, one of them per person. */
+export type Standing = Pick<Answers, 'fun' | 'willReturn'>;
+
 export interface ReportedAnswer extends Answers {
   version: string;
   hoursPlayed: number;
-  /** The last of its author, the one that counts for the summary. */
-  latest: boolean;
 }
 
 /** Nothing here says whose each answer is, nor from when; the order is drawn for the same reason. */
-export async function reportedAnswers(database: Queryable, days: number): Promise<ReportedAnswer[]> {
-  const { rows } = await database.query<ReportedAnswer>(
-    `SELECT ${ANSWERS}, version,
-       row_number() OVER (PARTITION BY account_id ORDER BY day DESC) = 1 AS latest,
-       coalesce((
-         SELECT extract(epoch FROM sum(coalesce(p.ended_at, now()) - p.started_at)) / 3600
-         FROM play_session p JOIN character c ON c.id = p.character_id WHERE c.account_id = f.account_id
-       ), 0)::float8 AS "hoursPlayed"
-     FROM feedback f WHERE at > now() - make_interval(days => $1) ORDER BY random()`,
+export async function reportedAnswers(
+  database: Queryable,
+  days: number,
+): Promise<{ answers: ReportedAnswer[]; people: Standing[] }> {
+  const { rows: answers } = await database.query<ReportedAnswer>(
+    `SELECT ${ANSWERS}, version, coalesce((
+       SELECT extract(epoch FROM sum(coalesce(p.ended_at, now()) - p.started_at)) / 3600
+       FROM play_session p JOIN character c ON c.id = p.character_id WHERE c.account_id = f.account_id
+     ), 0)::float8 AS "hoursPlayed"
+     FROM feedback f JOIN account a ON a.id = account_id
+     WHERE at > now() - make_interval(days => $1) AND provider <> 'deleted' ORDER BY random()`,
     [days],
   );
-  return rows;
+  // Who only writes a comment later has not taken back the grade given before.
+  const { rows: people } = await database.query<Standing>(
+    `SELECT (array_agg(fun ORDER BY day DESC) FILTER (WHERE fun IS NOT NULL))[1] AS fun,
+       (array_agg(will_return ORDER BY day DESC) FILTER (WHERE will_return IS NOT NULL))[1] AS "willReturn"
+     FROM feedback JOIN account a ON a.id = account_id
+     WHERE at > now() - make_interval(days => $1) AND provider <> 'deleted'
+     GROUP BY account_id ORDER BY random()`,
+    [days],
+  );
+  return { answers, people };
 }

@@ -15,6 +15,24 @@ function element<T extends HTMLElement>(id: string): T {
   return document.getElementById(id) as T;
 }
 
+/** Offers the ways to log in, and says what went wrong with the last try. */
+export function showLogin(providers: Providers, text: (key: TextKey) => string, from: string): void {
+  const reason = new URLSearchParams(location.search).get('login');
+  if (reason === 'failed' || reason === 'denied' || reason === 'closed') {
+    element('entry-error').textContent = text(`login.${reason}`);
+  } else if (providers.length === 0) element('entry-error').textContent = text('login.none');
+  element('login').hidden = false;
+  element('one-account').textContent = text('login.one_account');
+  element('providers').replaceChildren(
+    ...providers.map((provider) => {
+      const link = document.createElement('a');
+      link.href = `/auth/${provider}?from=${encodeURIComponent(from)}`;
+      link.textContent = text(`login.${provider}`);
+      return link;
+    }),
+  );
+}
+
 /**
  * Takes the person through login and character creation; resolves once there is a character to play.
  * A login leaves the page, so then it never resolves.
@@ -27,20 +45,7 @@ export async function enterGame(text: (key: TextKey) => string): Promise<void> {
   entry.hidden = false;
 
   if ('providers' in me) {
-    const reason = new URLSearchParams(location.search).get('login');
-    if (reason === 'failed' || reason === 'denied' || reason === 'closed') {
-      error.textContent = text(`login.${reason}`);
-    } else if (me.providers.length === 0) error.textContent = text('login.none');
-    element('login').hidden = false;
-    element('one-account').textContent = text('login.one_account');
-    element('providers').replaceChildren(
-      ...me.providers.map((provider) => {
-        const link = document.createElement('a');
-        link.href = `/auth/${provider}`;
-        link.textContent = text(`login.${provider}`);
-        return link;
-      }),
-    );
+    showLogin(me.providers, text, '/');
     return new Promise(() => {});
   }
 

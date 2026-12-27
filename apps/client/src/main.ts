@@ -5,6 +5,7 @@ import { monsterLevel } from '@rpg/rules';
 import { Chat } from './chat.ts';
 import { type ConnectionStatus, connect, type Socket } from './connection.ts';
 import { enterGame, fetchMe } from './entry.ts';
+import { declineOffer, FeedbackForm, forgetDraft, shouldOffer } from './feedback-form.ts';
 import { contentText, pickLanguage, translator } from './i18n.ts';
 import { markFor } from './journal.ts';
 import { createMinimap } from './minimap.ts';
@@ -44,15 +45,72 @@ reload.textContent = text('reload');
 reload.addEventListener('click', () => location.reload());
 const logout = element<HTMLButtonElement>('logout');
 logout.textContent = text('logout');
+/** Aborted when the person leaves the world. */
+const leaving = new AbortController();
 logout.addEventListener('click', async () => {
-  logout.disabled = true;
-  await fetch('/auth/logout', { method: 'POST' }).catch(() => null);
-  // Reloading without having logged out would only show the world again.
-  location.assign('/');
+  // Out of the world first: whoever is answering questions is not looking after their character.
+  leaving.abort();
+  showWorld(false);
+  element('entry').hidden = true;
+  showStatus('leaving');
+  if (await shouldOffer()) openFeedback();
+  else await logOut();
 });
 
+async function logOut(): Promise<void> {
+  await fetch('/auth/logout', { method: 'POST' }).catch(() => null);
+  forgetDraft();
+  // Reloading without having logged out would only show the world again.
+  location.assign('/');
+}
+
+const dialog = element<HTMLDialogElement>('feedback');
+const closeFeedback = element<HTMLButtonElement>('feedback-close');
+const opinion = element<HTMLButtonElement>('opinion');
+opinion.textContent = text('feedback.give');
+opinion.addEventListener('click', openFeedback);
+closeFeedback.addEventListener('click', dismissFeedback);
+dialog.addEventListener('cancel', (event) => {
+  event.preventDefault();
+  dismissFeedback();
+});
+// The keys that turn the camera, talk and close windows have nothing to do with what is written here.
+dialog.addEventListener('keydown', (event) => event.stopPropagation());
+
+/** Over the world, which goes on, or in its place for whoever is leaving. */
+function openFeedback(): void {
+  const isLeaving = leaving.signal.aborted;
+  const form = document.createElement('form');
+  form.className = 'feedback';
+  element('feedback-form').replaceChildren(form);
+  element('feedback-title').textContent = text(isLeaving ? 'feedback.before_leaving' : 'feedback.title');
+  closeFeedback.textContent = text(isLeaving ? 'feedback.not_now' : 'feedback.close');
+  closeFeedback.disabled = false;
+  const feedback = new FeedbackForm({
+    form,
+    text,
+    sendLabel: isLeaving ? 'feedback.send_and_leave' : 'feedback.send',
+    onSent() {
+      if (isLeaving) return void logOut();
+      element('feedback-title').textContent = text('feedback.thanks');
+      form.remove();
+    },
+    // What was written stays in the tab, and comes back after logging in.
+    onSignedOut: () => location.reload(),
+  });
+  if (!dialog.open) dialog.showModal();
+  void feedback.load();
+}
+
+async function dismissFeedback(): Promise<void> {
+  if (!leaving.signal.aborted) return dialog.close();
+  closeFeedback.disabled = true;
+  await declineOffer();
+  await logOut();
+}
+
 function showStatus(
-  status: ConnectionStatus | 'loading' | 'failed' | 'unreachable',
+  status: ConnectionStatus | 'loading' | 'failed' | 'unreachable' | 'leaving',
   until?: number | null,
 ): void {
   const online = status === 'online';
@@ -82,6 +140,7 @@ function start(stage: Stage, state: WorldState): Orders {
   const orders = new Orders((intent) => send(intent));
   const send = connect({
     open: () => new WebSocket(url) as Socket,
+    leaving: leaving.signal,
     tab: randomUuid(),
     onStatus(status, until) {
       showStatus(status, until);
@@ -181,7 +240,7 @@ function showDebug({ info }: Stage, { self, entities }: WorldState): void {
 }
 
 function showWorld(visible: boolean): void {
-  for (const id of ['world', 'surroundings', 'connection', 'logout', 'names', 'chat'])
+  for (const id of ['world', 'surroundings', 'connection', 'logout', 'opinion', 'names', 'chat'])
     element(id).hidden = !visible;
 }
 

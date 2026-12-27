@@ -115,6 +115,7 @@ export function createGameServer(
   const characterOf = new Map<string, string>();
   let game: Game;
   let auth: Auth;
+  let feedback: ReturnType<typeof createFeedback>;
   let publicUrl = config.publicUrl ?? '';
   let durations: number[] = [];
   let stopping = false;
@@ -520,7 +521,7 @@ export function createGameServer(
       database = connectDatabase(config.databaseUrl);
       store = createStore(database);
       chatLog = new ChatLog(database);
-      keeper = new Keeper(writer);
+      keeper = new Keeper(writer, config.version);
       const graves = await keeper.resumeGraves();
       seen = setInterval(() => void keeper.markSeen(), SEEN_EVERY_MS);
       seen.unref();
@@ -545,6 +546,7 @@ export function createGameServer(
           }
         },
       });
+      feedback = createFeedback({ config, auth, store, database });
       const port = await new Promise<number>((resolve, reject) => {
         http.once('error', reject);
         http.listen(config.port, config.host, () => {
@@ -564,7 +566,7 @@ export function createGameServer(
       }, FIRST_AUDIT_MS);
       auditor.unref();
       if (config.opsPort !== null) await openPanel(config.opsPort);
-      eraseMessages();
+      eraseOld();
       eraser = setInterval(eraseOld, ERASE_EVERY_MS);
       eraser.unref();
       heartbeat = setInterval(checkConnections, HEARTBEAT_MS);

@@ -6,7 +6,10 @@ const server = { target: 'http://127.0.0.1:3000', changeOrigin: false };
 
 export default defineConfig({
   // Small pictures would become `data:` addresses, which the page's security policy refuses.
-  build: { assetsInlineLimit: 0 },
+  build: {
+    assetsInlineLimit: 0,
+    rolldownOptions: { input: ['index.html', 'opiniao.html'] },
+  },
   server: {
     proxy: {
       '/ws': { ...server, ws: true },
@@ -14,6 +17,7 @@ export default defineConfig({
       '/auth': server,
       '/me': server,
       '/characters': server,
+      '/feedback': server,
     },
   },
 });

@@ -19,12 +19,14 @@
  */
 import { parseArgs } from 'node:util';
 import pg from 'pg';
+import { versionOfThis } from './config.ts';
 import { deleteAccount } from './db/accounts.ts';
 import { audit } from './db/characters.ts';
 import type { Database } from './db/database.ts';
 import { reportedAnswers } from './db/feedback.ts';
 import { type AccountTarget, lift, recentReports, type SanctionKind, sanction } from './db/moderation.ts';
 import { planMaintenance, SWITCHES, type SwitchName, turn } from './db/operation.ts';
+import { renderReport } from './feedback-report.ts';
 
 type Queryable = Pick<Database, 'query'>;
 
@@ -105,7 +107,9 @@ function targetFrom(account: string | undefined, character: string | undefined):
 
 async function reportFeedback(database: Queryable): Promise<boolean> {
   const days = Number(values.days ?? 30);
-  process.stdout.write(renderReport(await reportedAnswers(database, days), days));
+  process.stdout.write(
+    renderReport(await reportedAnswers(database, days), { days, version: versionOfThis() }),
+  );
   return true;
 }
 
@@ -154,7 +158,7 @@ async function forgive(database: Queryable, who: AccountTarget, kind: SanctionKi
 }
 
 async function listReports(database: Queryable): Promise<boolean> {
-  const reports = await recentReports(database, Number(values.days));
+  const reports = await recentReports(database, Number(values.days ?? 7));
   for (const { at, reason, reporter, target: accused, messages } of reports) {
     console.log(`${at.toISOString()} ${reason}: "${accused}", reported by "${reporter}"`);
     for (const message of messages) console.log(`    ${message.at.toISOString()} ${message.text}`);

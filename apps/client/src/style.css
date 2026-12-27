@@ -895,3 +895,117 @@ meter::-moz-meter-bar {
 #maintenance[hidden] {
   display: none;
 }
+
+#opinion {
+  position: fixed;
+  bottom: 0.75rem;
+  left: 16.5rem;
+  padding: 0.35rem 0.8rem;
+  font-size: 0.8rem;
+}
+
+#opinion[hidden] {
+  display: none;
+}
+
+#feedback,
+#opinion-page {
+  box-sizing: border-box;
+  width: min(32rem, 94vw);
+  border: 0;
+  border-radius: 0.75rem;
+  background: #1b2a38;
+  color: inherit;
+}
+
+#feedback {
+  max-height: 94vh;
+  padding: 1.25rem;
+}
+
+#feedback::backdrop {
+  background: rgb(10 16 22 / 45%);
+}
+
+#feedback h2,
+#opinion-page h1 {
+  margin: 0 0 1rem;
+  font-size: 1.2rem;
+}
+
+.page {
+  overflow: auto;
+}
+
+#opinion-page {
+  margin: 2rem auto;
+  padding: 1.5rem;
+}
+
+#page-links {
+  display: flex;
+  gap: 1rem;
+  align-items: center;
+}
+
+#page-links[hidden] {
+  display: none;
+}
+
+#page-links a {
+  color: #f2b544;
+}
+
+.feedback fieldset {
+  margin: 0 0 1rem;
+  padding: 0;
+  border: 0;
+}
+
+.feedback legend {
+  margin-bottom: 0.4rem;
+  padding: 0;
+}
+
+.feedback .questions fieldset label {
+  display: inline-flex;
+  gap: 0.35rem;
+  align-items: center;
+  margin-right: 1.1rem;
+  padding: 0.25rem 0;
+}
+
+.feedback .questions > label {
+  display: grid;
+  gap: 0.4rem;
+  margin-bottom: 1rem;
+}
+
+.feedback textarea {
+  box-sizing: border-box;
+  width: 100%;
+  padding: 0.5rem;
+  border: 1px solid #4a6076;
+  border-radius: 0.4rem;
+  background: #14202b;
+  color: inherit;
+  font: inherit;
+  resize: vertical;
+}
+
+.feedback .about {
+  color: #b9c4cf;
+  font-size: 0.85rem;
+}
+
+.feedback .problem {
+  color: #ffb4a1;
+}
+
+.feedback .problem:empty {
+  display: none;
+}
+
+.feedback button {
+  margin-bottom: 0.6rem;
+}

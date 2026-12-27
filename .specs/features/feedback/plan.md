@@ -4,7 +4,7 @@
 **Settled mid-build:** none
 **Review:**
 **Fix pass:**
-**Break the plan:**
+**Break the plan:** round 1 - critical: 1 - high: 6 - formulário que não leu a resposta do dia a apagava: só envia depois de ler, e o envio diz em qual resposta se baseou (3, 4); rascunho passava ao próximo no mesmo computador: preso à conta e apagado ao sair (7); "Sair" deixava o personagem parado e exposto: sai do mundo antes de oferecer (5); restaurar cópia sem a tabela desfazia exclusões: migra antes, corrigido em Operation (11); opinião sobrevivia à exclusão feita por versão antiga: a limpeza a apaga e o relatório a ignora (11); nome da versão traz data: o relatório diz só se é a atual (9, 12); comentário posterior tirava a nota do resumo: vale a última de cada pergunta (9)
 
 ## Problem
 
@@ -26,7 +26,9 @@ Lista proposta pelo agente, a partir do Design Doc e das seções 7 e 9 do TDD; 
 | ordem escrita por jogador virar trabalho de agente | todo texto livre sai em citação, linha a linha, com marcação neutralizada, sob um aviso de que é dado | 10 |
 | formulário imposto a quem quer sair | "Agora não" sai na hora; se o jogo não souber em 2 s se deve oferecer, sai sem oferecer | 5, 6 |
 | texto escrito se perder | rascunho fica na aba até o envio dar certo, inclusive se o login expirar | 7 |
-| um convidado apagar ou ler a opinião de outro | a conta vem da sessão de login, nunca do pedido; envio só da própria página | 4 |
+| um convidado apagar ou ler a opinião de outro | a conta vem da sessão de login, nunca do pedido; envio só da própria página; o rascunho é da conta, e some ao sair | 4, 7 |
+| resposta já enviada ser apagada por um formulário que não a mostrou | o envio diz em qual resposta se baseou, e o servidor recusa se ela mudou | 3 |
+| personagem parado no mundo enquanto a pessoa responde achando que saiu | "Sair" tira do mundo antes de oferecer | 5 |
 
 ## External behavior
 
@@ -80,7 +82,7 @@ New: `feedback`. One-way constraints: conta + dia únicos; ao menos uma resposta
 | Route | In | Out | Status | Who |
 | --- | --- | --- | --- | --- |
 | `GET /feedback` | - | a opinião de hoje e `offer` | `200`, `401` | dono da sessão; sem sessão `401` |
-| `POST /feedback` | `fun`, `return`, `liked`, `disliked`, todas opcionais | - | `204`, `400`, `401`, `403`, `429`, `503` | dono da sessão; sem sessão `401`, de outra origem `403` |
+| `POST /feedback` | `fun`, `return`, `liked`, `disliked`, todas opcionais | - | `204`, `400`, `401`, `403`, `409`, `429`, `503` | dono da sessão; sem sessão `401`, de outra origem `403` |
 | `POST /feedback/decline` | - | - | `204`, `401`, `403`, `503` | dono da sessão; sem sessão `401`, de outra origem `403` |
 | `GET /opiniao` | - | página | `200` | quem quiser; sem login, `401` de `/feedback` e a página pede o login |
 
@@ -102,9 +104,9 @@ Do botão ao banco.
 
 1. WHEN o jogador clica em "Dar opinião" THEN o formulário SHALL abrir com as quatro perguntas do Design Doc sem tirar o personagem do mundo
 2. The form SHALL aceitar qualquer pergunta em branco, exigir ao menos uma resposta, avisar que o anonimato é parcial e dizer por quanto tempo a resposta fica
-3. WHEN a pessoa responde de novo no mesmo dia THEN o formulário SHALL trazer o que ela já tinha escrito, e o envio SHALL substituir a resposta do dia
+3. WHEN a pessoa responde de novo no mesmo dia THEN o formulário SHALL trazer o que ela já tinha escrito, e o envio SHALL substituir a resposta do dia; IF o que ela escreveu não pôde ser lido, ou mudou em outro lugar, THEN nada SHALL ser enviado por cima, e o formulário SHALL juntar os dois textos
 4. The server SHALL recusar texto acima de 1.000 caracteres, nota fora de 1 a 5, envio de outra origem, sem login ou acima do limite por conta; e SHALL não registrar o texto
-5. WHEN alguém clica em "Sair" depois de 20 minutos jogados no dia, sem ter respondido nem recusado hoje THEN o formulário SHALL ser oferecido, e "Agora não" SHALL sair na hora e valer pelo dia
+5. WHEN alguém clica em "Sair" depois de 20 minutos jogados no dia, sem ter respondido nem recusado hoje THEN o personagem SHALL sair do mundo e o formulário SHALL ser oferecido, e "Agora não" SHALL sair na hora e valer pelo dia
 6. IF o servidor não responde em 2 s se deve oferecer THEN "Sair" SHALL sair sem oferecer
 7. IF o envio falha ou o login expirou THEN o formulário SHALL avisar, manter o texto e permitir tentar de novo
 8. The page `/opiniao` SHALL mostrar as mesmas perguntas só com o login, sem entrar no mundo, e voltar a ela depois do login
@@ -115,7 +117,7 @@ Do banco ao relatório.
 
 **Acceptance Criteria**
 
-9. The report SHALL trazer resumo das notas e da intenção de voltar, pela última resposta de cada pessoa, e cada resposta com faixa de tempo de jogo e versão jogada, sem nome, conta nem dia, em ordem sorteada
+9. The report SHALL trazer resumo das notas e da intenção de voltar, pelo que cada pessoa disse por último em cada pergunta, e cada resposta com faixa de tempo de jogo e se a versão jogada é a atual, sem nome, conta nem dia, em ordem sorteada
 10. The report SHALL sair em Markdown com todo texto livre em citação, sem que quebra de linha ou marcação escape dela, e avisar no topo que aquilo é dado e não instrução
 11. The answers SHALL ser apagadas depois de 12 meses ou com a exclusão da conta
 12. The answer SHALL guardar a versão da última vez que a pessoa jogou, e não a que está no ar quando ela responde
