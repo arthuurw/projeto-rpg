@@ -1,6 +1,8 @@
 import './style.css';
 import { monsters, type Tile, worldMap } from '@rpg/content';
+import type { ReportReason } from '@rpg/protocol';
 import { monsterLevel } from '@rpg/rules';
+import { Chat } from './chat.ts';
 import { type ConnectionStatus, connect, type Socket } from './connection.ts';
 import { enterGame, fetchMe } from './entry.ts';
 import { contentText, pickLanguage, translator } from './i18n.ts';
@@ -11,6 +13,7 @@ import { createToast, Panels } from './panels.ts';
 import { randomUuid } from './random-uuid.ts';
 import { Stage } from './render/stage.ts';
 import { explain } from './skills-panel.ts';
+import { TradeWindow } from './trade-window.ts';
 import { WorldState } from './world-state.ts';
 
 const language = pickLanguage(navigator.language);
@@ -47,15 +50,25 @@ logout.addEventListener('click', async () => {
   location.assign('/');
 });
 
-function showStatus(status: ConnectionStatus | 'loading' | 'failed' | 'unreachable'): void {
+function showStatus(
+  status: ConnectionStatus | 'loading' | 'failed' | 'unreachable',
+  until?: number | null,
+): void {
   const online = status === 'online';
-  const label = text(`status.${status}`);
+  const label = [text(`status.${status}`), ...(until === undefined ? [] : [when(until)])].join(' ');
   setText(element('status'), online ? label : '');
   element('tick-row').hidden = !online;
   element('connection').hidden = !online;
   element('notice').hidden = online;
   setText(element('notice-text'), online ? '' : label);
-  reload.hidden = !['outdated', 'failed', 'unreachable', 'taken', 'signed_out'].includes(status);
+  reload.hidden = !['outdated', 'failed', 'unreachable', 'taken', 'signed_out', 'banned'].includes(status);
+}
+
+/** End of a sanction, in words. */
+function when(until: number | null): string {
+  if (until === null) return text('until.never');
+  const date = new Date(until).toLocaleString(language, { dateStyle: 'short', timeStyle: 'short' });
+  return `${text('until')} ${date}.`;
 }
 
 function start(stage: Stage, state: WorldState): Orders {
@@ -67,8 +80,8 @@ function start(stage: Stage, state: WorldState): Orders {
   const send = connect({
     open: () => new WebSocket(url) as Socket,
     tab: randomUuid(),
-    onStatus(status) {
-      showStatus(status);
+    onStatus(status, until) {
+      showStatus(status, until);
       // A refused connection does not say why; an ended login shows up here.
       if (status === 'offline') {
         fetchMe().then(
@@ -83,7 +96,8 @@ function start(stage: Stage, state: WorldState): Orders {
       state.apply(message);
       orders.hear(message);
       if (message.type === 'rejected') {
-        toast(explain(message.reason, orders.about(message.seq), state, text, inLanguage));
+        const why = explain(message.reason, orders.about(message.seq), state, text, inLanguage);
+        toast(message.until === undefined ? why : `${why} ${when(message.until)}`);
       }
     },
   });
@@ -95,7 +109,17 @@ function start(stage: Stage, state: WorldState): Orders {
     else if (pick.kind === 'node') orders.go({ action: 'gather', target: pick.id });
     else orders.go({ action: 'use', target: pick.id });
   };
-  const panels = new Panels({ state, orders, text, contentText: inLanguage, toast });
+  const report = (target: string, reason: ReportReason) => send({ type: 'report', target, reason });
+  const panels = new Panels({ state, orders, text, contentText: inLanguage, toast, report });
+  const tradeWindow = new TradeWindow({ state, orders, text, contentText: inLanguage, toast });
+  const openPerson: Stage['onPerson'] = (person, at) => panels.openPersonMenu(person, at);
+  const chat = new Chat({
+    state,
+    text,
+    say: (said) => send({ type: 'say', text: said }),
+    onPerson: openPerson,
+  });
+  stage.onPerson = openPerson;
   const labels = {
     item: (id: string) => inLanguage(`item.${id}`),
     station: (id: string) => inLanguage(`station.${id}`),
@@ -118,6 +142,8 @@ function start(stage: Stage, state: WorldState): Orders {
       drawMinimap(state);
     }
     panels.refresh();
+    tradeWindow.refresh();
+    chat.refresh();
     drawNames(stage.labels(labels));
     if (debugging) showDebug(stage, state);
     requestAnimationFrame(refresh);
@@ -141,7 +167,8 @@ function showDebug({ info }: Stage, { self, entities }: WorldState): void {
 }
 
 function showWorld(visible: boolean): void {
-  for (const id of ['world', 'surroundings', 'connection', 'logout', 'names']) element(id).hidden = !visible;
+  for (const id of ['world', 'surroundings', 'connection', 'logout', 'names', 'chat'])
+    element(id).hidden = !visible;
 }
 
 async function play(): Promise<void> {

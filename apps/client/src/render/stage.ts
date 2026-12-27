@@ -24,6 +24,7 @@ const FALLEN_SECONDS = 2.5;
 /** Seconds after a blow during which those in it face each other and show their health. */
 const FIGHT_SECONDS = 6;
 const DAMAGE_SECONDS = 1;
+const SPEECH_SECONDS = 6;
 /** Longest frame to simulate, so that returning to a hidden tab does not jump. */
 const MAX_FRAME_SECONDS = 0.25;
 
@@ -59,6 +60,8 @@ interface Splat {
 export class Stage {
   readonly info: FrameInfo = { fps: 0, calls: 0, triangles: 0 };
   onPick: (pick: Pick) => void = () => {};
+  /** The right button over somebody else. */
+  onPerson: (person: { id: string; name: string }, at: { x: number; y: number }) => void = () => {};
 
   private readonly renderer: THREE.WebGLRenderer;
   private readonly scene = new THREE.Scene();
@@ -88,6 +91,9 @@ export class Stage {
   private readonly fallen = new Map<string, number>();
   private splats: Splat[] = [];
   private splatCount = 0;
+  /** The last thing each one said, while it is over their head. */
+  private readonly bubbles = new Map<string, { text: string; age: number }>();
+  private heard = 0;
   private readonly clerks: Array<{ character: Character; heading: number }>;
 
   static async load(canvas: HTMLCanvasElement, map: WorldMap, state: WorldState): Promise<Stage> {
@@ -149,6 +155,11 @@ export class Stage {
       }
       this.onPick(pick);
     });
+    canvas.addEventListener('contextmenu', (event) => {
+      event.preventDefault();
+      const person = this.personAt(event.clientX, event.clientY);
+      if (person) this.onPerson(person, { x: event.clientX, y: event.clientY });
+    });
     new ResizeObserver(() => this.resize()).observe(canvas);
     this.resize();
     this.renderer.setAnimationLoop(() => this.frame());
@@ -183,6 +194,12 @@ export class Stage {
       const share = health && this.fights.has(id) ? health.now / health.max : undefined;
       if (monster) place(id, 'monster', texts.monster(monster), NAME_HEIGHT, share);
       else place(id, 'player', name, NAME_HEIGHT, share);
+    }
+    for (const [id, { text }] of this.bubbles) {
+      const character = this.characters.get(id);
+      if (!character) continue;
+      point.copy(character.object.position);
+      place(`speech${id}`, 'speech', text, NAME_HEIGHT + 0.45);
     }
     for (const { id, damage, at, age } of this.splats) {
       point.copy(at);
@@ -258,6 +275,27 @@ export class Stage {
     return { character, heading };
   }
 
+  /** The closest person to the pointer, if any is under it; people do not get in the way of other clicks. */
+  private personAt(clientX: number, clientY: number): { id: string; name: string } | null {
+    const { left, top, width, height } = this.renderer.domElement.getBoundingClientRect();
+    const point = new THREE.Vector3();
+    let closest: { id: string; name: string } | null = null;
+    let shortest = 45;
+    for (const { id, name, monster } of this.state.entities.values()) {
+      const character = this.characters.get(id);
+      if (monster || !character || id === this.state.selfId) continue;
+      point.copy(character.object.position).setY(character.object.position.y + 0.9);
+      point.project(this.camera);
+      const x = left + ((point.x + 1) / 2) * width;
+      const y = top + ((1 - point.y) / 2) * height;
+      const distance = Math.hypot(x - clientX, y - clientY);
+      if (point.z > 1 || distance >= shortest) continue;
+      closest = { id, name };
+      shortest = distance;
+    }
+    return closest;
+  }
+
   private pickAt(clientX: number, clientY: number): Pick | null {
     const { left, top, width, height } = this.renderer.domElement.getBoundingClientRect();
     const pointer = new THREE.Vector2(((clientX - left) / width) * 2 - 1, 1 - ((clientY - top) / height) * 2);
@@ -308,6 +346,7 @@ export class Stage {
   private updateCharacters(elapsed: number): void {
     const { entities } = this.state;
     this.showHits(elapsed);
+    this.showSpeech(elapsed);
     for (const [id, character] of this.characters) {
       if (entities.has(id)) continue;
       const since = this.fallen.get(id);
@@ -373,6 +412,17 @@ export class Stage {
     target.userData.monster = true;
     this.targets.add(target);
     return this.library.createMonster(monsters[kind]?.model ?? '');
+  }
+
+  private showSpeech(elapsed: number): void {
+    for (const [id, bubble] of this.bubbles) {
+      bubble.age += elapsed;
+      if (bubble.age > SPEECH_SECONDS) this.bubbles.delete(id);
+    }
+    for (; this.heard < this.state.chat.length; this.heard++) {
+      const speech = this.state.chat[this.heard];
+      if (speech) this.bubbles.set(speech.id, { text: speech.text, age: 0 });
+    }
   }
 
   /** Blows since the last frame, and what is left on show of the ones before. */

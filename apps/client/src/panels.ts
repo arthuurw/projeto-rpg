@@ -1,10 +1,11 @@
 import { COIN, EQUIPMENT_SLOTS, items, recipes, type Skill, shops, worldMap } from '@rpg/content';
-import type { Held } from '@rpg/protocol';
+import { type Held, REPORT_REASONS, type ReportReason } from '@rpg/protocol';
 import { INVENTORY_SIZE, levelAt, STYLES } from '@rpg/rules';
 import type { TextKey } from './i18n.ts';
 import { iconOf } from './icons.ts';
 import type { Order, Orders } from './orders.ts';
 import { countOf, describeActivity, skillRows } from './skills-panel.ts';
+import { openTrade } from './trade-window.ts';
 import type { WorldState } from './world-state.ts';
 
 /** More than anyone can have; the server gives what there is. */
@@ -23,6 +24,7 @@ export interface PanelsOptions {
   /** Text of a content key, such as `item.bread`. */
   contentText: (key: string) => string;
   toast: (message: string, forMs?: number) => void;
+  report: (id: string, reason: ReportReason) => void;
 }
 
 /**
@@ -52,6 +54,7 @@ export class Panels {
     window.addEventListener('keydown', (event) => {
       if (event.key !== 'Escape') return;
       if (!this.menu.hidden) this.closeMenu();
+      else if (openTrade(this.options.state)) this.options.orders.go({ action: 'cancel_trade' });
       else if (this.options.state.window) this.options.orders.queue({ action: 'close' });
     });
   }
@@ -207,7 +210,16 @@ export class Panels {
 
   /** What can be done with something carried, the obvious first. */
   private choicesFor({ slot, item }: Held): Choice[] {
-    const { text } = this.options;
+    const { text, state } = this.options;
+    const trade = openTrade(state);
+    if (trade) {
+      const already = trade.mine.find((offered) => offered.item === item)?.quantity ?? 0;
+      return this.amounts('do.offer', (quantity) => ({
+        action: 'offer',
+        item,
+        quantity: Math.min(ALL, already + quantity),
+      }));
+    }
     const equip: Choice[] = items[item]?.slot
       ? [{ label: text('do.equip'), order: { action: 'equip', slot } }]
       : [];
@@ -404,21 +416,43 @@ export class Panels {
     };
   }
 
+  /** What can be done about somebody, at a point of the page. */
+  openPersonMenu({ id, name }: { id: string; name: string }, { x, y }: { x: number; y: number }): void {
+    const { text, orders, report } = this.options;
+    const entries = [
+      { label: text('do.trade'), run: () => orders.go({ action: 'trade', target: id }) },
+      ...REPORT_REASONS.map((reason) => ({
+        label: `${text('do.report')} ${text(`report.${reason}`)}`,
+        run: () => report(id, reason),
+      })),
+    ];
+    this.showMenu(name, entries, { left: x, bottom: y });
+  }
+
   private openMenu(at: HTMLElement, title: string, choices: Choice[]): void {
+    const run = (order: Order) => () => this.options.orders.queue(order);
+    const entries = choices.map(({ label, order }) => ({ label, run: run(order) }));
+    this.showMenu(title, entries, at.getBoundingClientRect());
+  }
+
+  private showMenu(
+    title: string,
+    entries: Array<{ label: string; run: () => void }>,
+    { left, bottom }: { left: number; bottom: number },
+  ): void {
     this.menu.replaceChildren(
       create('p', title),
-      ...choices.map(({ label, order }) => {
+      ...entries.map(({ label, run }) => {
         const button = create('button', label);
         button.type = 'button';
         button.onclick = () => {
           this.closeMenu();
-          this.options.orders.queue(order);
+          run();
         };
         return button;
       }),
     );
     this.menu.hidden = false;
-    const { left, bottom } = at.getBoundingClientRect();
     const { width, height } = this.menu.getBoundingClientRect();
     this.menu.style.left = `${Math.max(4, Math.min(left, window.innerWidth - width - 4))}px`;
     this.menu.style.top = `${Math.max(4, Math.min(bottom, window.innerHeight - height - 4))}px`;

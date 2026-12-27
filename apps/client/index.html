@@ -43,6 +43,35 @@
       <div id="goods"></div>
       <p id="counter-hint"></p>
     </section>
+    <section id="trade" hidden>
+      <h2 id="trade-title">…</h2>
+      <div id="trade-sides">
+        <section>
+          <h3 id="trade-mine-title">…</h3>
+          <div id="trade-mine"></div>
+          <p id="trade-mine-value"></p>
+        </section>
+        <section id="trade-theirs-box">
+          <h3 id="trade-theirs-title">…</h3>
+          <div id="trade-theirs"></div>
+          <p id="trade-theirs-value"></p>
+        </section>
+      </div>
+      <p id="trade-hint" role="status"></p>
+      <button id="trade-confirm" type="button"></button>
+      <button id="trade-cancel" type="button"></button>
+    </section>
+    <div id="asked" role="alert" hidden>
+      <span id="asked-text"></span>
+      <button id="asked-yes" type="button"></button>
+      <button id="asked-no" type="button"></button>
+    </div>
+    <section id="chat">
+      <div id="chat-lines" role="log"></div>
+      <form id="chat-form" autocomplete="off">
+        <input id="chat-input" name="text" />
+      </form>
+    </section>
     <div id="menu" hidden></div>
     <ul id="graves"></ul>
     <p id="fallen" role="alert" hidden></p>

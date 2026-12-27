@@ -90,6 +90,7 @@ const saySchema = z.object({
 });
 
 export const REPORT_REASONS = ['abuse', 'cheating', 'scam', 'name'] as const;
+export type ReportReason = (typeof REPORT_REASONS)[number];
 const reportSchema = z.object({
   type: z.literal('report'),
   /** Id of the person, in sight or not. */

@@ -66,10 +66,25 @@ Clique no chão para andar, em algo caído para pegar e em um balcão para abrir
 veio, cardume ou punhado de algas começa a coletar, e segue sozinho até você andar ou a mochila encher; na bigorna e
 no forno, escolha o que fazer. A aba Habilidades mostra os níveis.
 Clique em um monstro para lutar e em comida para recuperar vida; os botões Ataque, Força e Defesa escolhem o que a
-luta treina. Quem cai acorda na cidade com 3 itens e tem 15 minutos para buscar o resto no próprio túmulo. Na mochila,
+luta treina. **Enter** fala com quem está por perto; o botão direito sobre alguém, ou um clique no nome dele na conversa, abre a troca
+de itens e a denúncia. Quem cai acorda na cidade com 3 itens e tem 15 minutos para buscar o resto no próprio túmulo. Na mochila,
 o clique faz o óbvio (vestir, depositar, vender) e o botão direito mostra o resto, como largar; arraste para
 trocar de lugar. Gire a câmera com as setas ou arrastando com o botão do meio; aproxime com a roda.
 Com `?debug` no endereço, a página mostra quadros por segundo, chamadas de desenho e triângulos.
+
+## Operar
+
+Não há painel nem rota pública: quem opera usa comandos no servidor, com `DATABASE_URL` definido. As sanções valem em até
+15 s, sem reiniciar.
+
+```sh
+npm run operator -- audit                          # o que cada um tem confere com o livro-razão?
+npm run operator -- reports --days 7               # denúncias, com o que o denunciado disse em volta
+npm run operator -- mute "Nome" --hours 24         # sem --hours, não tem fim
+npm run operator -- ban "Nome"
+npm run operator -- unmute "Nome"                  # e unban
+npm run operator -- delete-account "Nome"
+```
 
 ## Licença
 
