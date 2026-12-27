@@ -57,12 +57,13 @@ export class WorldState {
   readonly hits: Hit[] = [];
   /** Experience earned since someone last looked, for them to empty. */
   readonly gains: Array<{ skill: string; before: number; after: number }> = [];
+  /** How trades ended, to be told. */
+  readonly endedTrades: Array<'done' | 'failed' | 'cancelled'> = [];
   /** Deaths to be told, each with whether it left a new grave. */
   readonly deaths: Array<{ grave: boolean }> = [];
   /** What a death while nobody was here left behind; to be told once. */
   fellAway: 'nothing' | 'grave' | null = null;
-  /** Graves there were while alive, and those there were when death came; `null` for the living. */
-  private known: string[] = [];
+  /** Graves there were when death came; `null` for the living. The new one arrives with the way back. */
   private gravesBefore: ReadonlySet<string> | null = null;
   /** When the game is going to stop, by `performance.now()`. */
   maintenanceAt: number | null = null;
@@ -160,12 +161,25 @@ export class WorldState {
     if (health) this.health = health;
     if (style) this.style = style;
     if (graves) this.graves = graves;
-    if (trade) this.trade = trade;
+    if (trade) this.follow(trade);
     if (asked !== undefined) this.asked = asked;
     if (quests) this.quests = quests;
     if (fell) this.fellAway = fell;
     this.noticeDeath();
     this.revision += 1;
+  }
+
+  private follow(trade: NonNullable<PrivateState['trade']>): void {
+    // With none before it, it ended before this page was opened: old news.
+    if (
+      trade.state !== 'open' &&
+      trade.state !== 'saving' &&
+      this.trade &&
+      this.trade.state !== trade.state
+    ) {
+      this.endedTrades.push(trade.state);
+    }
+    this.trade = trade;
   }
 
   /**
@@ -174,13 +188,12 @@ export class WorldState {
    */
   private noticeDeath(): void {
     if (this.isDead) {
-      this.gravesBefore ??= new Set(this.known);
+      this.gravesBefore ??= new Set(this.graves.map(({ id }) => id));
       return;
     }
     const before = this.gravesBefore;
     if (before) this.deaths.push({ grave: this.graves.some(({ id }) => !before.has(id)) });
     this.gravesBefore = null;
-    this.known = this.graves.map(({ id }) => id);
   }
 
   get isDead(): boolean {

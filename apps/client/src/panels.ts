@@ -88,8 +88,9 @@ export class Panels {
     this.drawActivity();
     this.drawCondition();
     this.drawGraves();
-    this.noticeDeath();
     this.announceGains();
+    // Last, because there is room for one notice, and this is the one that matters.
+    this.noticeDeath();
   }
 
   private addTabs(): void {

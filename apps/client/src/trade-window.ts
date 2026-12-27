@@ -67,11 +67,11 @@ export class TradeWindow {
   }
 
   private draw(): void {
-    const { state, text } = this.options;
+    const { state, text, toast } = this.options;
     const { trade, asked } = state;
     byId('asked').hidden = !asked;
     if (asked) byId('asked-text').textContent = `${asked.name} ${text('trade.asks')}`;
-    this.announceEnd();
+    for (const end of state.endedTrades.splice(0)) toast(text(`trade.${end}`));
     const open = openTrade(state);
     this.panel.hidden = !open;
     this.shown = open;
@@ -81,15 +81,6 @@ export class TradeWindow {
       this.drawOpen(open);
     }
     this.last = trade;
-  }
-
-  private announceEnd(): void {
-    const { state, text, toast } = this.options;
-    const { trade } = state;
-    if (!trade || trade.state === 'open' || trade.state === this.last?.state) return;
-    // Known from before this page was opened: old news.
-    if (this.last === undefined) return;
-    if (trade.state !== 'saving') toast(text(`trade.${trade.state}`));
   }
 
   private drawOpen(trade: OpenTrade): void {
