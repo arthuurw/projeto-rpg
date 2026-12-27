@@ -20,9 +20,11 @@ import { CLOSE_GOING_AWAY, CLOSE_POLICY, type Connection, openConnection } from 
 import { createStore, type Store } from './db/accounts.ts';
 import { audit, closeAbandonedPlaySessions } from './db/characters.ts';
 import { connectDatabase, type Database } from './db/database.ts';
+import { eraseOldFeedback } from './db/feedback.ts';
 import { activeSanctions, eraseOldMessages, type Sanctions, saveReport } from './db/moderation.ts';
 import { addToToday, gameNumbers, type Orders, readOrders, type Tally } from './db/operation.ts';
 import { Writer } from './db/writer.ts';
+import { createFeedback } from './feedback.ts';
 import { type Client, createGame, type Game, type Seat } from './game.ts';
 import { characterIdOf } from './ids.ts';
 import { Keeper } from './keeper.ts';
@@ -79,6 +81,11 @@ export interface GameServer {
   stop(): Promise<boolean>;
 }
 
+/** Said aloud and typed by hand, it comes with an accent or a slash at the end. */
+function isOpinionPage(pathname: string): boolean {
+  return ['/opiniao', '/opiniao/', '/opini%c3%a3o', '/opini%c3%a3o/'].includes(pathname.toLowerCase());
+}
+
 export function createGameServer(
   config: Config,
   { onLockStolen = () => {}, lockWaitMs }: { onLockStolen?: () => void; lockWaitMs?: number } = {},
@@ -113,6 +120,7 @@ export function createGameServer(
   const characterOf = new Map<string, string>();
   let game: Game;
   let auth: Auth;
+  let feedback: ReturnType<typeof createFeedback>;
   let publicUrl = config.publicUrl ?? '';
   let durations: number[] = [];
   let stopping = false;
@@ -270,6 +278,7 @@ export function createGameServer(
     if (await auth.handle(request, response, url).catch((error: unknown) => unavailable(response, error))) {
       return;
     }
+    if (await feedback(request, response, url.pathname)) return;
     if (request.method !== 'GET' && request.method !== 'HEAD') {
       response.setHeader('allow', 'GET, HEAD');
       return sendJson(response, 405, { error: 'method_not_allowed' });
@@ -284,7 +293,8 @@ export function createGameServer(
         version: config.version,
       });
     }
-    const sent = await sendFile(config.staticDir, pathname, response, request.method === 'HEAD');
+    const file = isOpinionPage(pathname) ? '/opiniao.html' : pathname;
+    const sent = await sendFile(config.staticDir, file, response, request.method === 'HEAD');
     if (!sent) sendJson(response, 404, { error: 'not_found' });
   }
 
@@ -423,7 +433,11 @@ export function createGameServer(
     return 'reported';
   }
 
-  function eraseMessages(): void {
+  function eraseOld(): void {
+    eraseOldFeedback(database).then(
+      (erased) => log('info', 'feedback.erased', { answers: erased }),
+      (error: unknown) => log('error', 'feedback.not_erased', { code: codeOf(error) }),
+    );
     eraseOldMessages(database).then(
       (erased) => log('info', 'chat.erased', { messages: erased }),
       (error: unknown) => log('error', 'chat.not_erased', { code: codeOf(error) }),
@@ -512,7 +526,7 @@ export function createGameServer(
       database = connectDatabase(config.databaseUrl);
       store = createStore(database);
       chatLog = new ChatLog(database);
-      keeper = new Keeper(writer);
+      keeper = new Keeper(writer, config.version);
       const graves = await keeper.resumeGraves();
       seen = setInterval(() => void keeper.markSeen(), SEEN_EVERY_MS);
       seen.unref();
@@ -537,6 +551,7 @@ export function createGameServer(
           }
         },
       });
+      feedback = createFeedback({ config, auth, store, database });
       const port = await new Promise<number>((resolve, reject) => {
         http.once('error', reject);
         http.listen(config.port, config.host, () => {
@@ -556,8 +571,8 @@ export function createGameServer(
       }, FIRST_AUDIT_MS);
       auditor.unref();
       if (config.opsPort !== null) await openPanel(config.opsPort);
-      eraseMessages();
-      eraser = setInterval(eraseMessages, ERASE_EVERY_MS);
+      eraseOld();
+      eraser = setInterval(eraseOld, ERASE_EVERY_MS);
       eraser.unref();
       heartbeat = setInterval(checkConnections, HEARTBEAT_MS);
       heartbeat.unref();

@@ -39,6 +39,8 @@ export interface ConnectionOptions {
   onStatus: (status: ConnectionStatus, until?: number | null) => void;
   /** Everything the server says about the world, starting with a `welcome` on every (re)connection. */
   onMessage: (message: ServerMessage) => void;
+  /** Aborted when the person leaves: hangs up, and does not come back. */
+  leaving?: AbortSignal;
 }
 
 /** Ticks come every 600 ms; this much silence means the connection died without saying so. */
@@ -57,22 +59,30 @@ export function connect({
   tab,
   onStatus,
   onMessage,
+  leaving,
 }: ConnectionOptions): (message: ClientMessage) => void {
   let failures = 0;
   let current: Socket | null = null;
   let welcomed = false;
 
   function attempt(): void {
+    if (leaving?.aborted) return;
     const socket = open();
+    leaving?.addEventListener('abort', hangUp, { once: true });
     let watchdog = setTimeout(lost, SILENCE_MS);
 
-    function release(status: ConnectionStatus, until?: number | null): void {
+    function hangUp(): void {
+      leaving?.removeEventListener('abort', hangUp);
       clearTimeout(watchdog);
       current = null;
       socket.onopen = null;
       socket.onmessage = null;
       socket.onclose = null;
       socket.close();
+    }
+
+    function release(status: ConnectionStatus, until?: number | null): void {
+      hangUp();
       if (until === undefined) onStatus(status);
       else onStatus(status, until);
     }

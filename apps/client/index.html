@@ -83,7 +83,15 @@
     <p id="activity" hidden></p>
     <p id="toast" role="status"></p>
     <div id="names" aria-hidden="true"></div>
-    <button id="logout" type="button" hidden></button>
+    <div id="actions">
+      <button id="logout" type="button" hidden></button>
+      <button id="opinion" type="button" hidden></button>
+    </div>
+    <dialog id="feedback" aria-labelledby="feedback-title">
+      <h2 id="feedback-title">…</h2>
+      <div id="feedback-form"></div>
+      <button id="feedback-close" type="button"></button>
+    </dialog>
     <section id="entry" hidden>
       <h1>Projeto RPG</h1>
       <p id="entry-error" role="alert"></p>

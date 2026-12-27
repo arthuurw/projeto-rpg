@@ -57,7 +57,7 @@ export function readConfig(env: NodeJS.ProcessEnv): Config {
 }
 
 /** Written by `ops/package.ts`; what runs from the repository has none. */
-function versionOfThis(): string {
+export function versionOfThis(): string {
   try {
     return readFileSync(new URL('../../../VERSION', import.meta.url), 'utf8').trim();
   } catch {

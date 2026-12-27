@@ -130,12 +130,16 @@ ssh -L 3001:localhost:3001 maquina
 | `memory`, `disk`  | veja o que cresceu, antes que o banco pare                                                                                         |
 | `queda`           | o `systemd` já reiniciou; o motivo está em `journalctl -u rpg`                                                                     |
 
+**Opiniões.** Quem está jogando responde pelo botão "Dar opinião". Quem parou responde em `<PUBLIC_URL>/opiniao`, só com o
+login: mande esse endereço a todos os convidados no fim da 2ª semana.
+
 Comandos do operador, com `cd /opt/rpg/current && sudo node --env-file=/etc/rpg/rpg.env apps/server/src/operator.ts`
 na frente:
 
-| Comando                                             | Efeito em até 15 s                                                                       |
-| --------------------------------------------------- | ---------------------------------------------------------------------------------------- |
-| `close entrance`, `open entrance`                   | ninguém entra; quem está no mundo continua e pode reconectar, e o prazo dos túmulos para |
-| `close trades`, `open trades`                       | trocas entre jogadores                                                                   |
-| `announce --minutes 10`, `cancel-announce`          | contagem na tela de todos; não para o jogo                                               |
-| `audit`, `reports`, `mute`, `ban`, `delete-account` | ver o `README.md`                                                                        |
+| Comando                                             | Efeito em até 15 s                                                                                |
+| --------------------------------------------------- | ------------------------------------------------------------------------------------------------- |
+| `close entrance`, `open entrance`                   | ninguém entra; quem está no mundo continua e pode reconectar, e o prazo dos túmulos para          |
+| `close trades`, `open trades`                       | trocas entre jogadores                                                                            |
+| `announce --minutes 10`, `cancel-announce`          | contagem na tela de todos; não para o jogo                                                        |
+| `feedback --days 30`                                | relatório das opiniões, em Markdown. Leia antes de publicar: o texto pode revelar quem o escreveu |
+| `audit`, `reports`, `mute`, `ban`, `delete-account` | ver o `README.md`                                                                                 |

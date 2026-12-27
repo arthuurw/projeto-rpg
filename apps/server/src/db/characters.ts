@@ -210,13 +210,13 @@ export function writeCharacters(request: WriteRequest, { versions, recorded }: W
   };
 }
 
-export function startPlaying(playSession: string, characterId: string): Job<null> {
+export function startPlaying(playSession: string, characterId: string, version: string): Job<null> {
   const startedAt = new Date();
   return {
     async run(client) {
       await client.query(
-        'INSERT INTO play_session (id, character_id, started_at) VALUES ($1, $2, $3) ON CONFLICT DO NOTHING',
-        [playSession, characterId, startedAt],
+        'INSERT INTO play_session (id, character_id, started_at, version) VALUES ($1, $2, $3, $4) ON CONFLICT DO NOTHING',
+        [playSession, characterId, startedAt, version],
       );
       return null;
     },
