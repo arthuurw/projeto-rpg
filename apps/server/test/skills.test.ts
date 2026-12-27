@@ -89,7 +89,9 @@ it('goes back in time as a whole when the server is killed', async () => {
     );
     // Dropping something is written at once, along with everything else about whoever did it.
     for (const person of people) person.order({ action: 'drop', slot: 0 }).catch(() => {});
-    await new Promise((resolve) => setTimeout(resolve, 300 + Math.random() * 900));
+    // At any moment around the write, and at the end surely after one.
+    if (round < 3) await new Promise((resolve) => setTimeout(resolve, 300 + Math.random() * 900));
+    else await eventually(async () => expect((await stored()).some(({ xp }) => xp > 0)).toBe(true));
     await server.kill();
     for (const { socket } of people) socket.terminate();
     for (const { weed, xp, gathered } of await stored()) {

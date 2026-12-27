@@ -9,7 +9,7 @@ const trade = (changes: Partial<OpenTrade> = {}): OpenTrade => ({
   mine: [{ item: 'coin', quantity: 10 }],
   theirs: [{ item: 'iron_sword', quantity: 1 }],
   confirmed: { mine: false, theirs: false },
-  changed: null,
+  changed: false,
   noRoom: null,
   ...changes,
 });
@@ -24,9 +24,9 @@ it('asks for another look when what one gets changes, or when confirming comes t
 
 it('says what matters most first', () => {
   expect(hintFor(trade())).toBe('trade.hint');
-  expect(hintFor(trade({ changed: 'theirs' }))).toBe('trade.changed');
-  expect(hintFor(trade({ changed: 'mine' }))).toBe('trade.hint');
-  expect(hintFor(trade({ noRoom: 'mine', changed: 'theirs' }))).toBe('trade.no_room_mine');
+  expect(hintFor(trade({ changed: true }))).toBe('trade.changed');
+  expect(hintFor(trade({ changed: true, confirmed: { mine: false, theirs: true } }))).toBe('trade.changed');
+  expect(hintFor(trade({ noRoom: 'mine', changed: true }))).toBe('trade.no_room_mine');
   expect(hintFor(trade({ confirmed: { mine: true, theirs: false } }))).toBe('trade.waiting');
   expect(hintFor(trade({ stage: 'review' }))).toBe('trade.review');
   expect(referenceValue(trade().theirs)).toBe(126);

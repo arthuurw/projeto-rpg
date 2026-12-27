@@ -3,7 +3,7 @@
 **Approved**: plano não apresentado ao dono. A construção se apoia no `AGENTS.md`, que estende a aprovação do TDD (seção 16, 2026-12-26) ao `plan.md`
 **Settled mid-build:** none
 **Review:** sent at 2090eba
-**Fix pass:**
+**Fix pass:** done - quem sai do mundo encerra a troca, e mudança sem um dos lados não é gravada (1); o destaque fica até a própria pessoa confirmar (2); na segunda etapa a oferta fecha e há botão de voltar (3); o clique confirma o que está na tela (4); a fala guarda a hora em que foi dita (5); o filtro pega letra dobrada (6)
 **Break the plan:** round 1 - critical: 2 - high: 4 - a revisão muda também ao trocar de etapa, e qualquer mudança da oferta do outro é destacada (5, 6); excluir conta com sanção em vigor é recusado (22, 23); golpe e outra aba também cancelam, e abrir a troca para o trabalho em andamento (7, 12); fala de conta excluída não é guardada (19); fala espera o banco, e o chat se cala se ele demora (24); denúncia vale para quem já saiu (17)
 
 ## Problem
@@ -105,7 +105,7 @@ stateDiagram-v2
 
 | Route | In | Out | Status | Who |
 | --- | --- | --- | --- | --- |
-| `WS /ws` | `intent` ganha `trade`, `offer`, `confirm`, `cancel_trade`; mensagens novas `say` e `report`; `chat_down` entre as recusas | `tick.said`; `you.trade`, `you.asked`; `rejected` ganha `unavailable`, `trading`, `offer_changed`, `muted` (com `until`), `too_fast`, `reported`; `closing` ganha `banned` (com `until`) | `101`, `401`, `403`, `429` | dono da sessão; sem sessão `401`, de outra origem `403` |
+| `WS /ws` | `intent` ganha `trade`, `offer`, `confirm`, `cancel_trade`, `reopen_trade`; mensagens novas `say` e `report`; `chat_down` entre as recusas | `tick.said`; `you.trade`, `you.asked`; `rejected` ganha `unavailable`, `trading`, `offer_changed`, `muted` (com `until`), `too_fast`, `reported`; `closing` ganha `banned` (com `until`) | `101`, `401`, `403`, `429` | dono da sessão; sem sessão `401`, de outra origem `403` |
 
 ## Landing
 

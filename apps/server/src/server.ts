@@ -285,7 +285,7 @@ export function createGameServer(
     const place = seat.say(maskWords(text));
     const characterId = characterOf.get(accountId);
     // Kept as it was written, which is what a report has to show.
-    if (place && characterId) chatLog.add({ characterId, ...place, text });
+    if (place && characterId) chatLog.add({ characterId, ...place, text, at: new Date() });
   }
 
   async function takeReport(

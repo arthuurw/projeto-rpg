@@ -70,6 +70,8 @@ const intentSchema = z.discriminatedUnion('action', [
   intent('offer', { item: id, quantity: z.int().min(0).max(1_000_000_000) }),
   /** `revision` is the one on the screen. */
   intent('confirm', { revision: count }),
+  /** From the last look back to the offers. */
+  intent('reopen_trade', {}),
   /** Leaves a trade, or turns down a request. */
   intent('cancel_trade', {}),
   /** At the forge or the oven whose window is open. */
@@ -179,8 +181,8 @@ const tradeSchema = z.discriminatedUnion('state', [
     mine: offeredSchema,
     theirs: offeredSchema,
     confirmed: z.object({ mine: z.boolean(), theirs: z.boolean() }),
-    /** Whose offer changed last, until somebody confirms. */
-    changed: z.enum(['mine', 'theirs']).nullable(),
+    /** What the other gives has changed since the player last confirmed. */
+    changed: z.boolean(),
     /** Who has to free some space. */
     noRoom: z.enum(['mine', 'theirs']).nullable(),
   }),
@@ -234,6 +236,8 @@ const rejectionReasonSchema = z.enum([
   /** The backpack stays as it is until the trade is over. */
   'trading',
   'offer_changed',
+  /** In the last look nothing changes; one has to go back first. */
+  'offer_closed',
   /** Not a refusal: the other was asked. */
   'trade_asked',
   /** Silenced by whoever runs the server, until `until`. */

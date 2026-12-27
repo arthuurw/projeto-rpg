@@ -193,6 +193,12 @@ export function createGame({ map, tickMs, random, recorder, graves = [] }: GameO
 
   function write(change: Change): void {
     const involved = change.players.flatMap((player) => sessionOf(player) ?? []);
+    // One side alone would be written down as if the other had given or received what it did not.
+    if (involved.length < change.players.length) {
+      log('error', 'change.incomplete', { change: change.id });
+      settlements.push({ change, outcome: 'refused' });
+      return;
+    }
     const characters = involved.map(writeOf);
     for (const session of involved) session.savedTick = currentTick;
     const { id, ledger } = change;
@@ -300,6 +306,8 @@ export function createGame({ map, tickMs, random, recorder, graves = [] }: GameO
   }
 
   function remove({ characterId, player }: Session): void {
+    // Whoever is no longer in the world has nothing to agree to.
+    endExchange(player, 'cancelled');
     sessions.delete(characterId);
     world.players.delete(player.id);
   }
@@ -598,7 +606,6 @@ function viewTrade(player: Player): Pick<PrivateState, 'trade'> {
   const { exchange, exchangeEnd } = player;
   if (!exchange) return exchangeEnd ? { trade: { state: exchangeEnd } } : {};
   const [own, other] = sidesOf(exchange, player);
-  const whose = (id: string | null) => (id === null ? null : id === player.id ? 'mine' : 'theirs');
   return {
     trade: {
       state: 'open',
@@ -608,8 +615,8 @@ function viewTrade(player: Player): Pick<PrivateState, 'trade'> {
       mine: offered(own),
       theirs: offered(other),
       confirmed: { mine: own.confirmed, theirs: other.confirmed },
-      changed: whose(exchange.changedBy),
-      noRoom: whose(exchange.noRoom),
+      changed: own.unseen,
+      noRoom: exchange.noRoom === null ? null : exchange.noRoom === player.id ? 'mine' : 'theirs',
     },
   };
 }
