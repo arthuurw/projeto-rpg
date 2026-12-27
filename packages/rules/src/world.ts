@@ -559,7 +559,7 @@ export function settleChange(world: World, change: Change, written: boolean): Re
     player.news.add('inventory').add('equipment');
     settleExchange(player, written);
     if (player.rebirth) {
-      if (written) revive(player);
+      if (written) revive(player, 'grave');
       else delayDeath(world, player);
     }
   }

@@ -49,20 +49,29 @@ export function maskWords(text: string): string {
   return text.replace(/[\p{L}\p{M}\p{N}@$]+/gu, (word) => (isBlocked(word) ? '*'.repeat(word.length) : word));
 }
 
-/** Names that would pass for whoever runs the game. */
+/** Names that would pass for whoever runs the game, or for someone of the town. */
 const OFFICIAL = new Set([
+  'adm',
   'admin',
+  'admins',
   'administrador',
+  'administradora',
   'administrator',
-  'moderador',
-  'moderator',
+  'equipe',
+  'gm',
   'mod',
+  'mods',
+  'moderador',
+  'moderadora',
+  'moderator',
+  'operador',
+  'operadora',
+  'operator',
+  'quiteria',
+  'sistema',
   'staff',
   'suporte',
   'support',
-  'operador',
-  'operator',
-  'sistema',
   'system',
 ]);
 

@@ -73,6 +73,8 @@ const opinion = element<HTMLButtonElement>('opinion');
 opinion.textContent = text('feedback.give');
 opinion.addEventListener('click', openFeedback);
 closeFeedback.addEventListener('click', dismissFeedback);
+// It would go back to the button, where Enter opens it again instead of talking.
+dialog.addEventListener('close', () => opinion.blur());
 dialog.addEventListener('cancel', (event) => {
   event.preventDefault();
   dismissFeedback();

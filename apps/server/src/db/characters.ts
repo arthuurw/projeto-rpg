@@ -113,7 +113,7 @@ export function loadCharacter(accountId: string): Job<LoadedCharacter | null> {
         health: number | null;
         combat_style: string;
         version: string;
-        fell_away: boolean;
+        fell_away: string | null;
       }>(
         'SELECT id, name, x, y, health, combat_style, version, fell_away FROM character WHERE account_id = $1',
         [accountId],
@@ -140,7 +140,7 @@ export function loadCharacter(accountId: string): Job<LoadedCharacter | null> {
         xp: Object.fromEntries(skills.rows.map(({ skill, xp }) => [skill, Number(xp)])),
         quests: Object.fromEntries(quests.rows.map(({ quest, ...progress }) => [quest, progress])),
         health: row.health,
-        fellAway: row.fell_away,
+        fellAway: row.fell_away === 'grave' || row.fell_away === 'nothing' ? row.fell_away : null,
         style: STYLES.find((style) => style === row.combat_style) ?? 'attack',
         version: Number(row.version),
       };
@@ -171,7 +171,7 @@ export function writeCharacters(request: WriteRequest, { versions, recorded }: W
             snapshot.y,
             snapshot.health,
             snapshot.style,
-            snapshot.fellAway ?? false,
+            snapshot.fellAway ?? null,
           ],
         );
         if (rowCount !== 1) throw new Refused(STALE);

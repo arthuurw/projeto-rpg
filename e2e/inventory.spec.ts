@@ -101,6 +101,25 @@ test('buys only what was asked for: talking, other windows and the row itself', 
   await expect(ana.locator('#chat-lines')).toContainText('tem alguem ai');
   await expect(bread()).toHaveCount(5);
   await expect(carried(ana, 'Vintém (17)')).toBeVisible();
+
+  // Dragging one thing over another leaves the keyboard to the conversation too.
+  await carried(ana, 'Faca de convés').dragTo(bread().first());
+  await ana.keyboard.press('Enter');
+  await expect(ana.locator('#chat-input')).toBeFocused();
+  await ana.keyboard.press('Escape');
+  await expect(bread()).toHaveCount(5);
+
+  // The menu opens where it was asked for.
+  const row = counter.locator('#goods').getByRole('button', { name: 'Martelo' });
+  await row.click({ button: 'right' });
+  const [menu, asked] = [await ana.locator('#menu').boundingBox(), await row.boundingBox()];
+  expect(Math.abs((menu?.y ?? 0) - ((asked?.y ?? 0) + (asked?.height ?? 0)))).toBeLessThan(3);
+  await ana.keyboard.press('Escape');
+
+  await ana.getByRole('button', { name: 'Dar opinião' }).click();
+  await ana.keyboard.press('Escape');
+  await ana.keyboard.press('Enter');
+  await expect(ana.locator('#chat-input')).toBeFocused();
 });
 
 test('stores, takes back, buys and sells, quick clicks all counting', async ({ browser }) => {

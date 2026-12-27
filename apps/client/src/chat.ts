@@ -38,14 +38,15 @@ export class Chat {
       event.stopPropagation();
       input.blur();
     });
-    // A button that was clicked would keep the keyboard, and Enter would press it again: buying, instead of
-    // talking. Whoever goes through them with the keyboard stays where they are.
-    window.addEventListener('click', ({ detail }) => {
+    // A button that was pressed, or dragged, would keep the keyboard, and Enter would press it again: buying,
+    // instead of talking. Whoever goes through them with the keyboard stays where they are.
+    const release = () => {
       const { activeElement } = document;
-      if (detail > 0 && activeElement instanceof HTMLButtonElement && !activeElement.closest('dialog')) {
+      if (activeElement instanceof HTMLButtonElement && !activeElement.closest('dialog'))
         activeElement.blur();
-      }
-    });
+    };
+    for (const over of ['pointerup', 'dragend', 'drop']) window.addEventListener(over, release);
+    window.addEventListener('click', ({ detail }) => detail > 0 && release());
     window.addEventListener('keydown', (event) => {
       const { target } = event;
       const busy = target instanceof HTMLInputElement || target instanceof HTMLButtonElement;

@@ -141,6 +141,8 @@ const pt = {
   'died.away_grave':
     'Enquanto você estava fora, seu personagem caiu e acordou na cidade, com seus 3 itens de maior valor. O resto está no seu túmulo.',
   'hint.walk': 'Clique no chão para andar. As setas do teclado giram a câmera.',
+  'died.away_late':
+    'Enquanto você estava fora, seu personagem caiu e acordou na cidade, com seus 3 itens de maior valor. O resto ficou no túmulo, e o prazo para buscar já acabou.',
   'died.nothing': 'Você caiu e acordou na cidade. Não perdeu nada.',
   'died.grave': 'Você caiu e acordou na cidade, com seus 3 itens de maior valor. O resto está no seu túmulo.',
   'hint.bank': 'Clique em um item da mochila para depositar, ou aqui para sacar.',
@@ -322,6 +324,8 @@ const en: Record<TextKey, string> = {
   'died.away_grave':
     'While you were away, your character fell and woke up in town, with your 3 most valuable items. The rest is in your grave.',
   'hint.walk': 'Click on the ground to walk. The arrow keys turn the camera.',
+  'died.away_late':
+    'While you were away, your character fell and woke up in town, with your 3 most valuable items. The rest was in the grave, and the time to fetch it is over.',
   'died.nothing': 'You fell and woke up in town. You lost nothing.',
   'died.grave': 'You fell and woke up in town, with your 3 most valuable items. The rest is in your grave.',
   'hint.bank': 'Click something in your backpack to deposit it, or here to withdraw.',

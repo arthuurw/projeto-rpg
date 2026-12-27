@@ -115,8 +115,8 @@ export interface Player extends Tile {
   combatUntil: number;
   /** Nobody is playing: the character is only waiting for a fight to end. */
   away: boolean;
-  /** They fell and came back while their owner was away, who has not been told yet. */
-  fellAway: boolean;
+  /** What a death while their owner was away left behind, until the owner is told. */
+  fellAway: DeathTrace | null;
   /** Trade under way with somebody else. */
   exchange: Exchange | null;
   exchangeEnd: ExchangeEnd | null;
@@ -146,6 +146,14 @@ export interface Player extends Tile {
 }
 
 /** Everything about a player that is written down, always together (D2). */
+/** Whether something went to a grave. */
+export type DeathTrace = 'nothing' | 'grave';
+
+/** For someone on the way back to town: only what goes to a grave has to be written down first. */
+function traceOf({ change }: Pick<Player, 'change'>): DeathTrace {
+  return change ? 'grave' : 'nothing';
+}
+
 export interface Snapshot extends Tile {
   stacks: OwnedStack[];
   xp: Experience;
@@ -153,12 +161,12 @@ export interface Snapshot extends Tile {
   health: number | null;
   style: Style;
   quests: Record<string, QuestProgress>;
-  fellAway?: boolean | undefined;
+  fellAway?: DeathTrace | null | undefined;
 }
 
 export function createPlayer(
   { id, name }: Pick<Player, 'id' | 'name'>,
-  { x, y, stacks, xp, health, style, quests, fellAway = false }: Snapshot,
+  { x, y, stacks, xp, health, style, quests, fellAway = null }: Snapshot,
 ): Player {
   const player: Player = {
     id,
@@ -221,6 +229,6 @@ export function snapshotOf(player: Player): Snapshot {
   const { x, y } = player.rebirth ?? player;
   const xp = { ...player.xp };
   const health = player.rebirth ? maxHealth(xp) : player.health;
-  const fellAway = player.fellAway || (player.away && player.rebirth !== null);
+  const fellAway = player.rebirth && player.away ? traceOf(player) : player.fellAway;
   return { x, y, stacks, xp, health, style: player.style, quests: copyProgress(player.quests), fellAway };
 }

@@ -306,19 +306,24 @@ describe('dying', () => {
     );
 
   it('is remembered for whoever was not there to see it', () => {
-    for (const things of [['1 bread'], ['25 coin', '1 deck_knife']]) {
+    for (const [left, ...things] of [
+      ['nothing', '1 bread'],
+      ['grave', '25 coin', '1 deck_knife'],
+    ] as const) {
       const { arena, ana, die } = doomed(...things);
       ana.away = true;
       die();
+      // As it is written down with the grave, before coming back.
+      expect(snapshotOf(ana).fellAway).toBe(left);
       arena.settle();
       arena.tick();
       expect(ana.health).toBe(10);
-      expect(snapshotOf(ana).fellAway).toBe(true);
+      expect(snapshotOf(ana).fellAway).toBe(left);
       const seen = doomed(...things);
       seen.die();
       seen.arena.settle();
       seen.arena.tick();
-      expect(snapshotOf(seen.ana).fellAway).toBe(false);
+      expect(snapshotOf(seen.ana).fellAway).toBeNull();
     }
   });
 

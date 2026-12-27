@@ -426,11 +426,11 @@ export function createGame({
         graves: viewGraves(player),
         asked: viewAsked(player),
         quests: viewQuests(player),
-        ...(player.fellAway && { fell: true as const }),
+        ...(player.fellAway && { fell: player.fellAway }),
         ...(isAtBank(player) && { bank: view(player.bank) }),
       },
     });
-    player.fellAway = false;
+    player.fellAway = null;
   }
 
   function isAtBank({ window }: Player): boolean {

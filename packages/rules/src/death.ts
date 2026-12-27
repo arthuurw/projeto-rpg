@@ -8,7 +8,7 @@ import {
   releaseAllBut,
   type Stack,
 } from './container.ts';
-import type { LedgerLine, Player } from './player.ts';
+import type { DeathTrace, LedgerLine, Player } from './player.ts';
 import { birthTile, type Change, halt, type RejectionReason, type World } from './world.ts';
 
 /** Units someone keeps when they die (D7). */
@@ -87,7 +87,7 @@ function bury(world: World, player: Player, { newId, random, changes }: DeathCon
   );
   if (lost.length === 0) {
     // One tick on the ground, or nobody would know that they fell.
-    if (player.fallen) revive(player);
+    if (player.fallen) revive(player, 'nothing');
     player.fallen = !player.fallen;
     return;
   }
@@ -118,7 +118,7 @@ function bury(world: World, player: Player, { newId, random, changes }: DeathCon
 }
 
 /** Back in town, whole. */
-export function revive(player: Player): void {
+export function revive(player: Player, left: DeathTrace): void {
   if (!player.rebirth) return;
   player.x = player.rebirth.x;
   player.y = player.rebirth.y;
@@ -126,7 +126,7 @@ export function revive(player: Player): void {
   player.health = maxHealth(player.xp);
   player.combatUntil = 0;
   player.reborn = true;
-  if (player.away) player.fellAway = true;
+  if (player.away) player.fellAway = left;
   player.news.add('health');
 }
 

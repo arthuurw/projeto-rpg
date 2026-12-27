@@ -55,6 +55,8 @@ export class Panels {
   private drawn = -1;
   /** Waiting for the way back to town. */
   private wasDead = false;
+  /** Graves there were before the last death. */
+  private gravesBefore: ReadonlySet<string> = new Set();
 
   constructor(options: PanelsOptions) {
     this.options = options;
@@ -174,10 +176,18 @@ export class Panels {
     const notice = byId('fallen');
     notice.hidden = !dead;
     if (dead) notice.textContent = text('dead');
-    else if (this.wasDead) toast(text(state.graves.length > 0 ? 'died.grave' : 'died.nothing'), 12_000);
-    if (state.fellAway)
-      toast(text(state.graves.length > 0 ? 'died.away_grave' : 'died.away_nothing'), 15_000);
-    state.fellAway = false;
+    // An older grave says nothing about this death.
+    else if (this.wasDead) {
+      const isNew = state.graves.some(({ id }) => !this.gravesBefore.has(id));
+      toast(text(isNew ? 'died.grave' : 'died.nothing'), 12_000);
+    }
+    if (state.fellAway === 'nothing') toast(text('died.away_nothing'), 15_000);
+    // Back too late for it.
+    if (state.fellAway === 'grave') {
+      toast(text(state.graves.length > 0 ? 'died.away_grave' : 'died.away_late'), 15_000);
+    }
+    state.fellAway = null;
+    if (!dead) this.gravesBefore = new Set(state.graves.map(({ id }) => id));
     this.wasDead = dead;
   }
 
@@ -476,15 +486,16 @@ export class Panels {
     button.append(icon);
     if (stack.quantity > 1) button.append(create('span', shortCount(stack.quantity)));
     button.disabled = stack.locked === true;
-    button.onclick = () => {
+    // Not `button`: another that looks the same may already be on the page, and take only its handlers.
+    button.onclick = ({ currentTarget }) => {
       const [first] = choices;
       // Dropping is never what a careless click does.
       if (first && first.order.action !== 'drop') orders.queue(first.order);
-      else this.openMenu(button, name, choices);
+      else this.openMenu(currentTarget as HTMLElement, name, choices);
     };
     button.oncontextmenu = (event) => {
       event.preventDefault();
-      this.openMenu(button, name, choices);
+      this.openMenu(event.currentTarget as HTMLElement, name, choices);
     };
     return button;
   }

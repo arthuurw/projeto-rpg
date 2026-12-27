@@ -159,20 +159,25 @@ test('says so to whoever falls with nothing to lose', async ({ browser }) => {
   await expect(ana.locator('#graves li')).toHaveCount(0);
 });
 
-test('says so to whoever was away when it happened', async ({ browser }) => {
+test('says so to whoever was away when it happened, and what became of the rest', async ({ browser }) => {
   const ana = await someoneAt(browser, 'Ana', 45, 47, null, 1);
-  await ana.goto('about:blank');
   const client = new pg.Client(game.databaseUrl);
   await client.connect();
-  await expect(async () => {
-    expect((await client.query('SELECT FROM play_session WHERE ended_at IS NULL')).rowCount).toBe(0);
-  }).toPass({ timeout: 20_000 });
-  await client.query('UPDATE character SET fell_away = true');
+  for (const [left, said] of [
+    ['nothing', 'Não perdeu nada.'],
+    ['grave', 'o prazo para buscar já acabou'],
+  ] as const) {
+    await ana.goto('about:blank');
+    await expect(async () => {
+      expect((await client.query('SELECT FROM play_session WHERE ended_at IS NULL')).rowCount).toBe(0);
+    }).toPass({ timeout: 20_000 });
+    await client.query('UPDATE character SET fell_away = $1', [left]);
+    await ana.goto(`${game.url}/?debug`);
+    const toast = ana.locator('#toast');
+    await expect(toast).toContainText('Enquanto você estava fora, seu personagem caiu', { timeout: 30_000 });
+    await expect(toast).toContainText(said);
+  }
   await client.end();
-  await ana.goto(`${game.url}/?debug`);
-  await expect(ana.locator('#toast')).toContainText('Enquanto você estava fora, seu personagem caiu', {
-    timeout: 30_000,
-  });
 });
 
 test('eats to get better, and only then', async ({ browser }) => {

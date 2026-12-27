@@ -38,6 +38,8 @@ it('refuses names nobody should have to read, and those of whoever runs the game
     'admin',
     'Moderador 1',
     'Suporte',
+    'Moderadora',
+    'Quitéria',
   ]) {
     expect(isAcceptableName(name), name).toBe(false);
   }

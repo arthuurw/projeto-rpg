@@ -230,7 +230,7 @@ it('tells whoever was away that they fell, once', async () => {
   );
   ana.socket.close();
   await eventually(async () => {
-    expect(await database.query('SELECT fell_away FROM character')).toEqual([{ fell_away: true }]);
+    expect(await database.query('SELECT fell_away FROM character')).toEqual([{ fell_away: 'nothing' }]);
     expect(await database.query('SELECT FROM play_session WHERE ended_at IS NULL')).toEqual([]);
   }, 70_000);
   const told = async () => {
@@ -242,7 +242,7 @@ it('tells whoever was away that they fell, once', async () => {
     );
     return welcome?.type === 'welcome' && welcome.you.fell;
   };
-  expect(await told()).toBe(true);
+  expect(await told()).toBe('nothing');
   expect(await told()).toBeUndefined();
 }, 90_000);
 

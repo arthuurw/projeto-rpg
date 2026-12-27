@@ -202,8 +202,8 @@ const privateSchema = z.object({
   /** Experience by skill; a skill that is absent has none. */
   skills: z.record(z.string(), count).optional(),
   health: z.object({ now: count, max: count }).optional(),
-  /** They fell and woke up in town while nobody was connected; told once. */
-  fell: z.literal(true).optional(),
+  /** What a death while nobody was connected left behind; told once. */
+  fell: z.enum(['nothing', 'grave']).optional(),
   style: z.string().optional(),
   /** What the player left where they died, wherever it is. */
   graves: z.array(graveSchema).optional(),

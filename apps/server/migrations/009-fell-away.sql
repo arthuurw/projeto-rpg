@@ -1,2 +1,2 @@
--- They fell and woke up in town while their owner was away, who has not been told yet.
-ALTER TABLE character ADD COLUMN fell_away boolean NOT NULL DEFAULT false;
+-- What a death while the owner was away left behind, `nothing` or `grave`, until the owner is told.
+ALTER TABLE character ADD COLUMN fell_away text;
