@@ -1,5 +1,6 @@
 import { spawn } from 'node:child_process';
-import { connect as connectTcp } from 'node:net';
+import { createServer as createHttpServer } from 'node:http';
+import { type AddressInfo, connect as connectTcp, createServer, type Socket } from 'node:net';
 import { fileURLToPath } from 'node:url';
 import type { ServerMessage, TickMessage } from '@rpg/protocol';
 import pg from 'pg';
@@ -7,7 +8,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import { createCharacter, logIn } from '../../../tools/player.ts';
 import { startServer } from '../../../tools/server-process.ts';
 import { readConfig } from '../src/config.ts';
-import { createAttempts } from '../src/oauth.ts';
+import { createAttempts, identify } from '../src/oauth.ts';
 import { createGameServer } from '../src/server.ts';
 import { deleteAccount } from '../src/store.ts';
 import { hello, newPlayer, open, play, startWorld, type World } from './harness.ts';
@@ -226,6 +227,11 @@ describe('doors', () => {
     const statuses = [];
     for (let i = 0; i < 4; i++) statuses.push((await fetch(`${world.url}/auth/github`, manual)).status);
     expect(statuses).toEqual([302, 302, 302, 429]);
+    const logout = await fetch(`${world.url}/auth/logout`, {
+      method: 'POST',
+      headers: { origin: world.url },
+    });
+    expect(logout.status).toBe(429);
   });
 
   it('limits open connections by address, and frees the place when one closes', async () => {
@@ -514,5 +520,133 @@ describe('leaving and coming back', () => {
     expect(await run(['delete-account', 'Ana'])).toBe(0);
     expect(await run(['delete-account', 'Ana'])).toBe(1);
     expect(await run(['delete-account'])).toBe(2);
+    await newPlayer(world.url, 'Bia');
+    await newPlayer(world.url, 'Bia Maria');
+    // Unquoted, this would otherwise erase `Bia`.
+    expect(await run(['delete-account', 'Bia', 'Maria'])).toBe(2);
+    expect(await rows("SELECT name FROM character WHERE name LIKE 'Bia%' ORDER BY id")).toEqual([
+      { name: 'Bia' },
+      { name: 'Bia Maria' },
+    ]);
+  });
+});
+
+/**
+ * A way to the database that can hold back the answer to the next read of a character, as a slow one
+ * would: the row is read at once and arrives late.
+ */
+async function slowDatabase(url: string) {
+  const target = new URL(url);
+  let delayMs = 0;
+  const sockets = new Set<Socket>();
+  const proxy = createServer((client) => {
+    const server = connectTcp(Number(target.port || 5432), target.hostname);
+    let holding = 0;
+    let order = Promise.resolve();
+    client.on('data', (chunk) => {
+      if (delayMs > 0 && chunk.includes('FROM character WHERE account_id')) {
+        holding = delayMs;
+        delayMs = 0;
+      }
+      server.write(chunk);
+    });
+    server.on('data', (chunk) => {
+      const wait = holding;
+      holding = 0;
+      order = order.then(async () => {
+        if (wait > 0) await new Promise((resolve) => setTimeout(resolve, wait));
+        client.write(chunk);
+      });
+    });
+    for (const socket of [client, server]) {
+      sockets.add(socket);
+      socket.on('error', () => {});
+      socket.on('close', () => {
+        client.destroy();
+        server.destroy();
+      });
+    }
+  });
+  await new Promise<void>((resolve) => proxy.listen(0, '127.0.0.1', resolve));
+  const through = new URL(url);
+  through.port = String((proxy.address() as AddressInfo).port);
+  return {
+    url: through.href,
+    delayNextRead(ms: number) {
+      delayMs = ms;
+    },
+    close() {
+      for (const socket of sockets) socket.destroy();
+      proxy.close();
+    },
+  };
+}
+
+describe('a slow database', () => {
+  const tabs = ['0b6c4b86-6b8e-4a3f-9a2c-6f4f2d8a1a11', '0b6c4b86-6b8e-4a3f-9a2c-6f4f2d8a1a22'] as const;
+
+  async function behindSlowDatabase() {
+    world = await startWorld();
+    const proxy = await slowDatabase(world.database.url);
+    await world.restart({ DATABASE_URL: proxy.url });
+    const account = await newPlayer(world.url);
+    return { proxy, account };
+  }
+
+  it('does not bring back an old position when the save ends while the character is read', async () => {
+    const { proxy, account } = await behindSlowDatabase();
+    const first = await play(world.url, account, { tab: tabs[0] });
+    first.socket.send(walkTo(52, 49));
+    await vi.waitFor(
+      () => {
+        const last = first.messages.flatMap((m) => (m.type === 'tick' ? m.move : [])).at(-1);
+        expect(last?.steps.at(-1)).toEqual([52, 49]);
+      },
+      { timeout: 8000 },
+    );
+    proxy.delayNextRead(1500);
+    const second = open(world.url, account.cookie);
+    await second.opened;
+    second.socket.send(hello({ tab: tabs[1] }));
+    await new Promise((resolve) => setTimeout(resolve, 300));
+    first.socket.close();
+    await vi.waitFor(() => expect(second.messages[0]?.type).toBe('welcome'), { timeout: 4000 });
+    expect(welcomeOf(second.messages)).toMatchObject({ x: 52, y: 49 });
+    second.socket.close();
+    await world.server.stop();
+    proxy.close();
+  }, 20_000);
+
+  it('does not let a reconnecting tab pass in front of a new one still loading', async () => {
+    const { proxy, account } = await behindSlowDatabase();
+    proxy.delayNextRead(1500);
+    const fresh = open(world.url, account.cookie);
+    await fresh.opened;
+    fresh.socket.send(hello({ tab: tabs[1] }));
+    await new Promise((resolve) => setTimeout(resolve, 300));
+    const old = open(world.url, account.cookie);
+    await old.opened;
+    old.socket.send(hello({ tab: tabs[0], resume: true }));
+    await old.closed;
+    expect(old.messages).toEqual([{ type: 'closing', reason: 'session_taken' }]);
+    await vi.waitFor(() => expect(fresh.messages[0]?.type).toBe('welcome'), { timeout: 4000 });
+    fresh.socket.close();
+    await world.server.stop();
+    proxy.close();
+  }, 20_000);
+});
+
+describe('a provider answering nonsense', () => {
+  it('keeps the body, and any token in it, out of the log', async () => {
+    const provider = { id: 'github' as const, clientId: 'c', clientSecret: 's', scope: '' };
+    const server = createHttpServer((_request, response) => response.end('secret-token-123 oops'));
+    await new Promise<void>((resolve) => server.listen(0, '127.0.0.1', resolve));
+    const url = `http://127.0.0.1:${(server.address() as AddressInfo).port}`;
+    const failure = await identify(
+      { ...provider, authorizeUrl: url, tokenUrl: url, userUrl: url },
+      { code: 'x', verifier: 'y', redirectUri: url },
+    ).catch((error: Error) => error.message);
+    expect(failure).toBe('no token, status 200');
+    server.close();
   });
 });

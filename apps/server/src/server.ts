@@ -12,7 +12,7 @@ import { type Database, openDatabase } from './database.ts';
 import { createGame, type Game, type Seat } from './game.ts';
 import { log } from './log.ts';
 import { isAllowedOrigin } from './origin.ts';
-import { createSaveQueue, type Position, type SaveQueue } from './save-queue.ts';
+import { createSaveQueue, type SaveQueue } from './save-queue.ts';
 import { sendFile } from './static-files.ts';
 import { type Character, createStore, type Store } from './store.ts';
 import { createTickLoop } from './tick-loop.ts';
@@ -56,8 +56,8 @@ export function createGameServer(
   const players = new Set<Player>();
   /** Open connections, and upgrades still being checked, by address. */
   const openByAddress = new Map<string, number>();
-  /** By character, the newest request to load it: an older one that finishes later gives up. */
-  const loading = new Map<string, symbol>();
+  /** By account, the newest request still loading: an older one that finishes later gives up. */
+  const loading = new Map<string, { tab: string; resume: boolean }>();
   let database: Database;
   let store: Store;
   let saves: SaveQueue;
@@ -228,48 +228,53 @@ export function createGameServer(
   async function enter(
     connection: Connection,
     accountId: string,
-    { tab, resume }: Hello & { tab: string },
+    { tab, resume = false }: Hello & { tab: string },
     gone: () => boolean,
   ): Promise<Seat | null> {
-    const request = Symbol();
+    const taken = () => connection.close(CLOSE_POLICY, 'session_taken');
+    const other = loading.get(accountId);
+    // A page that is only reconnecting does not get ahead of another one that is still on its way in.
+    if (resume && other && !other.resume && other.tab !== tab) {
+      taken();
+      return null;
+    }
+    const request = { tab, resume };
     loading.set(accountId, request);
-    // Read before the database, so that a save finishing in between cannot hide the newest position.
-    let pending: Position | undefined;
-    let character: Character | null = await store.character(accountId);
-    if (character) pending = saves.pending(character.id);
-    if (pending) character = await store.character(accountId);
-    // Nobody enters while this process cannot write down what they do.
-    if (character && game.holder(character.id) === null && !(await database.healthy())) {
-      throw new Error('the database is not available');
+    try {
+      const character: Character | null = await store.character(accountId);
+      // Nobody enters while this process cannot write down what they do.
+      if (character && game.holder(character.id) === null && !(await database.healthy())) {
+        throw new Error('the database is not available');
+      }
+      if (gone()) return null;
+      if (!character) {
+        connection.close(CLOSE_POLICY, 'no_character');
+        return null;
+      }
+      const holder = game.holder(character.id);
+      // Nor does it take the character from the page now holding it.
+      if (loading.get(accountId) !== request || (resume && holder !== null && holder !== tab)) {
+        taken();
+        return null;
+      }
+      const client = { send: connection.send, replaced: taken };
+      if (holder !== null) return game.takeOver(client, character.id, tab);
+      const recorded = saves.latest(character.id);
+      const latest = recorded && recorded.version > character.version ? recorded : null;
+      return game.join(
+        client,
+        {
+          characterId: character.id,
+          name: character.name,
+          position: latest ?? character.position,
+          version: latest?.version ?? character.version,
+          playSession: randomUUID(),
+        },
+        tab,
+      );
+    } finally {
+      if (loading.get(accountId) === request) loading.delete(accountId);
     }
-    if (gone()) return null;
-    const newest = loading.get(accountId) === request;
-    if (newest) loading.delete(accountId);
-    if (!character) {
-      connection.close(CLOSE_POLICY, 'no_character');
-      return null;
-    }
-    const holder = game.holder(character.id);
-    // A page that is only reconnecting does not take the character from the one now holding it.
-    if (!newest || (resume && holder !== null && holder !== tab)) {
-      connection.close(CLOSE_POLICY, 'session_taken');
-      return null;
-    }
-    const client = { send: connection.send, replaced: () => connection.close(CLOSE_POLICY, 'session_taken') };
-    if (holder !== null) return game.takeOver(client, character.id, tab);
-    const waiting = saves.pending(character.id) ?? pending;
-    const latest = waiting && waiting.version > character.version ? waiting : null;
-    return game.join(
-      client,
-      {
-        characterId: character.id,
-        name: character.name,
-        position: latest ?? character.position,
-        version: latest?.version ?? character.version,
-        playSession: randomUUID(),
-      },
-      tab,
-    );
   }
 
   return {

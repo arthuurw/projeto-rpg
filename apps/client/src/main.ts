@@ -43,7 +43,7 @@ logout.addEventListener('click', async () => {
   location.assign('/');
 });
 
-function showStatus(status: ConnectionStatus | 'loading' | 'failed'): void {
+function showStatus(status: ConnectionStatus | 'loading' | 'failed' | 'unreachable'): void {
   const online = status === 'online';
   const label = text(`status.${status}`);
   setText(element('status'), online ? label : '');
@@ -51,7 +51,7 @@ function showStatus(status: ConnectionStatus | 'loading' | 'failed'): void {
   element('connection').hidden = !online;
   element('notice').hidden = online;
   setText(element('notice-text'), online ? '' : label);
-  reload.hidden = !['outdated', 'failed', 'taken', 'signed_out'].includes(status);
+  reload.hidden = !['outdated', 'failed', 'unreachable', 'taken', 'signed_out'].includes(status);
 }
 
 function start(stage: Stage, state: WorldState): void {
@@ -111,9 +111,7 @@ function showWorld(visible: boolean): void {
   for (const id of ['world', 'surroundings', 'connection', 'logout']) element(id).hidden = !visible;
 }
 
-showWorld(false);
-try {
-  await enterGame(text);
+async function play(): Promise<void> {
   showWorld(true);
   showStatus('loading');
   const state = new WorldState();
@@ -121,7 +119,17 @@ try {
   // Lets the browser tests click on a tile and look at what the page knows.
   if (debugging) Object.assign(window, { rpg: { state, screenOf: (tile: Tile) => stage.screenOf(tile) } });
   start(stage, state);
-} catch (error) {
-  console.error(error);
-  showStatus('failed');
 }
+
+showWorld(false);
+enterGame(text).then(
+  () =>
+    play().catch((error: unknown) => {
+      console.error(error);
+      showStatus('failed');
+    }),
+  (error: unknown) => {
+    console.error(error);
+    showStatus('unreachable');
+  },
+);

@@ -3,7 +3,7 @@
 **Approved**: plano não apresentado ao dono. A construção se apoia no `AGENTS.md`, que estende a aprovação do TDD (seção 16, 2026-12-26) ao `plan.md`
 **Settled mid-build:** none
 **Review:** sent at 6f66b97
-**Fix pass:** not made yet
+**Fix pass:** done - a posição mais nova fica em memória (achado 1); o comando do operador recusa argumentos a mais (2); uma aba reconectando não passa à frente da nova (3); falha de `/me` aponta o servidor (4); `logout` entra no limite (5); o corpo do provedor não vai ao registro (nota)
 **Break the plan:** round 1 - critical: 2 - atrás do proxy todos teriam o mesmo endereço (14); queda do banco matava o processo e perdia o que não fora gravado (20); high: 4 - fantasma ao fechar durante o carregamento (27), nome de conta excluída ocupável e segundo gravador (26, door 2), nomes quase iguais por letras parecidas (8), falta do aviso sobre o outro provedor (1, 10)
 
 ## Problem
@@ -114,7 +114,7 @@ stateDiagram-v2
 | --- | --- | --- | --- | --- |
 | `GET /auth/{provider}` | - | redireciona ao provedor | `302`, `404`, `429` | qualquer um |
 | `GET /auth/{provider}/callback` | `code`, `state` | cookie de sessão e volta a `/`, ou `/?login=<motivo>` | `302`, `404`, `429` | quem começou o login neste navegador |
-| `POST /auth/logout` | - | apaga a sessão e o cookie | `204`, `403` | página da mesma origem |
+| `POST /auth/logout` | - | apaga a sessão e o cookie | `204`, `403`, `429` | página da mesma origem |
 | `GET /me` | - | `{"character":{"name":"…"}}` ou `{"character":null}`; sem sessão, `{"providers":["discord","github"]}` | `200`, `401` | dono da sessão |
 | `POST /characters` | `{"name":"…"}` | `{"name":"…"}` | `201`, `400` `invalid_name`, `401`, `403`, `409` `name_taken` ou `has_character`, `429` | dono da sessão |
 | `WS /ws` | `hello`, `intent` | `welcome`, `tick`, `rejected`, `closing` | `101`, `401`, `403`, `429` | sessão válida, da própria origem |

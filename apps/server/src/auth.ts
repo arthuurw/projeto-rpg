@@ -147,7 +147,7 @@ export function createAuth({ config, store, publicUrl, onSignedOut }: AuthOption
         sendJson(response, 405, { error: 'method_not_allowed' });
       } else if (pathname === '/me') {
         await me(request, response);
-      } else if (pathname !== '/auth/logout' && !limit(addressOf(request))) {
+      } else if (!limit(addressOf(request))) {
         sendJson(response, 429, { error: 'too_many_requests' });
       } else if (isPost) {
         const { origin, host } = request.headers;

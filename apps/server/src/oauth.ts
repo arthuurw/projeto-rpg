@@ -104,16 +104,22 @@ export async function identify(
     }),
   });
   // GitHub reports some failures with status 200, so only the token itself tells.
-  const { access_token: token } = (await exchange.json()) as { access_token?: unknown };
+  const { access_token: token } = await readJson(exchange);
   if (typeof token !== 'string' || !token) throw new Error(`no token, status ${exchange.status}`);
   const answer = await fetch(provider.userUrl, {
     signal,
     redirect: 'error',
     headers: { accept: 'application/json', authorization: `Bearer ${token}`, 'user-agent': USER_AGENT },
   });
-  const { id } = (await answer.json()) as { id?: unknown };
+  const { id } = await readJson(answer);
   if (!answer.ok || (typeof id !== 'string' && !Number.isSafeInteger(id)) || id === '') {
     throw new Error(`no id, status ${answer.status}`);
   }
   return String(id);
+}
+
+/** A parse error would quote the body, and the body may hold the token. */
+async function readJson(response: Response): Promise<{ access_token?: unknown; id?: unknown }> {
+  const body: unknown = await response.json().catch(() => null);
+  return typeof body === 'object' && body !== null ? body : {};
 }

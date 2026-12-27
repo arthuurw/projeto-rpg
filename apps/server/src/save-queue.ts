@@ -12,8 +12,8 @@ export interface Position {
 export interface SaveQueue {
   /** Keeps only the newest position of each character until it is written. */
   position(characterId: string, position: Position): void;
-  /** The position not written yet, when there is one. */
-  pending(characterId: string): Position | undefined;
+  /** The newest position this process has recorded, written or not yet. */
+  latest(characterId: string): Position | undefined;
   startPlaying(playSession: string, characterId: string): void;
   stopPlaying(playSession: string): void;
   /** Resolves when everything asked so far is written, or after `timeoutMs` with `false`. */
@@ -33,6 +33,7 @@ interface Job {
 export function createSaveQueue(database: Database): SaveQueue {
   /** By key, in the order first asked; a newer position replaces the one still waiting. */
   const jobs = new Map<string, Job>();
+  /** Never pruned: a read that started before a write may come back after it, with the old row. */
   const positions = new Map<string, Position>();
   const idle: Array<() => void> = [];
   let running = false;
@@ -54,10 +55,7 @@ export function createSaveQueue(database: Database): SaveQueue {
         }, RETRY_MS);
         return;
       }
-      if (jobs.get(key) === job) {
-        jobs.delete(key);
-        if (key.startsWith('position:')) positions.delete(key.slice('position:'.length));
-      }
+      if (jobs.get(key) === job) jobs.delete(key);
     }
     running = false;
     // A job replaced while it was being written is still there.
@@ -79,7 +77,7 @@ export function createSaveQueue(database: Database): SaveQueue {
         values: [characterId, position.x, position.y, position.version, new Date()],
       });
     },
-    pending: (characterId) => positions.get(characterId),
+    latest: (characterId) => positions.get(characterId),
     startPlaying(playSession, characterId) {
       add(`start:${playSession}`, {
         sql: 'INSERT INTO play_session (id, character_id, started_at) VALUES ($1, $2, $3) ON CONFLICT DO NOTHING',

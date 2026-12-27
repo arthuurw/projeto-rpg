@@ -59,3 +59,10 @@ test('says why a login did not work', async ({ page }) => {
   await expect(page.getByText('O login foi cancelado.')).toBeVisible();
   await expect(page.getByRole('link', { name: 'Entrar com GitHub' })).toBeVisible();
 });
+
+test('blames the server, not the browser, when the game cannot be reached', async ({ page }) => {
+  await page.route('**/me', (route) => route.fulfill({ status: 503, json: { error: 'unavailable' } }));
+  await page.goto(server.url);
+  await expect(page.getByText('O servidor do jogo não respondeu.')).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Recarregar' })).toBeVisible();
+});

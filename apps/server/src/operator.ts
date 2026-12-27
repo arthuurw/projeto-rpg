@@ -12,10 +12,11 @@ const { values, positionals } = parseArgs({
   options: { account: { type: 'string' } },
   allowPositionals: true,
 });
-const [command, name] = positionals;
+// Names may have spaces: without quotes, the first word alone could be someone else's.
+const [command, name, ...extra] = positionals;
 const [provider, providerId] = values.account?.split(':') ?? [];
 const target = provider && providerId ? { provider, providerId } : name ? { name } : null;
-if (command !== 'delete-account' || !target) {
+if (command !== 'delete-account' || !target || extra.length > 0 || (values.account && name)) {
   console.error('usage: npm run operator -- delete-account "<name>" | --account <provider>:<id>');
   process.exit(2);
 }
