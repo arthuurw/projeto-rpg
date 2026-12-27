@@ -4,7 +4,7 @@
 **Settled mid-build:** none
 **Review:**
 **Fix pass:**
-**Break the plan:**
+**Break the plan:** round 1 - critical: 5 - high: 7 - restaurar com o jogo no ar duplicava itens: exige o servidor parado e sobe a época (7); cópia ilegível se a máquina sumir: a chave nasce fora dela e o ensaio aceita a cópia enviada (6, 8, 18); reversão apagava o que se jogou na versão nova: só restaura se ela parou no meio da migração (4); entrada fechada matava túmulos: o prazo para e quem jogava reconecta (10); restaurar desfazia exclusão e punição: são refeitas, e a entrada volta fechada (7); publicação interrompida: marca e `--recover` (4); `systemctl stop` não diz se gravou: o servidor marca no banco (3); dia em UTC contava uma noite em dobro: fuso fixo (15); excluir conta mudava o retorno: vira número antes (17); cópia que não sai da máquina não conta como sucesso (6); poda remota, e a última boa nunca é apagada (6); primeira publicação e prova do ensaio com bots (3, 9)
 
 ## Problem
 
@@ -25,6 +25,9 @@ Lista proposta pelo agente, a partir do `AGENTS.md`, de D2 e D8 e das seções 7
 | esta entrega publicar em produção, contratar ou abrir algo a pessoas | só há arquivos e comandos; nada neles aponta para uma máquina, e todo ensaio usa banco e portas próprios desta máquina | 1, 9 |
 | publicar por cima de dados sem cópia, ou com cópia que não abre | a cópia é feita com o servidor parado, lida de volta antes de trocar a versão, e sem ela a publicação para | 3, 4 |
 | restaurar apagando o que havia, sem querer | restaura só em banco vazio; por cima, só com o nome do banco repetido no comando, e depois de guardar uma cópia do que havia | 7 |
+| item em dobro porque o jogo seguiu no ar durante a restauração | a restauração segura a trava do banco (AD-016), recusa se há servidor e sobe a época | 7 |
+| voltar no tempo desfazer exclusão de conta ou banimento | o que foi decidido depois da cópia é lido antes e refeito; a entrada fica fechada até alguém abrir | 7 |
+| cópias enviadas que ninguém consegue abrir | a chave privada nunca fica na máquina; o guia manda guardá-la em dois lugares e ensaiar com a cópia enviada | 8, 18 |
 | duas versões gravando ao mesmo tempo | a trava do banco (AD-016) já recusa a segunda; a publicação espera a primeira terminar com sucesso | 3 |
 | cópia com dados pessoais sair da máquina sem cifra | envio sem chave de cifra configurada é recusado | 6 |
 | segredo, texto de chat ou nome de jogador em aviso, painel ou registro | avisos e painel levam só número, id de item e tipo de erro; endereço do webhook nunca é registrado | 11, 16 |
@@ -82,7 +85,7 @@ sequenceDiagram
 | domain | o tick passa a dizer quem morreu, por qual monstro, e em que cada um trabalha |
 | shared code | `/health` diz a versão - callers (`grep -rn "/health"`): `apps/server/src/server.ts`, testes, `ops/` |
 | shared code | excluir conta apaga também as sessões de jogo, como pede a seção 7 do TDD - callers (`grep -rn "deleteAccount"`): `apps/server/src/operator.ts`, testes |
-| permissions | com a entrada fechada, só quem já está no mundo continua; ninguém entra em `/ws` |
+| permissions | com a entrada fechada, só quem já jogava continua, e pode reconectar; o prazo dos túmulos para |
 
 ```mermaid
 erDiagram
@@ -128,11 +131,14 @@ Do código a uma versão no ar, e de volta.
 2. WHEN alguém publica THEN os jogadores SHALL ver a contagem para a manutenção, 5 minutos antes por padrão, também quem entra depois do aviso
 3. The deploy SHALL parar a versão atual e só seguir se ela gravou todos; copiar o banco e ler a cópia de volta; trocar a versão; subir; e conferir em até 60 s que `/health` responde com a versão nova
    - qualquer passo antes da troca falha → a versão atual volta ao ar e nada mudou
-4. IF a versão nova não sobe ou uma migração falha THEN the deploy SHALL restaurar a cópia se o banco mudou, voltar à versão anterior, conferir a saúde dela e terminar com erro e motivo
+   - pacote que não passou no ensaio com bots é recusado, salvo pedido expresso
+   - primeira publicação, sem versão anterior: se não subir, fica parada e o banco como está
+   - interrompida no meio → a próxima recusa e manda recuperar, por comando
+4. IF a versão nova não sobe ou uma migração falha THEN the deploy SHALL voltar à versão anterior, conferir a saúde dela e terminar com erro e motivo; a cópia SHALL ser restaurada só se a versão nova parou no meio das migrações, sem ter assumido o banco
 5. WHEN alguém reverte por comando THEN a versão anterior SHALL subir sobre o banco como está, porque migração só acrescenta
-6. The backup SHALL gerar cópia cifrada quando há chave, conferir que ela abre, enviar por um comando configurado, guardar 14 dias e deixar marcada a hora do último sucesso; IF há envio sem chave THEN SHALL recusar
-7. The restore SHALL recusar banco com dados, a menos que o nome dele venha repetido; nesse caso SHALL copiar antes o que havia; ao fim SHALL rodar a conferência do livro-razão
-8. The rehearsal SHALL restaurar a última cópia em um banco descartável, subir o servidor sobre ele, conferir saúde e livro-razão e apagar tudo, sem tocar no banco em uso
+6. The backup SHALL gerar cópia cifrada quando há chave, conferir que ela abre, enviar por um comando configurado, guardar 14 dias aqui e lá, sem apagar a última boa, e só marcar a hora do último sucesso se ela saiu da máquina; IF há envio sem chave THEN SHALL recusar
+7. The restore SHALL recusar servidor no ar e banco com dados, a menos que o nome dele venha repetido; nesse caso SHALL copiar antes o que havia; ao fim SHALL refazer exclusões e punições posteriores à cópia, deixar a entrada fechada e rodar a conferência do livro-razão
+8. The rehearsal SHALL restaurar a última cópia, ou uma enviada, com a chave, em um banco descartável, subir o servidor sobre ele, conferir saúde e livro-razão e apagar tudo, sem tocar no banco em uso
 9. The stage command SHALL subir a versão empacotada em banco próprio com bots, por 15 minutos por padrão, e reprovar se passar dos alvos do TDD
 10. WHEN a entrada ou as trocas são desligadas por comando THEN em até 15 s ninguém mais SHALL entrar, ou trocar, até serem religadas, e quem já joga SHALL continuar
 
@@ -148,7 +154,7 @@ Do número ao aviso.
 14. IF o processo cai THEN o `systemd` SHALL subi-lo de novo e avisar
 15. The panel SHALL mostrar, em porta local: tick, fila de gravação, conexões, memória e disco; e, do jogo, retorno por dias distintos na 2ª semana, retorno no 7º dia, pico diário, vinténs criados e destruídos, mortes por monstro e tempo por skill
 16. The panel, os avisos e os registros SHALL não levar nome de jogador, conta, texto de chat ou segredo
-17. The numbers SHALL sobreviver a uma queda com perda de no máximo 1 minuto, e excluir uma conta SHALL apagar as sessões dela sem mudar os totais dos dias passados
+17. The numbers SHALL sobreviver a uma queda com perda de no máximo 1 minuto, com o dia contado em `America/Sao_Paulo`, e excluir uma conta SHALL apagar as sessões dela sem mudar os totais nem o retorno
 18. The operation guide SHALL dizer, em português, o que o dono precisa contratar e configurar, passo a passo, até a primeira publicação
 
 ## Out of scope
@@ -170,9 +176,10 @@ mais fácil de reverter". Por isso ficam com `n`.
 | sistema da máquina | Linux com `systemd`, Node 22, PostgreSQL 16 e Caddy, sem contêiner | serve a qualquer provedor; a hospedagem não foi escolhida | n |
 | envio da cópia | comando livre, como `rclone copy`, com cifra por `age` | não amarra a um fornecedor | n |
 | painel | porta local, visto por túnel SSH | o TDD proíbe rota pública de administração | n |
+| fuso do dia | `America/Sao_Paulo` | é onde os convidados estão; em UTC, uma noite viraria dois dias | n |
 | repetição de aviso | 1 hora | avisar sem virar ruído | n |
 
-**Open questions:** as quatro premissas acima - decididas pelo agente, sem bloquear a construção.
+**Open questions:** as cinco premissas acima - decididas pelo agente, sem bloquear a construção.
 
 ## Answers
 

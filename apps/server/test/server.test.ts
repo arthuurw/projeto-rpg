@@ -324,7 +324,7 @@ describe('http', () => {
   it('reports health with the current tick', async () => {
     const response = await get('/health');
     expect(response.status).toBe(200);
-    expect(await response.json()).toEqual({ status: 'ok', tick: expect.any(Number) });
+    expect(await response.json()).toEqual({ status: 'ok', tick: expect.any(Number), version: 'dev' });
   });
 
   it('answers requests that offer an upgrade they do not need', async () => {
