@@ -102,3 +102,17 @@ test('stores, takes back, buys and sells, quick clicks all counting', async ({ b
   await expect(carried(ana, 'Vintém (10)')).toBeVisible();
   await expect(carried(ana, 'Escudo de tábuas')).toBeVisible();
 });
+
+test('a click counts even when news arrives between press and release', async ({ browser }) => {
+  const ana = await newcomer(browser, 'Ana');
+  const coins = carried(ana, 'Vintém (25)');
+  const box = await coins.boundingBox();
+  if (!box) throw new Error('no coins');
+  await ana.mouse.move(box.x + 10, box.y + 10);
+  await ana.mouse.down();
+  // The knife goes from one panel to the other, and both are drawn again.
+  await carried(ana, 'Faca de convés').evaluate((button) => (button as HTMLButtonElement).click());
+  await expect(ana.locator('#equipment').getByRole('button', { name: 'Faca de convés' })).toBeVisible();
+  await ana.mouse.up();
+  await expect(ana.locator('#menu').getByRole('button', { name: 'Largar' })).toBeVisible();
+});

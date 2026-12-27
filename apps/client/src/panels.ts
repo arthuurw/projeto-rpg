@@ -74,7 +74,7 @@ export class Panels {
       this.letDrag(space, slot, stack);
       return space;
     });
-    replaceKeepingFocus(this.inventory, spaces);
+    update(this.inventory, spaces);
   }
 
   /** What can be done with something carried, the obvious first. */
@@ -125,7 +125,7 @@ export class Panels {
       }
       return space;
     });
-    replaceKeepingFocus(this.equipment, spaces);
+    update(this.equipment, spaces);
   }
 
   private drawCounter(): void {
@@ -138,8 +138,9 @@ export class Panels {
     close.ariaLabel = text('close');
     close.onclick = () => orders.queue({ action: 'close' });
 
-    byId('amounts').replaceChildren(
-      ...AMOUNTS.map((amount) => {
+    update(
+      byId('amounts'),
+      AMOUNTS.map((amount) => {
         const button = create('button', this.amountLabel(amount));
         button.type = 'button';
         button.ariaPressed = String(amount === this.amount);
@@ -152,7 +153,7 @@ export class Panels {
     );
     const goods = byId('goods');
     goods.className = counter.kind;
-    replaceKeepingFocus(goods, counter.kind === 'bank' ? this.stored() : this.offered(counter.id));
+    update(goods, counter.kind === 'bank' ? this.stored() : this.offered(counter.id));
     byId('counter-hint').textContent = text(counter.kind === 'bank' ? 'hint.bank' : 'hint.shop');
   }
 
@@ -282,12 +283,33 @@ export function shortCount(quantity: number): string {
   return `${Math.floor(quantity / 1_000_000)}M`;
 }
 
-/** Keyboard users stay on the space they were on. */
-function replaceKeepingFocus(parent: HTMLElement, children: HTMLElement[]): void {
+/**
+ * Shows `children` in `parent`, keeping the elements that would look the same. Replacing one between the
+ * press and the release of the mouse would lose the click, and news can come at any moment.
+ */
+function update(parent: HTMLElement, children: HTMLElement[]): void {
   const buttons = () => [...parent.querySelectorAll('button')];
   const focused = buttons().indexOf(document.activeElement as HTMLButtonElement);
-  parent.replaceChildren(...children);
-  if (focused !== -1) buttons()[focused]?.focus();
+  children.forEach((next, index) => {
+    const present = parent.children[index];
+    if (!present) parent.append(next);
+    else if (present.outerHTML === next.outerHTML) takeHandlers(present, next);
+    else present.replaceWith(next);
+  });
+  while (parent.children.length > children.length) parent.lastElementChild?.remove();
+  // Keyboard users stay on the space they were on.
+  if (focused !== -1 && !parent.contains(document.activeElement)) buttons()[focused]?.focus();
+}
+
+/** Same look, but the orders behind it may be new. */
+function takeHandlers(present: Element, next: Element): void {
+  const buttonsOf = (element: Element) =>
+    element instanceof HTMLButtonElement ? [element] : [...element.querySelectorAll('button')];
+  const from = buttonsOf(next);
+  buttonsOf(present).forEach((button, index) => {
+    const { onclick, oncontextmenu, ondragstart, ondragover, ondrop } = from[index] as HTMLButtonElement;
+    Object.assign(button, { onclick, oncontextmenu, ondragstart, ondragover, ondrop });
+  });
 }
 
 function byId(id: string): HTMLElement {
