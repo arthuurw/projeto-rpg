@@ -23,7 +23,7 @@ export interface Exchange {
   stage: 'offer' | 'review';
   /** Grows with every change, so that a confirmation says what it is for. */
   revision: number;
-  /** Who changed their offer last, after somebody had confirmed. */
+  /** Who changed their offer last, until somebody confirms. */
   changedBy: string | null;
   /** Who has to free some space. */
   noRoom: string | null;
@@ -111,8 +111,7 @@ export function offer(player: Player, item: string, quantity: number): Rejection
   if (amount === (own.offer.get(item) ?? 0)) return null;
   if (amount === 0) own.offer.delete(item);
   else own.offer.set(item, amount);
-  const agreed = exchange.stage === 'review' || exchange.sides.some(({ confirmed }) => confirmed);
-  exchange.changedBy = agreed ? player.id : null;
+  exchange.changedBy = player.id;
   exchange.noRoom = null;
   restart(exchange, 'offer');
   return null;

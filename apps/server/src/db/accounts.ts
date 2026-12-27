@@ -1,6 +1,7 @@
 import { createHash, randomBytes } from 'node:crypto';
 import { nameKey } from '@rpg/rules';
 import type { Database } from './database.ts';
+import { activeSanctions } from './moderation.ts';
 
 export const SESSION_DAYS = 30;
 
@@ -83,7 +84,8 @@ export function createStore(database: Database): Store {
 export async function deleteAccount(
   database: Pick<Database, 'query'>,
   target: { name: string } | Identity,
-): Promise<boolean> {
+  { liftSanctions = false } = {},
+): Promise<'deleted' | 'not_found' | 'sanctioned'> {
   const found =
     'name' in target
       ? await database.query<{ account_id: string }>('SELECT account_id FROM character WHERE name_key = $1', [
@@ -94,15 +96,20 @@ export async function deleteAccount(
           [target.provider, target.providerId],
         );
   const accountId = found.rows[0]?.account_id;
-  if (!accountId) return false;
+  if (!accountId) return 'not_found';
+  // Without the account nothing would tell them from someone new.
+  const { size } = await activeSanctions(database, [accountId]);
+  if (size > 0 && !liftSanctions) return 'sanctioned';
   await database.query(
     `WITH erased AS (
        UPDATE account SET provider = 'deleted', provider_id = id::text WHERE id = $1
      ), signed_out AS (
        DELETE FROM login_session WHERE account_id = $1
+     ), unsaid AS (
+       DELETE FROM chat_message USING character c WHERE c.id = character_id AND c.account_id = $1
      )
      UPDATE character SET name = 'Jogador#' || id, name_key = 'jogador#' || id WHERE account_id = $1`,
     [accountId],
   );
-  return true;
+  return 'deleted';
 }

@@ -4,7 +4,7 @@
 **Settled mid-build:** none
 **Review:**
 **Fix pass:**
-**Break the plan:**
+**Break the plan:** round 1 - critical: 2 - high: 4 - a revisão muda também ao trocar de etapa, e qualquer mudança da oferta do outro é destacada (5, 6); excluir conta com sanção em vigor é recusado (22, 23); golpe e outra aba também cancelam, e abrir a troca para o trabalho em andamento (7, 12); fala de conta excluída não é guardada (19); fala espera o banco, e o chat se cala se ele demora (24); denúncia vale para quem já saiu (17)
 
 ## Problem
 
@@ -22,11 +22,11 @@ Lista proposta pelo agente, a partir de D1, D2, D3 e D8 e da seção 7 do TDD; o
 | Must never | Mechanism | Criterion |
 | --- | --- | --- |
 | item ficar com os dois, ou com nenhum | os dois personagens na mesma transação, com tudo que muda travado no `Container` até a resposta | 9, 10, 11 |
-| alguém levar menos do que viu ao confirmar | cada confirmação carrega a revisão da oferta que a página mostrava; oferta alterada desfaz as duas, e confirmação de revisão antiga é recusada | 5, 6 |
+| alguém levar menos do que viu ao confirmar | cada confirmação carrega a revisão da oferta que a página mostrava; oferta alterada desfaz as duas, trocar de etapa muda a revisão, e confirmação de revisão antiga é recusada | 5, 6 |
 | alguém trocar o que já não tem | enquanto a troca está aberta, nada mexe na mochila dos dois; no fechamento tudo é conferido de novo | 7 |
 | texto do chat virar código na página, ou aparecer nos registros do servidor | exibido só como texto; registros levam contagem e id, nunca o texto | 14, 18 |
 | mensagem guardada além de 30 dias | apagada ao subir e a cada 6 h | 19 |
-| pessoa silenciada ou banida seguir falando ou jogando por reconectar | a sanção é da conta, lida ao entrar e a cada 15 s | 20, 21 |
+| pessoa silenciada ou banida seguir falando ou jogando por reconectar | a sanção é da conta, lida ao entrar e a cada 15 s; conta com sanção em vigor não é excluída sem o operador dizer que aceita a volta | 20, 21, 23 |
 
 ## External behavior
 
@@ -72,7 +72,7 @@ sequenceDiagram
 | Front | What changes |
 | --- | --- |
 | domain | `Container` ganha uma mudança para um conteúdo final qualquer, que reusa espaço de quem sai para quem entra |
-| shared code | `halt` passa a cancelar troca aberta - callers (`grep -rn "halt("`): `packages/rules/src/world.ts`, `packages/rules/src/death.ts`, `apps/server/src/game.ts` |
+| shared code | `halt` passa a cancelar troca aberta - callers (`grep -rn "halt("`): `packages/rules/src/world.ts`, `packages/rules/src/death.ts`, `apps/server/src/game.ts`; golpe (`packages/rules/src/combat.ts`) e outra aba (`takeOver` em `apps/server/src/game.ts`) não chamam `halt` e cancelam por conta própria |
 | shared code | toda ação sobre a mochila é recusada durante a troca - callers (`grep -rn "applyOwnAction\|eat("`): `packages/rules/src/world.ts` |
 | stored data | `005-social.sql` cria três tabelas; nada a preencher |
 | readers | excluir conta apaga também as mensagens dela - `apps/server/src/db/accounts.ts` |
@@ -105,7 +105,7 @@ stateDiagram-v2
 
 | Route | In | Out | Status | Who |
 | --- | --- | --- | --- | --- |
-| `WS /ws` | `intent` ganha `trade`, `offer`, `confirm`, `cancel_trade`; mensagens novas `say` e `report` | `tick.said`; `you.trade`, `you.asked`; `rejected` ganha `unavailable`, `trading`, `offer_changed`, `muted` (com `until`), `too_fast`, `reported`; `closing` ganha `banned` (com `until`) | `101`, `401`, `403`, `429` | dono da sessão; sem sessão `401`, de outra origem `403` |
+| `WS /ws` | `intent` ganha `trade`, `offer`, `confirm`, `cancel_trade`; mensagens novas `say` e `report`; `chat_down` entre as recusas | `tick.said`; `you.trade`, `you.asked`; `rejected` ganha `unavailable`, `trading`, `offer_changed`, `muted` (com `until`), `too_fast`, `reported`; `closing` ganha `banned` (com `until`) | `101`, `401`, `403`, `429` | dono da sessão; sem sessão `401`, de outra origem `403` |
 
 ## Landing
 
@@ -128,8 +128,9 @@ Do pedido aos itens na mochila do outro.
 2. IF o outro está morto, em combate, em outra troca ou com algo em trânsito THEN SHALL recusar com `unavailable`
 3. WHILE a troca está aberta, the page SHALL mostrar os dois lados, com quantidade e valor de referência, e quem já confirmou
 4. WHEN alguém oferece ou retira THEN os dois SHALL ver na hora, e SHALL poder oferecer parte de uma pilha
-5. WHEN uma oferta muda depois de alguém confirmar THEN as duas confirmações SHALL ser desfeitas, e the page SHALL destacar o que mudou e segurar o botão de confirmar por 2 s
+5. WHEN uma oferta muda THEN as confirmações SHALL ser desfeitas, e the page do outro SHALL destacar o que mudou e segurar o botão de confirmar por 2 s, também ao trocar de etapa
 6. WHEN os dois confirmam a mesma revisão THEN SHALL passar à segunda etapa, que mostra o resumo e não deixa alterar sem voltar; IF a confirmação é de revisão antiga THEN SHALL recusar com `offer_changed`
+   - dois cliques seguidos em confirmar → vale só para a primeira etapa
 7. WHILE a troca está aberta, qualquer outra ação sobre a própria mochila SHALL ser recusada com `trading`
 8. IF falta espaço para um dos lados THEN SHALL não avançar, e os dois SHALL ver quem precisa liberar espaço; mochila cheia que dá um e recebe um SHALL caber
 9. WHEN os dois confirmam a segunda etapa THEN the database SHALL gravar os dois personagens e as linhas `trade` em uma transação, e só então os itens SHALL poder ser usados
@@ -147,12 +148,14 @@ Da fala à sanção.
 14. The page SHALL mostrar fala e nome sempre como texto; the server SHALL recusar vazio e mais de 120 caracteres, e tirar caracteres de controle e de direção
 15. The server SHALL trocar por asteriscos as palavras de uma lista em português e inglês, também com acento, maiúscula ou letra repetida, sem mutilar palavras que só as contêm
 16. IF alguém passa de 5 falas em 10 s THEN SHALL recusar com `too_fast`
-17. WHEN alguém denuncia uma pessoa, por ofensa, trapaça, golpe ou nome THEN SHALL ser guardada, com aviso de recebimento; mais de 5 em 10 min SHALL recusar com `too_fast`
+17. WHEN alguém denuncia uma pessoa, por ofensa, trapaça, golpe ou nome THEN SHALL ser guardada, com aviso de recebimento; mais de 5 em 10 min SHALL recusar com `too_fast`; SHALL valer também para quem já saiu de vista ou do jogo
 18. The logs SHALL nunca conter texto do chat
-19. The database SHALL guardar cada fala, com autor, local e momento, por 30 dias; excluir a conta SHALL apagar as dela
+19. The database SHALL guardar cada fala, com autor, local e momento, por 30 dias; excluir a conta SHALL apagar as dela, e o que ela disser até a conexão cair não SHALL ser guardado
 20. WHEN o operador silencia por comando THEN em até 15 s a pessoa SHALL ser recusada com `muted` e o prazo, também depois de reconectar, até o prazo ou até ser liberada
 21. WHEN o operador bane por comando THEN em até 15 s a pessoa SHALL sair do mundo, vendo o prazo, e não SHALL conseguir voltar até ele acabar
 22. The operator SHALL listar por comando as denúncias recentes, com as falas do denunciado em volta de cada uma
+23. IF o operador exclui uma conta com sanção em vigor THEN o comando SHALL recusar e dizer por quê, a menos que ele confirme com `--lift-sanctions`
+24. IF o banco de dados está fora do ar THEN as falas SHALL esperar para ser guardadas; se a mais antiga esperar 10 s, novas falas SHALL ser recusadas com `chat_down`
 
 ## Out of scope
 

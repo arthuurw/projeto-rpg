@@ -502,9 +502,9 @@ describe('leaving and coming back', () => {
     await logIn(world.url, 'sem-personagem');
     const client = await database();
     const run = { query: (sql: string, values?: unknown[]) => client.query(sql, values) };
-    expect(await deleteAccount(run, { name: 'ANA' })).toBe(true);
-    expect(await deleteAccount(run, { provider: 'github', providerId: 'sem-personagem' })).toBe(true);
-    expect(await deleteAccount(run, { name: 'Ana' })).toBe(false);
+    expect(await deleteAccount(run, { name: 'ANA' })).toBe('deleted');
+    expect(await deleteAccount(run, { provider: 'github', providerId: 'sem-personagem' })).toBe('deleted');
+    expect(await deleteAccount(run, { name: 'Ana' })).toBe('not_found');
     expect(await rows('SELECT name FROM character')).toEqual([{ name: 'Jogador#1' }]);
     expect(await rows("SELECT * FROM account WHERE provider <> 'deleted'")).toEqual([]);
     expect(await rows('SELECT * FROM login_session')).toEqual([]);

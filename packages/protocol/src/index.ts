@@ -5,7 +5,10 @@ import { z } from 'zod';
 z.config({ jitless: true });
 
 /** Bumped whenever a client built before the change could no longer play. */
-export const PROTOCOL_VERSION = 6;
+export const PROTOCOL_VERSION = 7;
+
+/** Longest thing one can say, in characters. */
+export const MAX_SPEECH_LENGTH = 120;
 
 /** Largest message a client may send, in bytes. */
 export const MAX_CLIENT_MESSAGE_BYTES = 4096;
@@ -61,6 +64,14 @@ const intentSchema = z.discriminatedUnion('action', [
   intent('eat', { slot: space }),
   /** Walks up to a grave of one's own and takes what fits. */
   intent('open_grave', { target: id }),
+  /** Walks up to somebody to ask for a trade, or to accept theirs. */
+  intent('trade', { target: id }),
+  /** Sets how much of an item is on the table; 0 takes it back. */
+  intent('offer', { item: id, quantity: z.int().min(0).max(1_000_000_000) }),
+  /** `revision` is the one on the screen. */
+  intent('confirm', { revision: count }),
+  /** Leaves a trade, or turns down a request. */
+  intent('cancel_trade', {}),
   /** At the forge or the oven whose window is open. */
   intent('produce', { recipe: id, quantity }),
   intent('deposit', { slot: space, quantity }),
@@ -69,7 +80,32 @@ const intentSchema = z.discriminatedUnion('action', [
   intent('sell', { slot: space, quantity }),
 ]);
 
-const clientMessageSchema = z.discriminatedUnion('type', [helloSchema, intentSchema]);
+/** Heard by whoever has the speaker in sight. Does not take the place of an order. */
+const saySchema = z.object({
+  type: z.literal('say'),
+  text: z
+    .string()
+    .min(1)
+    .max(MAX_SPEECH_LENGTH * 2),
+});
+
+export const REPORT_REASONS = ['abuse', 'cheating', 'scam', 'name'] as const;
+const reportSchema = z.object({
+  type: z.literal('report'),
+  /** Id of the person, in sight or not. */
+  target: id,
+  reason: z.enum(REPORT_REASONS),
+});
+
+/** End of a sanction, in milliseconds since 1970; `null` for one with no end. */
+const untilSchema = z.number().nullable();
+
+const clientMessageSchema = z.discriminatedUnion('type', [
+  helloSchema,
+  intentSchema,
+  saySchema,
+  reportSchema,
+]);
 
 /** What others see of someone: what is in their hands, and the skill they are working at, or `dead`. */
 const lookSchema = z.object({
@@ -130,6 +166,26 @@ const graveSchema = z.object({
   items: z.array(z.object({ item: z.string(), quantity: count })),
 });
 
+const offeredSchema = z.array(z.object({ item: z.string(), quantity: count }));
+
+const tradeSchema = z.discriminatedUnion('state', [
+  z.object({
+    state: z.literal('open'),
+    with: z.string(),
+    /** `review` is the last look, with nothing left to change. */
+    stage: z.enum(['offer', 'review']),
+    revision: count,
+    mine: offeredSchema,
+    theirs: offeredSchema,
+    confirmed: z.object({ mine: z.boolean(), theirs: z.boolean() }),
+    /** Whose offer changed last, until somebody confirms. */
+    changed: z.enum(['mine', 'theirs']).nullable(),
+    /** Who has to free some space. */
+    noRoom: z.enum(['mine', 'theirs']).nullable(),
+  }),
+  z.object({ state: z.enum(['saving', 'done', 'failed', 'cancelled']) }),
+]);
+
 /** What only the player gets to know; a part that is absent has not changed. */
 const privateSchema = z.object({
   inventory: z.array(heldSchema).optional(),
@@ -144,6 +200,10 @@ const privateSchema = z.object({
   style: z.string().optional(),
   /** What the player left where they died, wherever it is. */
   graves: z.array(graveSchema).optional(),
+  /** The trade under way, or how the last one ended. */
+  trade: tradeSchema.optional(),
+  /** Who is waiting for the player to accept a trade. */
+  asked: z.object({ id: z.string(), name: z.string() }).nullable().optional(),
   /** What they are doing, or `null` once it is over. */
   activity: activitySchema.nullable().optional(),
 });
@@ -168,6 +228,20 @@ const rejectionReasonSchema = z.enum([
   'dead',
   'not_hurt',
   'cannot_eat',
+  /** The other is fighting, trading, or in no state to trade. */
+  'unavailable',
+  /** The backpack stays as it is until the trade is over. */
+  'trading',
+  'offer_changed',
+  /** Not a refusal: the other was asked. */
+  'trade_asked',
+  /** Silenced by whoever runs the server, until `until`. */
+  'muted',
+  'too_fast',
+  /** What is said could not be written down, so nobody hears it. */
+  'chat_down',
+  /** Not a refusal: the report was written down. */
+  'reported',
   /** Not a refusal: what was in the oven went wrong. */
   'burnt',
   'not_saved',
@@ -206,14 +280,30 @@ const serverMessageSchema = z.discriminatedUnion('type', [
         }),
       )
       .optional(),
+    /** What was said in sight, in order; absent when nobody spoke. */
+    said: z.array(z.object({ id: z.string(), name: z.string(), text: z.string() })).optional(),
     /** Players who look different; absent when nobody does. */
     look: z.array(lookSchema.extend({ id: z.string() })).optional(),
     you: privateSchema.optional(),
   }),
-  z.object({ type: z.literal('rejected'), seq: count, reason: rejectionReasonSchema }),
+  z.object({
+    type: z.literal('rejected'),
+    /** 0 for what is not an order. */
+    seq: count,
+    reason: rejectionReasonSchema,
+    until: untilSchema.optional(),
+  }),
   z.object({
     type: z.literal('closing'),
-    reason: z.enum(['version_mismatch', 'maintenance', 'session_taken', 'signed_out', 'no_character']),
+    reason: z.enum([
+      'version_mismatch',
+      'maintenance',
+      'session_taken',
+      'signed_out',
+      'no_character',
+      'banned',
+    ]),
+    until: untilSchema.optional(),
   }),
 ]);
 
