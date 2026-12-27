@@ -1,4 +1,5 @@
 import { expect, type Page, test } from '@playwright/test';
+import pg from 'pg';
 import { type Game, startGame } from '../tools/game-server.ts';
 import { clickTile, enterAsNewcomer, walk } from './helpers.ts';
 
@@ -84,4 +85,25 @@ test('from the pier to the dish, or to the ashes', async ({ page }) => {
   const cooked = await carried(page, 'Sardinha assada').count();
   const burnt = await carried(page, 'Peixe queimado').count();
   expect(cooked + burnt).toBe(raw);
+});
+
+test('says that the store pays nothing for burnt food', async ({ page }) => {
+  await newcomer(page);
+  await page.goto('about:blank');
+  const client = new pg.Client(game.databaseUrl);
+  await client.connect();
+  await expect(async () => {
+    const { rowCount } = await client.query('SELECT FROM play_session WHERE ended_at IS NULL');
+    expect(rowCount).toBe(0);
+  }).toPass({ timeout: 20_000 });
+  await client.query("UPDATE item_stack SET item = 'burnt_fish' WHERE position = 1");
+  await client.end();
+  await page.goto(`${game.url}/?debug`);
+  await expect(page.getByText('Conectado', { exact: true })).toBeVisible({ timeout: 30_000 });
+  await walk(page, { x: 48, y: 44 });
+  await clickTile(page, { x: 49, y: 42 }, 15);
+  await expect(page.locator('#counter-title')).toHaveText('Armazém do Cais');
+  await carried(page, 'Peixe queimado').click();
+  await expect(page.locator('#toast')).toHaveText('A loja não paga nada por isso.');
+  await expect(carried(page, 'Peixe queimado')).toBeVisible();
 });
