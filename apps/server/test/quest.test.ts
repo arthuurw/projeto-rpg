@@ -63,14 +63,14 @@ it('gives the reward and the end of the quest together, or neither, when the ser
   await server.kill();
   await database.query("INSERT INTO quest_progress VALUES (1, 'last_lamp', 'courage', 3)");
   let rewarded = false;
-  for (let round = 0; round < 6; round++) {
+  for (let round = 0; round < 7; round++) {
     server = await startServer({ env });
     const ana = await enter(server.url, account);
     await visit(ana);
     await ana.order(quest);
     // Dropping something writes the whole character down at once.
     const dropping = ana.order({ action: 'drop', slot: round % 5 }).catch(() => {});
-    if (round < 5) await new Promise((resolve) => setTimeout(resolve, 200 + Math.random() * 900));
+    if (round < 6) await new Promise((resolve) => setTimeout(resolve, 200 + Math.random() * 900));
     // And at the end surely after it has been written.
     else {
       await vi.waitFor(

@@ -211,7 +211,12 @@ describe('when the server is killed', () => {
     let before = await total();
     expect(before).toEqual({ bread: 12, coin: 100, deck_knife: 4 });
 
-    for (let round = 0; round < 8; round++) {
+    for (let round = 0; round < 9; round++) {
+      if (round === 8) {
+        // What lay on the ground went away each time, and there may be nothing left to pick up.
+        accounts.push(await newPlayer(server.url));
+        before = await total();
+      }
       const people = await Promise.all(accounts.map((account) => someone(server.url, account)));
       let going = true;
       const busy = people.map(async (person) => {
@@ -223,7 +228,7 @@ describe('when the server is killed', () => {
         }
       });
       // Anywhere within a few ticks, so that some fall before, during and after a write.
-      if (round < 7) await new Promise((resolve) => setTimeout(resolve, 1200 + Math.random() * 1500));
+      if (round < 8) await new Promise((resolve) => setTimeout(resolve, 1200 + Math.random() * 1500));
       // And at the end surely after both have been written.
       else {
         await vi.waitFor(

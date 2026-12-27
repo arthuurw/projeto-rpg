@@ -46,12 +46,12 @@
     { "id": "grouper_shoal_2", "resource": "grouper_shoal", "x": 3, "y": 35 }
   ],
   "spawns": [
-    { "id": "drowned_deckhand_1", "monster": "drowned_deckhand", "x": 66, "y": 46 },
+    { "id": "drowned_deckhand_1", "monster": "drowned_deckhand", "x": 67, "y": 46 },
     { "id": "drowned_deckhand_2", "monster": "drowned_deckhand", "x": 68, "y": 44 },
     { "id": "drowned_deckhand_3", "monster": "drowned_deckhand", "x": 67, "y": 49 },
     { "id": "drowned_deckhand_4", "monster": "drowned_deckhand", "x": 67, "y": 52 },
     { "id": "drowned_deckhand_5", "monster": "drowned_deckhand", "x": 68, "y": 55 },
-    { "id": "drowned_deckhand_6", "monster": "drowned_deckhand", "x": 66, "y": 58 },
+    { "id": "drowned_deckhand_6", "monster": "drowned_deckhand", "x": 67, "y": 58 },
     { "id": "drowned_deckhand_7", "monster": "drowned_deckhand", "x": 68, "y": 61 },
     { "id": "drowned_sailor_1", "monster": "drowned_sailor", "x": 80, "y": 45 },
     { "id": "drowned_sailor_2", "monster": "drowned_sailor", "x": 80, "y": 54 },
