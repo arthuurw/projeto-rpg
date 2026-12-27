@@ -28,6 +28,9 @@ export async function enter(url: string, account?: Account) {
     window: () => latest('window'),
     skills: () => latest('skills') ?? {},
     activity: () => latest('activity'),
+    health: () => latest('health'),
+    style: () => latest('style'),
+    graves: () => latest('graves') ?? [],
     ground: () => onGround(client.messages),
     reasons: () =>
       client.messages.flatMap((message) => (message.type === 'rejected' ? [message.reason] : [])),

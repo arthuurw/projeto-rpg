@@ -1,67 +1,99 @@
 {
   "coin": { "value": 1, "stackable": true },
-  "bread": { "value": 4 },
-  "deck_knife": { "value": 8, "slot": "weapon", "model": "dagger" },
-  "wool_cap": { "value": 12, "slot": "head" },
+  "bread": { "value": 4, "heals": 3 },
+  "deck_knife": { "value": 8, "slot": "weapon", "model": "dagger", "accuracy": 2, "power": 1, "speed": 3 },
+  "wool_cap": { "value": 12, "slot": "head", "armour": 1 },
   "hammer": { "value": 9 },
   "fishing_line": { "value": 9 },
-  "plank_shield": { "value": 18, "slot": "shield", "model": "shield_round" },
+  "plank_shield": { "value": 18, "slot": "shield", "model": "shield_round", "armour": 2 },
   "pickaxe": { "value": 12 },
-  "padded_vest": { "value": 24, "slot": "body" },
+  "padded_vest": { "value": 24, "slot": "body", "armour": 2 },
   "copper_ore": { "value": 4 },
   "copper_bar": { "value": 12 },
   "copper_sword": {
     "value": 36,
     "slot": "weapon",
     "model": "sword_1handed",
-    "requires": { "skill": "attack", "level": 1 }
+    "requires": { "skill": "attack", "level": 1 },
+    "accuracy": 5,
+    "power": 4,
+    "speed": 4
   },
   "copper_shield": {
     "value": 48,
     "slot": "shield",
     "model": "shield_badge",
-    "requires": { "skill": "defence", "level": 1 }
+    "requires": { "skill": "defence", "level": 1 },
+    "armour": 4
   },
-  "copper_helm": { "value": 36, "slot": "head", "requires": { "skill": "defence", "level": 1 } },
-  "copper_cuirass": { "value": 60, "slot": "body", "requires": { "skill": "defence", "level": 1 } },
+  "copper_helm": { "value": 36, "slot": "head", "requires": { "skill": "defence", "level": 1 }, "armour": 2 },
+  "copper_cuirass": {
+    "value": 60,
+    "slot": "body",
+    "requires": { "skill": "defence", "level": 1 },
+    "armour": 5
+  },
   "iron_ore": { "value": 14 },
   "iron_bar": { "value": 42 },
   "iron_sword": {
     "value": 126,
     "slot": "weapon",
     "model": "sword_1handed",
-    "requires": { "skill": "attack", "level": 15 }
+    "requires": { "skill": "attack", "level": 15 },
+    "accuracy": 12,
+    "power": 10,
+    "speed": 4
   },
   "iron_shield": {
     "value": 168,
     "slot": "shield",
     "model": "shield_badge",
-    "requires": { "skill": "defence", "level": 15 }
+    "requires": { "skill": "defence", "level": 15 },
+    "armour": 9
   },
-  "iron_helm": { "value": 126, "slot": "head", "requires": { "skill": "defence", "level": 15 } },
-  "iron_cuirass": { "value": 210, "slot": "body", "requires": { "skill": "defence", "level": 15 } },
+  "iron_helm": { "value": 126, "slot": "head", "requires": { "skill": "defence", "level": 15 }, "armour": 5 },
+  "iron_cuirass": {
+    "value": 210,
+    "slot": "body",
+    "requires": { "skill": "defence", "level": 15 },
+    "armour": 11
+  },
   "tidesteel_bar": { "value": 135 },
   "tidesteel_sword": {
     "value": 405,
     "slot": "weapon",
     "model": "sword_1handed",
-    "requires": { "skill": "attack", "level": 30 }
+    "requires": { "skill": "attack", "level": 30 },
+    "accuracy": 22,
+    "power": 18,
+    "speed": 4
   },
   "tidesteel_shield": {
     "value": 540,
     "slot": "shield",
     "model": "shield_badge",
-    "requires": { "skill": "defence", "level": 30 }
+    "requires": { "skill": "defence", "level": 30 },
+    "armour": 16
   },
-  "tidesteel_helm": { "value": 405, "slot": "head", "requires": { "skill": "defence", "level": 30 } },
-  "tidesteel_cuirass": { "value": 675, "slot": "body", "requires": { "skill": "defence", "level": 30 } },
+  "tidesteel_helm": {
+    "value": 405,
+    "slot": "head",
+    "requires": { "skill": "defence", "level": 30 },
+    "armour": 9
+  },
+  "tidesteel_cuirass": {
+    "value": 675,
+    "slot": "body",
+    "requires": { "skill": "defence", "level": 30 },
+    "armour": 19
+  },
   "tide_ore": { "value": 45 },
   "raw_sardine": { "value": 3 },
-  "cooked_sardine": { "value": 5 },
+  "cooked_sardine": { "value": 5, "heals": 4 },
   "raw_seabass": { "value": 10 },
-  "cooked_seabass": { "value": 18 },
+  "cooked_seabass": { "value": 18, "heals": 10 },
   "raw_grouper": { "value": 28 },
-  "cooked_grouper": { "value": 50 },
+  "cooked_grouper": { "value": 50, "heals": 18 },
   "seaweed": { "value": 3 },
   "burnt_fish": { "value": 1 }
 }

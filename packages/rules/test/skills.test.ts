@@ -45,15 +45,15 @@ describe('levels', () => {
     for (let level = 1; level < 50; level++) expect(xpForLevel(level + 1)).toBeGreaterThan(xpForLevel(level));
   });
 
-  it('take 10 to 15 hours of mining and forging to make the whole third set', () => {
+  it('take less than 10 hours of mining and forging to make the whole third set', () => {
     let state = 11;
     const random = () => {
       state = (state * 16807) % 2147483647;
       return state / 2147483647;
     };
     const { hours, reached } = minerProgress(random);
-    expect(hours).toBeGreaterThan(10);
-    expect(hours).toBeLessThan(15);
+    expect(hours).toBeGreaterThan(5);
+    expect(hours).toBeLessThan(10);
     expect(reached.iron).toBeLessThan(5);
   }, 60_000);
 });

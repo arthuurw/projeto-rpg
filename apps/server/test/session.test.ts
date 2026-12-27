@@ -2,7 +2,7 @@ import { spawn } from 'node:child_process';
 import { createServer as createHttpServer } from 'node:http';
 import { type AddressInfo, connect as connectTcp, createServer, type Socket } from 'node:net';
 import { fileURLToPath } from 'node:url';
-import type { ServerMessage, TickMessage } from '@rpg/protocol';
+import type { ServerMessage } from '@rpg/protocol';
 import pg from 'pg';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { createCharacter, logIn } from '../../../tools/player.ts';
@@ -59,6 +59,17 @@ const welcomeOf = (messages: ServerMessage[]) => {
 
 const walkTo = (x: number, y: number) =>
   JSON.stringify({ type: 'intent', seq: 1, action: 'walk', target: { x, y } });
+
+/** Where the player's own character last went; monsters in sight walk too. */
+function lastStepOf(messages: ServerMessage[]) {
+  const [welcome] = messages;
+  const self = welcome?.type === 'welcome' ? welcome.self : '';
+  const moves = messages.flatMap((m) => (m.type === 'tick' ? m.move : []));
+  return moves
+    .filter(({ id }) => id === self)
+    .at(-1)
+    ?.steps.at(-1);
+}
 
 describe('login', () => {
   it('sends a PKCE challenge and a state tied to the browser', async () => {
@@ -287,11 +298,7 @@ describe('leaving and coming back', () => {
     client.socket.send(walkTo(x, y));
     await vi.waitFor(
       () => {
-        const steps = client.messages
-          .filter((m): m is TickMessage => m.type === 'tick')
-          .flatMap((m) => m.move)
-          .flatMap((m) => m.steps);
-        expect(steps.at(-1)).toEqual([x, y]);
+        expect(lastStepOf(client.messages)).toEqual([x, y]);
       },
       { timeout: 8000, interval: 100 },
     );
@@ -615,8 +622,7 @@ describe('a slow database', () => {
     first.socket.send(walkTo(52, 49));
     await vi.waitFor(
       () => {
-        const last = first.messages.flatMap((m) => (m.type === 'tick' ? m.move : [])).at(-1);
-        expect(last?.steps.at(-1)).toEqual([52, 49]);
+        expect(lastStepOf(first.messages)).toEqual([52, 49]);
       },
       { timeout: 8000 },
     );

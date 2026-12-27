@@ -25,6 +25,8 @@ type Hello = Extract<ClientMessage, { type: 'hello' }>;
 export const TICK_MS = 600;
 const STALLED_AFTER_MS = 3000;
 const HEARTBEAT_MS = 15_000;
+/** How often the database hears that the server is in operation. */
+const SEEN_EVERY_MS = 30_000;
 const TICKS_PER_REPORT = 60_000 / TICK_MS;
 /** A write waiting this long means the database is away, whatever the connection says. */
 const WRITES_STALLED_AFTER_MS = 10_000;
@@ -110,6 +112,7 @@ export function createGameServer(
   }
 
   let heartbeat: NodeJS.Timeout | undefined;
+  let seen: NodeJS.Timeout | undefined;
 
   /**
    * Finds connections whose other end vanished without closing, which TCP alone can take minutes to
@@ -303,7 +306,10 @@ export function createGameServer(
       database = connectDatabase(config.databaseUrl);
       store = createStore(database);
       keeper = new Keeper(writer);
-      game = createGame({ map: worldMap, tickMs: TICK_MS, random: Math.random, recorder: keeper });
+      const graves = await keeper.resumeGraves();
+      seen = setInterval(() => void keeper.markSeen(), SEEN_EVERY_MS);
+      seen.unref();
+      game = createGame({ map: worldMap, tickMs: TICK_MS, random: Math.random, recorder: keeper, graves });
       auth = createAuth({
         config,
         store,
@@ -338,6 +344,7 @@ export function createGameServer(
     stopping = true;
     loop.stop();
     clearInterval(heartbeat);
+    clearInterval(seen);
     report();
     // Hanging up makes each character leave, and leaving writes it down.
     for (const { connection } of players) connection.close(CLOSE_GOING_AWAY, 'maintenance');
@@ -349,7 +356,12 @@ export function createGameServer(
     const tooLong = new Promise<void>((resolve) => {
       timer = setTimeout(resolve, FLUSH_MS);
     });
-    await Promise.race([game.drained(), tooLong]);
+    // Without the database there is nothing to wait for: the next start counts from the last time it was seen.
+    const farewell = async () => {
+      await game.drained();
+      if (writer.connected) await keeper.markSeen();
+    };
+    await Promise.race([farewell(), tooLong]);
     clearTimeout(timer);
     // Nothing is left to write unless it took too long already.
     const written = await writer.close(0);

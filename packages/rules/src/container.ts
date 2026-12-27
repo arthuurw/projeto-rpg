@@ -109,6 +109,24 @@ export function expect(container: Container, stack: Stack, items: Items = catalo
   return true;
 }
 
+/** Keeps the room for as much of it as fits, and returns how much that is. */
+export function expectUpTo(container: Container, stack: Stack, items: Items = catalogue): number {
+  const places = placesFor(container, stack, items);
+  for (const [slot, quantity] of places) container.arriving[slot] = { item: stack.item, quantity };
+  return sum(places);
+}
+
+/** Marks everything as on its way out except `kept` units of each space, and returns what goes. */
+export function releaseAllBut(container: Container, kept: readonly number[]): Stack[] {
+  return container.slots.flatMap((stack, slot) => {
+    const staying = kept[slot] ?? 0;
+    if (!stack || stack.quantity <= staying) return [];
+    container.leaving[slot] = true;
+    if (staying > 0) container.arriving[slot] = { item: stack.item, quantity: staying };
+    return [{ item: stack.item, quantity: stack.quantity - staying }];
+  });
+}
+
 const sum = (places: Array<[number, number]>) => places.reduce((total, [, quantity]) => total + quantity, 0);
 
 /**

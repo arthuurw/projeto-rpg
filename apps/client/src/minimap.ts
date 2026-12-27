@@ -26,6 +26,22 @@ export function createMinimap(canvas: HTMLCanvasElement, map: WorldMap): (state:
       map.size * scale,
       map.size * scale,
     );
+    for (const { x, y } of state.graves) {
+      // From afar it sits on the edge, showing which way to go.
+      const inside = (value: number) => Math.min(canvas.width - 8, Math.max(8, value));
+      const at = { x: inside(toCanvas(x, self.motion.x)), y: inside(toCanvas(y, self.motion.y)) };
+      context.lineWidth = 7;
+      for (const color of ['#14202b', '#ffb4a1']) {
+        context.strokeStyle = color;
+        context.beginPath();
+        context.moveTo(at.x, at.y - 7);
+        context.lineTo(at.x, at.y + 7);
+        context.moveTo(at.x - 5, at.y - 2);
+        context.lineTo(at.x + 5, at.y - 2);
+        context.stroke();
+        context.lineWidth = 3;
+      }
+    }
     for (const entity of state.entities.values()) {
       context.beginPath();
       const isSelf = entity === self;
@@ -36,7 +52,7 @@ export function createMinimap(canvas: HTMLCanvasElement, map: WorldMap): (state:
         0,
         Math.PI * 2,
       );
-      context.fillStyle = isSelf ? '#f2b544' : '#ffffff';
+      context.fillStyle = isSelf ? '#f2b544' : entity.monster ? '#d9534a' : '#ffffff';
       context.strokeStyle = '#14202b';
       context.lineWidth = 1.5;
       context.fill();

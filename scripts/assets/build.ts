@@ -32,7 +32,21 @@ const medieval = join(
   'KayKit-Medieval-Hexagon-Pack-1.0/addons/kaykit_medieval_hexagon_pack/Assets/gltf',
 );
 
-const CHARACTERS = ['Barbarian', 'Knight', 'Mage', 'Rogue'];
+const skeletons = join(
+  packs,
+  'KayKit-Character-Pack-Skeletons-1.0/addons/kaykit_character_pack_skeletons/Characters/gltf',
+);
+
+/** File to write, and where each body comes from; all of them share one skeleton, and so the motions. */
+const CHARACTERS: Record<string, string> = {
+  barbarian: join(adventurers, 'Barbarian.glb'),
+  knight: join(adventurers, 'Knight.glb'),
+  mage: join(adventurers, 'Mage.glb'),
+  rogue: join(adventurers, 'Rogue.glb'),
+  drowned_deckhand: join(skeletons, 'Skeleton_Minion.glb'),
+  drowned_sailor: join(skeletons, 'Skeleton_Rogue.glb'),
+  drowned_bosun: join(skeletons, 'Skeleton_Warrior.glb'),
+};
 const ANIMATIONS = [
   '1H_Melee_Attack_Chop',
   'Death_A',
@@ -106,11 +120,11 @@ async function save(document: Document, name: string): Promise<void> {
 
 await mkdir(out, { recursive: true });
 
-for (const name of CHARACTERS) {
-  const document = await io.read(join(adventurers, `${name}.glb`));
+for (const [name, path] of Object.entries(CHARACTERS)) {
+  const document = await io.read(path);
   for (const animation of document.getRoot().listAnimations()) removeAnimation(animation);
   for (const node of document.getRoot().listNodes()) if (isAccessory(node.getName())) node.dispose();
-  await save(document, `${name.toLowerCase()}.glb`);
+  await save(document, `${name}.glb`);
 }
 
 const motions = await io.read(join(adventurers, 'Knight.glb'));

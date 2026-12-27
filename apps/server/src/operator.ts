@@ -43,8 +43,8 @@ async function erase(who: NonNullable<typeof target>): Promise<boolean> {
 /** Says whether what everyone has is what the ledger says they should have. */
 async function compare(): Promise<boolean> {
   const differences = await audit(client);
-  for (const { characterId, item, held, recorded } of differences) {
-    console.log(`character ${characterId}, ${item}: has ${held}, the ledger says ${recorded}`);
+  for (const { owner, ownerId, item, held, recorded } of differences) {
+    console.log(`${owner} ${ownerId}, ${item}: has ${held}, the ledger says ${recorded}`);
   }
   console.log(differences.length === 0 ? 'every item is accounted for' : `${differences.length} differences`);
   return differences.length === 0;

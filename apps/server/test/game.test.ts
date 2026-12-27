@@ -26,6 +26,7 @@ const map = buildMap({
   shapes: [],
   objects: [],
   stations: [{ id: 'general_store', kind: 'shop', x: 40, y: 40, rotation: 0 }],
+  spawns: [{ id: '1', monster: 'drowned_deckhand', x: 20, y: 50 }],
   nodes: [{ id: 'weed', resource: 'seaweed_bed', x: 45, y: 45 }],
 });
 
@@ -37,6 +38,10 @@ function recorderByHand() {
     writes,
     started,
     keepsUp: true,
+    extended: [] as Array<{ id: string; lastsMs: number }>,
+    extendGraves(graves: ReadonlyArray<{ id: string; lastsMs: number }>) {
+      this.extended.push(...graves);
+    },
     startPlaying: (playSession: string) => started.push(playSession),
     write: (request: WriteRequest) =>
       new Promise<WriteOutcome>((resolve) => {
@@ -80,6 +85,8 @@ function setup(random = () => 0.5) {
         position: null,
         stacks: [],
         xp: {},
+        health: null,
+        style: 'attack',
         playSession: `play-${tab}`,
         ...arrival,
       },
@@ -525,6 +532,180 @@ describe('things changing hands', () => {
     expect(memory?.xp).toEqual({ mining: 900, fishing: 4 });
     const back = join('b', { ...memory, characterId: '1' });
     expect(back.last()).toMatchObject({ you: { skills: { mining: 900, fishing: 4 } } });
+  });
+
+  describe('in the middle of a fight', () => {
+    /** Someone who has just exchanged blows with the deckhand. */
+    function fighting(xp = {}) {
+      const things = setup(() => 0);
+      const a = things.join('a', { position: { x: 19, y: 50 }, stacks: kit, xp });
+      a.act(1, { action: 'attack', target: 'm1' });
+      things.run();
+      return { ...things, a };
+    }
+
+    it('shows monsters and blows to those around, and health only to its owner', () => {
+      const { a, join, run } = fighting();
+      expect(a.last()).toMatchObject({
+        hits: [
+          { by: 'p1', target: 'm1', damage: 1, health: 5, max: 6 },
+          { by: 'm1', target: 'p1', damage: 1, health: 9, max: 10 },
+        ],
+        you: { health: { now: 9, max: 10 }, skills: { attack: 20, vitality: 7 } },
+      });
+      const b = join('b', { position: { x: 22, y: 50 } });
+      expect((b.last() as { entities: unknown[] }).entities).toContainEqual({
+        id: 'm1',
+        kind: 'monster',
+        x: expect.any(Number),
+        y: expect.any(Number),
+        monster: 'drowned_deckhand',
+        health: 5,
+      });
+      run(4);
+      const told = b.messages.filter((message) => message.type === 'tick');
+      expect(told.some(({ hits }) => hits?.some(({ by }) => by === 'p1'))).toBe(true);
+      expect(told.every(({ you }) => !you?.health)).toBe(true);
+    });
+
+    it('keeps whoever loses the connection in the world, to be taken over or hurt', () => {
+      const { game, a, run, join, writes } = fighting();
+      a.leave();
+      run(3);
+      expect([game.playerCount, writes.length]).toEqual([1, 0]);
+      run(4);
+      const back = join('b', { characterId: '1' });
+      expect(back.last()).toMatchObject({ type: 'welcome', you: { health: { now: 8, max: 10 } } });
+      back.walk(1, 19, 20);
+      run(40);
+      back.leave();
+      expect(game.playerCount).toBe(0);
+      expect(writes.at(-1)).toMatchObject({
+        ended: 'play-a',
+        characters: [{ snapshot: { health: expect.any(Number) } }],
+      });
+      expect(writes.at(-1)?.characters[0]?.snapshot.health).toBeLessThan(9);
+    });
+
+    it('lets them go after 60 s at most, hurt as they are', () => {
+      const { game, a, run, writes } = fighting({ vitality: 1e6 });
+      a.leave();
+      run(9);
+      expect(game.playerCount).toBe(1);
+      expect(writes).toEqual([]);
+      run(91);
+      expect(game.playerCount).toBe(0);
+      const last = writes.at(-1);
+      expect(last?.ended).toBe('play-a');
+    });
+
+    it('leaves at once when the server stops, with the health they had', async () => {
+      const { game, a, writes } = fighting();
+      a.leave();
+      expect(writes).toEqual([]);
+      const drained = game.drained();
+      expect(writes).toMatchObject([
+        { ended: 'play-a', characters: [{ snapshot: { health: 9, x: 19, y: 50 } }] },
+      ]);
+      await writes[0]?.answer('written');
+      await drained;
+    });
+  });
+
+  describe('dying', () => {
+    const doomed = () => {
+      const things = setup(() => 0);
+      const a = things.join('a', { position: { x: 30, y: 30 }, stacks: kit, health: 0 });
+      return { ...things, a };
+    };
+
+    it('is out of the world until it is written, then appears in town with a grave to go back to', async () => {
+      const { join, a, run, writes } = doomed();
+      const b = join('b', { position: { x: 31, y: 30 } });
+      run();
+      expect(b.messages.at(-2)).toMatchObject({
+        entities: [{ id: 'p1', look: { doing: 'dead' } }, { id: 'p2' }],
+      });
+      expect(writes).toMatchObject([
+        {
+          characters: [{ characterId: '1', snapshot: { x: 8, y: 8, health: 10 } }],
+          change: { ledger: [{ reason: 'death', item: 'coin' }] },
+          grave: { characterId: '1', x: 30, y: 30, lastsMs: 900_000, stacks: [{ item: 'coin' }] },
+        },
+      ]);
+      a.walk(1, 20, 20);
+      run();
+      expect(a.messages.at(-2)).toEqual({ type: 'rejected', seq: 1, reason: 'dead' });
+      await writes[0]?.answer('written');
+      run();
+      expect(a.last()).toMatchObject({
+        enter: [{ id: 'p1', x: 8, y: 8, look: { doing: null } }],
+        you: { health: { now: 10, max: 10 }, graves: [{ x: 30, y: 30, items: [{ item: 'coin' }] }] },
+      });
+      const { you } = a.last() as { you: { graves: Array<{ expiresAt: number }> } };
+      expect(you.graves[0]?.expiresAt).toBe(1502);
+      expect(b.last()).toMatchObject({ leave: ['p1'] });
+      expect(b.messages.some((message) => 'you' in message && message.you?.graves?.length)).toBe(false);
+    });
+
+    it('starts the 15 minutes when it is written, and gives back, also in the database, those lost to an outage', async () => {
+      const { a, run, writes, recorder } = doomed();
+      run();
+      recorder.keepsUp = false;
+      run(1600);
+      recorder.keepsUp = true;
+      await writes[0]?.answer('written');
+      run();
+      const expiresAt = () => {
+        const told = a.messages.flatMap((message) => ('you' in message ? (message.you?.graves ?? []) : []));
+        return told.at(-1)?.expiresAt;
+      };
+      expect(expiresAt()).toBe(1601 + 1500);
+      expect(recorder.extended).toEqual([]);
+
+      run(98);
+      recorder.keepsUp = false;
+      run(1000);
+      recorder.keepsUp = true;
+      run();
+      expect(expiresAt()).toBe(1601 + 1500 + 1000);
+      expect(recorder.extended).toMatchObject([{ lastsMs: (1500 - 100) * 600 }]);
+      run(5);
+      expect(recorder.extended).toHaveLength(1);
+      expect(writes.filter(({ change }) => change?.ledger[0]?.reason === 'grave_expired')).toEqual([]);
+    });
+
+    it('is noticed even with nothing to lose', () => {
+      const { join, run } = setup(() => 0);
+      const a = join('a', { position: { x: 30, y: 30 }, health: 0 });
+      run();
+      expect(a.last()).toMatchObject({ type: 'tick' });
+      a.act(1, { action: 'walk', target: { x: 20, y: 20 } });
+      expect(a.messages[0]).toMatchObject({ you: { health: { now: 0, max: 10 } } });
+      run();
+      expect(a.last()).toMatchObject({
+        enter: [{ id: 'p1', x: 8, y: 8 }],
+        you: { health: { now: 10, max: 10 } },
+      });
+    });
+
+    it('is not escaped by leaving, and stopping leaves it to be seen to later', async () => {
+      const { game, a, run, writes } = doomed();
+      run();
+      a.leave();
+      run(3);
+      expect(game.playerCount).toBe(1);
+      await writes[0]?.answer('refused');
+      run(3);
+      expect([game.playerCount, writes.length]).toEqual([1, 1]);
+      const drained = game.drained();
+      expect(writes.at(-1)).toMatchObject({
+        ended: 'play-a',
+        characters: [{ snapshot: { health: 0, x: 30, y: 30 } }],
+      });
+      await writes.at(-1)?.answer('written');
+      await drained;
+    });
   });
 
   it('ends only when everyone is out and written down', async () => {

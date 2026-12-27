@@ -17,6 +17,14 @@ const itemSchema = z.strictObject({
   slot: z.enum(EQUIPMENT_SLOTS).optional(),
   /** Level it takes to wear it. */
   requires: z.strictObject({ skill: skillSchema, level: levelSchema }).optional(),
+  /** Health it gives back when eaten; absent for what is not food. */
+  heals: z.int().positive().optional(),
+  /** Of a weapon: how much easier it is to hit, how much harder, and ticks between blows. */
+  accuracy: z.int().nonnegative().optional(),
+  power: z.int().nonnegative().optional(),
+  speed: z.int().positive().optional(),
+  /** Of anything worn: how much harder it is to be hit. */
+  armour: z.int().nonnegative().optional(),
   /** What others see in the character's hand. */
   model: z.string().optional(),
 });

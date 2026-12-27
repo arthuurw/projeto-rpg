@@ -180,7 +180,7 @@ none - no question was asked
 
 | Source shows | Product shows | Confirmed |
 | --- | --- | --- |
-| Design Doc, Skills: chegar ao terceiro nível de equipamento em 10 a 15 horas | mede-se forjar o conjunto; vestir pede Ataque e Defesa 30, que só se treinam em Combat (OPE-11), onde o tempo total será medido de novo | n - decidido pelo agente |
+| Design Doc, Skills: chegar ao terceiro nível de equipamento em 10 a 15 horas | mede-se forjar o conjunto; vestir pede Ataque e Defesa 30, que só se treinam em Combat (OPE-11), onde o tempo total foi medido: 14,3 h | n - decidido pelo agente |
 
 ## Sources
 
