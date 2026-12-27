@@ -2,7 +2,7 @@
 
 **Approved**: plano não apresentado ao dono. A construção se apoia no `AGENTS.md`, que estende a aprovação do TDD (seção 16, 2026-12-26) ao `plan.md`
 **Settled mid-build:** none
-**Review:**
+**Review:** sent at 6c6e1cf
 **Fix pass:**
 **Break the plan:** round 1 - critical: 0 - high: 3, todas viraram critério: tratador de erro em toda conexão (14), arquivos fora do cliente (15), conexão que morre calada (16, 17)
 
