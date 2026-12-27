@@ -50,8 +50,16 @@ const selfTile = (page: Page) =>
   });
 
 async function clickTile(page: Page, tile: Tile): Promise<void> {
-  const { x, y } = await page.evaluate((t) => (Reflect.get(window, 'rpg') as Debug).screenOf(t), tile);
-  await page.mouse.click(x, y);
+  const find = () => page.evaluate((t) => (Reflect.get(window, 'rpg') as Debug).screenOf(t), tile);
+  // While the camera is still moving, the tile is somewhere else by the time of the click.
+  let at = await find();
+  await expect(async () => {
+    const before = at;
+    await page.waitForTimeout(250);
+    at = await find();
+    expect(Math.hypot(at.x - before.x, at.y - before.y)).toBeLessThan(1);
+  }).toPass({ timeout: 20_000 });
+  await page.mouse.click(at.x, at.y);
 }
 
 const tilesSeen = (page: Page) =>
