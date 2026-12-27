@@ -8,6 +8,8 @@ import { createTerrain, type TerrainView } from './terrain.ts';
 
 const SKY = 0xa9cbd8;
 const MAX_SHADOWS = 256;
+/** A little above the head of a character, in tiles. */
+const NAME_HEIGHT = 1.9;
 /** Longest frame to simulate, so that returning to a hidden tab does not jump. */
 const MAX_FRAME_SECONDS = 0.25;
 
@@ -96,6 +98,28 @@ export class Stage {
     const point = new THREE.Vector3(x, this.terrain.heightAt(x, y), y).project(this.camera);
     const { left, top, width, height } = this.renderer.domElement.getBoundingClientRect();
     return { x: left + ((point.x + 1) / 2) * width, y: top + ((1 - point.y) / 2) * height };
+  }
+
+  /** Where each character's name goes: above the head, for those in front of the camera. */
+  labels(): Array<{ id: string; name: string; x: number; y: number }> {
+    const { left, top, width, height } = this.renderer.domElement.getBoundingClientRect();
+    const point = new THREE.Vector3();
+    const result = [];
+    for (const { id, name } of this.state.entities.values()) {
+      const character = this.characters.get(id);
+      if (!character) continue;
+      point.copy(character.object.position);
+      point.y += NAME_HEIGHT;
+      point.project(this.camera);
+      if (point.z > 1) continue;
+      result.push({
+        id,
+        name,
+        x: left + ((point.x + 1) / 2) * width,
+        y: top + ((1 - point.y) / 2) * height,
+      });
+    }
+    return result;
   }
 
   /** The scenery never moves, so its shadows are drawn once instead of every frame. */

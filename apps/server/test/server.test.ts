@@ -6,71 +6,38 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { CONTENT_VERSION } from '@rpg/content';
-import {
-  type ClientMessage,
-  encode,
-  PROTOCOL_VERSION,
-  parseServerMessage,
-  type ServerMessage,
-  type TickMessage,
-} from '@rpg/protocol';
+import { encode, PROTOCOL_VERSION, type ServerMessage, type TickMessage } from '@rpg/protocol';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { WebSocket } from 'ws';
-import { createGameServer, type GameServer } from '../src/server.ts';
+import type { Account } from '../../../tools/player.ts';
+import { createTestDatabase } from '../../../tools/test-database.ts';
+import { hello, newPlayer, open, play, startWorld, type World } from './harness.ts';
 
-function hello(changes: Partial<Extract<ClientMessage, { type: 'hello' }>> = {}): string {
-  return encode({
-    type: 'hello',
-    protocol: PROTOCOL_VERSION,
-    content: CONTENT_VERSION,
-    tab: randomUUID(),
-    ...changes,
-  });
-}
-
-let server: GameServer;
+let world: World;
 let port: number;
 let staticDir: string;
 
 beforeEach(async () => {
   staticDir = await mkdtemp(join(tmpdir(), 'rpg-static-'));
   await writeFile(join(staticDir, 'index.html'), '<h1>game</h1>');
-  server = createGameServer({
-    host: '127.0.0.1',
-    port: 0,
-    allowedOrigins: ['https://friend.example'],
-    staticDir,
-  });
-  port = await server.start();
+  world = await startWorld({ STATIC_DIR: staticDir, ALLOWED_ORIGINS: 'https://friend.example' });
+  port = world.port;
 });
 
 afterEach(async () => {
-  await server.stop();
+  await world.dispose();
   await rm(staticDir, { recursive: true });
 });
 
-function connect(onPort = port, origin: string | undefined = `http://127.0.0.1:${onPort}`) {
-  const socket = new WebSocket(`ws://127.0.0.1:${onPort}/ws`, origin === undefined ? {} : { origin });
-  const messages: ServerMessage[] = [];
-  socket.on('message', (data) => {
-    const message = parseServerMessage(data.toString());
-    if (!message) throw new Error(`message outside the protocol: ${data}`);
-    messages.push(message);
-  });
-  const opened = new Promise<void>((resolve, reject) => {
-    socket.once('open', resolve);
-    socket.once('error', reject);
-  });
-  const closed = new Promise<number>((resolve) => socket.once('close', resolve));
-  return { socket, messages, opened, closed };
+const local = (onPort: number) => `http://127.0.0.1:${onPort}`;
+
+/** A connection of someone logged in, with a character, that has said nothing yet. */
+async function connect(onPort = port, origin = local(onPort)) {
+  return open(local(onPort), (await newPlayer(local(onPort))).cookie, origin);
 }
 
-async function enter(onPort = port, tab: string = randomUUID()) {
-  const client = connect(onPort);
-  await client.opened;
-  client.socket.send(hello({ tab }));
-  await vi.waitFor(() => expect(client.messages[0]?.type).toBe('welcome'));
-  return client;
+async function enter(onPort = port, tab: string = randomUUID(), account?: Account) {
+  return play(local(onPort), account ?? (await newPlayer(local(onPort))), { tab });
 }
 
 describe('handshake', () => {
@@ -83,7 +50,9 @@ describe('handshake', () => {
       tick: expect.any(Number),
       tickMs: 600,
       self: 'p1',
-      entities: [{ id: 'p1', kind: 'player', x: expect.any(Number), y: expect.any(Number) }],
+      entities: [
+        { id: 'p1', kind: 'player', x: expect.any(Number), y: expect.any(Number), name: expect.any(String) },
+      ],
     });
     const first = welcome?.type === 'welcome' ? welcome.tick : Number.NaN;
     expect(ticks).toEqual(
@@ -93,7 +62,7 @@ describe('handshake', () => {
   });
 
   it('sends nothing before hello', async () => {
-    const { messages, opened, socket } = connect();
+    const { messages, opened, socket } = await connect();
     await opened;
     await new Promise((resolve) => setTimeout(resolve, 700));
     expect(messages).toEqual([]);
@@ -111,7 +80,7 @@ describe('handshake', () => {
     ['an intent before hello', '{"type":"intent","seq":1,"action":"walk","target":{"x":1,"y":1}}'],
     ['a binary frame', Buffer.from(hello())],
   ])('closes with 1008 on %s', async (_name, payload) => {
-    const { messages, opened, closed, socket } = connect();
+    const { messages, opened, closed, socket } = await connect();
     await opened;
     socket.send(payload);
     expect(await closed).toBe(1008);
@@ -119,7 +88,7 @@ describe('handshake', () => {
   });
 
   it('closes with 1008 when hello never comes', async () => {
-    const { messages, opened, closed } = connect();
+    const { messages, opened, closed } = await connect();
     await opened;
     const start = performance.now();
     expect(await closed).toBe(1008);
@@ -131,7 +100,7 @@ describe('handshake', () => {
     ['another protocol', { protocol: PROTOCOL_VERSION + 1 }],
     ['other content', { content: 'f00d' }],
   ])('tells a client with %s why it was refused', async (_name, changes) => {
-    const { messages, opened, closed, socket } = connect();
+    const { messages, opened, closed, socket } = await connect();
     await opened;
     socket.send(hello(changes));
     await closed;
@@ -150,11 +119,12 @@ describe('handshake', () => {
 });
 
 /** A raw upgrade request, for what a well-behaved WebSocket client would never do. */
-function upgradeRequest(origin: string, path = '/ws') {
+function upgradeRequest(origin: string, path = '/ws', cookie = '') {
   return [
     `GET ${path} HTTP/1.1`,
     `Host: 127.0.0.1:${port}`,
     `Origin: ${origin}`,
+    `Cookie: ${cookie}`,
     'Connection: Upgrade',
     'Upgrade: websocket',
     'Sec-WebSocket-Version: 13',
@@ -163,10 +133,10 @@ function upgradeRequest(origin: string, path = '/ws') {
   ].join('\r\n');
 }
 
-function rawUpgrade(origin: string) {
+function rawUpgrade(origin: string, cookie = '') {
   const socket = connectTcp(port, '127.0.0.1');
   socket.on('error', () => {});
-  socket.write(upgradeRequest(origin));
+  socket.write(upgradeRequest(origin, '/ws', cookie));
   return socket;
 }
 
@@ -193,14 +163,14 @@ describe('hostile connections', () => {
     await new Promise((resolve) => socket.once('end', resolve));
     expect(answer).toContain('403');
     const start = performance.now();
-    await server.stop();
+    await world.server.stop();
     expect(performance.now() - start).toBeLessThan(1000);
     socket.destroy();
   });
 
   it('closes only the connection that sends an invalid frame', async () => {
     const good = await enter();
-    const bad = rawUpgrade(`http://127.0.0.1:${port}`);
+    const bad = rawUpgrade(local(port), (await newPlayer(local(port))).cookie);
     await new Promise((resolve) => bad.once('data', resolve));
     const closed = new Promise((resolve) => bad.once('close', resolve));
     bad.write(Buffer.from([0xf1, 0x80, 0, 0, 0, 0]));
@@ -213,9 +183,9 @@ describe('hostile connections', () => {
   it('drops a player that stops answering pings, and keeps the others', async () => {
     vi.useFakeTimers({ toFake: ['setInterval', 'clearInterval'] });
     try {
-      await server.stop();
-      server = createGameServer({ host: '127.0.0.1', port: 0, allowedOrigins: [], staticDir });
-      port = await server.start();
+      // The heartbeat is scheduled when the server starts.
+      await world.restart();
+      port = world.port;
       const good = await enter();
       const gone = await enter();
       gone.socket.pause();
@@ -295,9 +265,10 @@ describe('coming back', () => {
   it('gives a tab its own player back when the old connection has not died yet', async () => {
     const tab = randomUUID();
     const witness = await enter();
-    const before = await enter(port, tab);
+    const account = await newPlayer(local(port));
+    const before = await enter(port, tab, account);
     await vi.waitFor(() => expect(entered(witness.messages)).toEqual(['p2']), { timeout: 2000 });
-    const after = await enter(port, tab);
+    const after = await enter(port, tab, account);
     expect(after.messages[0]).toMatchObject({ self: 'p2' });
     await before.closed;
     expect(before.messages.at(-1)).toEqual({ type: 'closing', reason: 'session_taken' });
@@ -313,7 +284,7 @@ describe('origin', () => {
     ['another port', 'http://127.0.0.1:1'],
     ['an opaque origin', 'null'],
   ])('refuses %s with 403', async (_name, origin) => {
-    await expect(connect(port, origin).opened).rejects.toThrow('403');
+    await expect((await connect(port, origin)).opened).rejects.toThrow('403');
   });
 
   it('refuses a request without origin with 403', async () => {
@@ -322,7 +293,7 @@ describe('origin', () => {
   });
 
   it('accepts a listed origin', async () => {
-    const { opened, socket } = connect(port, 'https://friend.example');
+    const { opened, socket } = await connect(port, 'https://friend.example');
     await opened;
     socket.close();
   });
@@ -374,8 +345,10 @@ describe('http', () => {
 describe('shutdown', () => {
   it.each(['SIGTERM', 'SIGINT'] as const)('on %s warns players and exits with 0', async (signal) => {
     const main = fileURLToPath(new URL('../src/main.ts', import.meta.url));
+    // The server of this test already holds its database.
+    const database = await createTestDatabase();
     const child = spawn(process.execPath, [main], {
-      env: { ...process.env, PORT: '0', STATIC_DIR: staticDir },
+      env: { ...process.env, ...world.env, DATABASE_URL: database.url },
     });
     const exited = new Promise<number | null>((resolve) => child.once('exit', resolve));
     const childPort = await new Promise<number>((resolve) => {
@@ -391,5 +364,6 @@ describe('shutdown', () => {
     expect(messages.at(-1)).toEqual({ type: 'closing', reason: 'maintenance' });
     expect(await exited).toBe(0);
     expect(performance.now() - start).toBeLessThan(5000);
+    await database.drop();
   });
 });

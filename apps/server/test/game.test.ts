@@ -26,9 +26,19 @@ const map = buildMap({
 
 function setup() {
   // 0.5 puts everyone exactly on the spawn.
-  const game = createGame({ map, tickMs: 600, random: () => 0.5 });
+  const saved: Array<[string, { x: number; y: number; version: number }]> = [];
+  const played: string[] = [];
+  const recorder = {
+    position: (id: string, position: { x: number; y: number; version: number }) => saved.push([id, position]),
+    startPlaying: (id: string) => played.push(`start ${id}`),
+    stopPlaying: (id: string) => played.push(`stop ${id}`),
+  };
+  const game = createGame({ map, tickMs: 600, random: () => 0.5, recorder });
   let tick = 0;
-  const join = (tab: string) => {
+  let characters = 0;
+  /** By tab, the character each one is playing. */
+  const byTab = new Map<string, string>();
+  const join = (tab: string, arrival: Partial<Parameters<typeof game.join>[1]> = {}) => {
     const messages: ServerMessage[] = [];
     let replaced = 0;
     const seat = game.join(
@@ -40,8 +50,17 @@ function setup() {
           seat.leave();
         },
       },
+      {
+        characterId: arrival.characterId ?? byTab.get(tab) ?? String(++characters),
+        name: 'Ana',
+        position: null,
+        version: 0,
+        playSession: `play-${tab}`,
+        ...arrival,
+      },
       tab,
     );
+    byTab.set(tab, arrival.characterId ?? byTab.get(tab) ?? String(characters));
     return {
       ...seat,
       messages,
@@ -54,7 +73,7 @@ function setup() {
   const run = (ticks = 1) => {
     for (let i = 0; i < ticks; i++) game.tick(++tick);
   };
-  return { game, join, run };
+  return { game, join, run, saved, played };
 }
 
 describe('game', () => {
@@ -67,7 +86,7 @@ describe('game', () => {
     expect(a.last()).toEqual({
       type: 'tick',
       tick: 1,
-      enter: [{ id: 'p2', kind: 'player', x: 10, y: 10 }],
+      enter: [{ id: 'p2', kind: 'player', x: 10, y: 10, name: 'Ana' }],
       move: [],
       leave: [],
     });
@@ -153,7 +172,7 @@ describe('game', () => {
     b.walk(3, 26, 10);
     run(4);
     expect(a.messages.slice(-4).flatMap((m) => (m.type === 'tick' ? m.enter : []))).toEqual([
-      { id: 'p2', kind: 'player', x: 26, y: 10 },
+      { id: 'p2', kind: 'player', x: 26, y: 10, name: 'Ana' },
     ]);
   });
 
@@ -170,5 +189,37 @@ describe('game', () => {
     run();
     expect(game.playerCount).toBe(1);
     expect(after.last()).toEqual({ type: 'tick', tick: 2, enter: [], move: [], leave: [] });
+  });
+
+  it('records where a character left, with a newer version, and when it played', () => {
+    const { join, run, saved, played } = setup();
+    const a = join('a', { characterId: '7', position: { x: 20, y: 30 }, version: 4 });
+    expect(a.last()).toMatchObject({ self: 'p7', entities: [{ x: 20, y: 30 }] });
+    a.walk(1, 22, 30);
+    run();
+    a.leave();
+    expect(saved).toEqual([['7', { x: 22, y: 30, version: 5 }]]);
+    expect(played).toEqual(['start play-a', 'stop play-a']);
+  });
+
+  it('saves a character every 30 s while it plays', () => {
+    const { join, run, saved } = setup();
+    join('a');
+    run(49);
+    expect(saved).toEqual([]);
+    run();
+    expect(saved).toEqual([['1', { x: 10, y: 10, version: 1 }]]);
+    run(50);
+    expect(saved.at(-1)).toEqual(['1', { x: 10, y: 10, version: 2 }]);
+  });
+
+  it('keeps one play session when another tab takes the character', () => {
+    const { game, join, played } = setup();
+    join('a', { characterId: '1' });
+    expect(game.holder('1')).toBe('a');
+    join('b', { characterId: '1' });
+    expect(game.holder('1')).toBe('b');
+    expect(game.playerCount).toBe(1);
+    expect(played).toEqual(['start play-a']);
   });
 });

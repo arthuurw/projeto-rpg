@@ -7,6 +7,9 @@ export default defineConfig({
     proxy: {
       '/ws': { target: server, ws: true },
       '/health': server,
+      '/auth': server,
+      '/me': server,
+      '/characters': server,
     },
   },
 });

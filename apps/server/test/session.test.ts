@@ -1,0 +1,518 @@
+import { spawn } from 'node:child_process';
+import { connect as connectTcp } from 'node:net';
+import { fileURLToPath } from 'node:url';
+import type { ServerMessage, TickMessage } from '@rpg/protocol';
+import pg from 'pg';
+import { afterEach, describe, expect, it, vi } from 'vitest';
+import { createCharacter, logIn } from '../../../tools/player.ts';
+import { startServer } from '../../../tools/server-process.ts';
+import { readConfig } from '../src/config.ts';
+import { createAttempts } from '../src/oauth.ts';
+import { createGameServer } from '../src/server.ts';
+import { deleteAccount } from '../src/store.ts';
+import { hello, newPlayer, open, play, startWorld, type World } from './harness.ts';
+
+let world: World;
+let clients: pg.Client[] = [];
+afterEach(async () => {
+  vi.useRealTimers();
+  await Promise.all(clients.map((client) => client.end()));
+  clients = [];
+  await world?.dispose();
+});
+
+async function database(url = world.database.url): Promise<pg.Client> {
+  const client = new pg.Client({ connectionString: url });
+  await client.connect();
+  clients.push(client);
+  return client;
+}
+
+const rows = async (sql: string) => (await (await database()).query(sql)).rows;
+
+const manual = { redirect: 'manual' } as const;
+const cookieFrom = (response: Response, name: string) =>
+  response.headers.getSetCookie().find((cookie) => cookie.startsWith(`${name}=`)) ?? '';
+
+/** Goes to the provider and stops just before coming back. */
+async function startLogin(user?: string) {
+  const start = await fetch(`${world.url}/auth/github`, manual);
+  const state = cookieFrom(start, 'oauth_state').split(';', 1)[0] ?? '';
+  const toProvider = new URL(start.headers.get('location') ?? '');
+  const authorize = await fetch(toProvider, {
+    ...manual,
+    headers: user ? { cookie: `fake_user=${user}` } : {},
+  });
+  return { state, toProvider, back: authorize.headers.get('location') ?? '' };
+}
+
+const finish = (back: string, cookie: string) => fetch(back, { ...manual, headers: { cookie } });
+
+const welcomeOf = (messages: ServerMessage[]) => {
+  const first = messages[0];
+  if (first?.type !== 'welcome') throw new Error('no welcome');
+  const self = first.entities.find(({ id }) => id === first.self);
+  if (!self) throw new Error('no self');
+  return self;
+};
+
+const walkTo = (x: number, y: number) =>
+  JSON.stringify({ type: 'intent', seq: 1, action: 'walk', target: { x, y } });
+
+describe('login', () => {
+  it('sends a PKCE challenge and a state tied to the browser', async () => {
+    world = await startWorld();
+    const { toProvider, state } = await startLogin();
+    expect(toProvider.searchParams.get('code_challenge_method')).toBe('S256');
+    expect(toProvider.searchParams.get('code_challenge')).toMatch(/^[\w-]{43}$/);
+    expect(state).toBe(`oauth_state=${toProvider.searchParams.get('state')}`);
+  });
+
+  it.each([
+    ['without the cookie of this browser', () => ''],
+    ['with the cookie of another browser', async () => (await startLogin()).state],
+  ])('creates no session %s', async (_name, cookie) => {
+    world = await startWorld();
+    const { back } = await startLogin();
+    const response = await finish(back, await cookie());
+    expect(response.headers.get('location')).toBe('/?login=failed');
+    expect(cookieFrom(response, 'session')).toBe('');
+    expect(await rows('SELECT * FROM login_session')).toEqual([]);
+  });
+
+  it('takes each state once', async () => {
+    world = await startWorld();
+    const { back, state } = await startLogin();
+    expect((await finish(back, state)).headers.get('location')).toBe('/');
+    expect((await finish(back, state)).headers.get('location')).toBe('/?login=failed');
+  });
+
+  it('forgets a state after 10 minutes', () => {
+    let time = 0;
+    const attempts = createAttempts(() => time);
+    const first = attempts.start('github').state;
+    const second = attempts.start('github').state;
+    time = 10 * 60_000 - 1;
+    expect(attempts.take(first)).not.toBeNull();
+    time = 10 * 60_000;
+    expect(attempts.take(second)).toBeNull();
+  });
+
+  it('keeps of an account only who it is, and of a session only a digest', async () => {
+    world = await startWorld();
+    const { state, back } = await startLogin('ana');
+    const response = await finish(back, state);
+    const session = cookieFrom(response, 'session');
+    expect(session).toContain('HttpOnly');
+    expect(session).toContain('SameSite=Lax');
+    expect(session).toContain('Max-Age=2592000');
+    const token = session.split(';', 1)[0]?.slice('session='.length) ?? '';
+    expect(token.length).toBeGreaterThan(30);
+    const stored = JSON.stringify([
+      await rows('SELECT provider, provider_id FROM account'),
+      await rows('SELECT * FROM login_session'),
+    ]);
+    expect(stored).toContain('"provider_id":"ana"');
+    expect(stored).not.toContain(token);
+    expect(stored).not.toContain('fake-token');
+  });
+
+  it.each([
+    ['refuses', 'deny', 'denied'],
+    ['fails', 'broken', 'failed'],
+  ])('comes back to the page when the provider %s', async (_name, how, reason) => {
+    world = await startWorld();
+    const { state, back } = await startLogin(how === 'deny' ? 'deny' : 'ana');
+    const url = new URL(back);
+    if (how === 'broken') url.searchParams.set('code', 'wrong');
+    expect((await finish(url.href, state)).headers.get('location')).toBe(`/?login=${reason}`);
+    expect(await rows('SELECT * FROM account')).toEqual([]);
+  });
+
+  it('lets only invited accounts be created, and keeps letting them in', async () => {
+    world = await startWorld({ INVITES: 'github:ana, discord:bia' });
+    await logIn(world.url, 'ana');
+    await logIn(world.url, 'bia', 'discord');
+    await expect(logIn(world.url, 'bia')).rejects.toThrow('/?login=closed');
+    await world.restart({ INVITES: '' });
+    await logIn(world.url, 'ana');
+    await expect(logIn(world.url, 'eva')).rejects.toThrow('/?login=closed');
+    expect(await rows('SELECT * FROM account')).toHaveLength(2);
+  });
+
+  it('knows who is logged in while the provider is down', async () => {
+    world = await startWorld();
+    const account = await newPlayer(world.url, 'Ana');
+    await world.provider.close();
+    const me = await fetch(`${world.url}/me`, { headers: { cookie: account.cookie } });
+    expect(await me.json()).toEqual({ character: { name: 'Ana' } });
+    (await play(world.url, account)).socket.close();
+  });
+
+  it('logs no token, secret or code', async () => {
+    world = await startWorld();
+    const written: string[] = [];
+    const spy = vi.spyOn(process.stdout, 'write').mockImplementation((text) => {
+      written.push(String(text));
+      return true;
+    });
+    try {
+      const { state, back } = await startLogin('ana');
+      const response = await finish(back, state);
+      const token = cookieFrom(response, 'session').split(/[=;]/)[1] ?? 'none';
+      const output = written.join('');
+      expect(output).toContain('auth.logged_in');
+      for (const secret of [
+        token,
+        new URL(back).searchParams.get('code') ?? 'none',
+        'fake-secret',
+        'fake-token',
+      ]) {
+        expect(output).not.toContain(secret);
+      }
+    } finally {
+      spy.mockRestore();
+    }
+  });
+});
+
+describe('characters', () => {
+  it('asks for a name, refuses a bad one and a second character', async () => {
+    world = await startWorld();
+    const account = await logIn(world.url);
+    const me = () => fetch(`${world.url}/me`, { headers: { cookie: account.cookie } }).then((r) => r.json());
+    expect(await me()).toEqual({ character: null });
+    const bad = await createCharacter(world.url, account, 'Jo');
+    expect([bad.status, await bad.json()]).toEqual([400, { error: 'invalid_name' }]);
+    expect((await createCharacter(world.url, account, 'João 2')).status).toBe(201);
+    const second = await createCharacter(world.url, account, 'Outro');
+    expect([second.status, await second.json()]).toEqual([409, { error: 'has_character' }]);
+    expect(await me()).toEqual({ character: { name: 'João 2' } });
+  });
+
+  it('gives a name to one person only, whatever the case and accents', async () => {
+    world = await startWorld();
+    const [a, b, c] = await Promise.all([logIn(world.url), logIn(world.url), logIn(world.url)]);
+    const both = await Promise.all([
+      createCharacter(world.url, a, 'Bruna'),
+      createCharacter(world.url, b, 'bruna'),
+    ]);
+    expect(both.map(({ status }) => status).sort()).toEqual([201, 409]);
+    await createCharacter(world.url, c, 'ana');
+    const taken = await createCharacter(world.url, await logIn(world.url), 'Ána');
+    expect([taken.status, await taken.json()]).toEqual([409, { error: 'name_taken' }]);
+  });
+});
+
+describe('doors', () => {
+  it('refuses other sites on POST and on the socket, and the socket without a login', async () => {
+    world = await startWorld();
+    const account = await newPlayer(world.url);
+    for (const path of ['/characters', '/auth/logout']) {
+      const response = await fetch(`${world.url}${path}`, {
+        method: 'POST',
+        headers: { cookie: account.cookie, origin: 'https://evil.example' },
+        body: '{"name":"Eva"}',
+      });
+      expect(response.status).toBe(403);
+    }
+    await expect(open(world.url, account.cookie, 'https://evil.example').opened).rejects.toThrow('403');
+    await expect(open(world.url, '').opened).rejects.toThrow('401');
+    await expect(open(world.url, 'session=made-up').opened).rejects.toThrow('401');
+  });
+
+  it('limits login requests by address', async () => {
+    world = await startWorld({ AUTH_REQUESTS_PER_MINUTE: '3' });
+    const statuses = [];
+    for (let i = 0; i < 4; i++) statuses.push((await fetch(`${world.url}/auth/github`, manual)).status);
+    expect(statuses).toEqual([302, 302, 302, 429]);
+  });
+
+  it('limits open connections by address, and frees the place when one closes', async () => {
+    world = await startWorld({ MAX_CONNECTIONS_PER_ADDRESS: '2' });
+    const account = await newPlayer(world.url);
+    const [first, second] = [open(world.url, account.cookie), open(world.url, account.cookie)];
+    await Promise.all([first.opened, second.opened]);
+    await expect(open(world.url, account.cookie).opened).rejects.toThrow('429');
+    second.socket.close();
+    await second.closed;
+    await vi.waitFor(async () => {
+      const third = open(world.url, account.cookie);
+      await third.opened;
+      third.socket.close();
+    });
+  });
+
+  it('marks the cookie for HTTPS only, under a name other sites cannot set, behind a proxy', async () => {
+    world = await startWorld({ PUBLIC_URL: 'https://game.example', AUTH_REQUESTS_PER_MINUTE: '1' });
+    const through = (address: string) =>
+      new Promise<string>((resolve) => {
+        // `fetch` does not let a test choose the Host header.
+        const socket = connectTcp(world.port, '127.0.0.1');
+        let answer = '';
+        socket.on('data', (chunk) => {
+          answer += chunk;
+        });
+        socket.on('end', () => resolve(answer));
+        socket.write(
+          `GET /auth/github HTTP/1.1\r\nHost: game.example\r\nX-Forwarded-For: 9.9.9.9, ${address}\r\nConnection: close\r\n\r\n`,
+        );
+      });
+    const answer = await through('1.1.1.1');
+    expect(answer).toContain('302');
+    expect(answer).toContain('Secure');
+    expect(answer).toContain(encodeURIComponent('https://game.example/auth/github/callback'));
+    expect(await through('1.1.1.1')).toContain('429');
+    expect(await through('2.2.2.2')).toContain('302');
+  });
+
+  it.each(['http://game.example', 'http://192.168.0.10:3000', 'ftp://localhost'])(
+    'does not start with PUBLIC_URL %s',
+    (url) => {
+      expect(() => readConfig({ DATABASE_URL: 'postgres://x', PUBLIC_URL: url })).toThrow('PUBLIC_URL');
+    },
+  );
+});
+
+describe('leaving and coming back', () => {
+  /** Walks to the tile and leaves from it. */
+  async function walkAndLeave(account: { cookie: string }, x: number, y: number) {
+    const client = await play(world.url, account);
+    client.socket.send(walkTo(x, y));
+    await vi.waitFor(
+      () => {
+        const steps = client.messages
+          .filter((m): m is TickMessage => m.type === 'tick')
+          .flatMap((m) => m.move)
+          .flatMap((m) => m.steps);
+        expect(steps.at(-1)).toEqual([x, y]);
+      },
+      { timeout: 8000, interval: 100 },
+    );
+    client.socket.terminate();
+    await client.closed;
+  }
+
+  it('puts the character where it was, also after the server restarts', async () => {
+    world = await startWorld();
+    const account = await newPlayer(world.url);
+    await walkAndLeave(account, 41, 49);
+    const again = await play(world.url, account);
+    expect(welcomeOf(again.messages)).toMatchObject({ x: 41, y: 49 });
+    again.socket.close();
+    await world.restart();
+    expect(welcomeOf((await play(world.url, account)).messages)).toMatchObject({ x: 41, y: 49 });
+    const sessions = await rows('SELECT ended_at FROM play_session ORDER BY started_at');
+    expect(sessions.slice(0, 2).every(({ ended_at }) => ended_at !== null)).toBe(true);
+  }, 20_000);
+
+  it('uses the spawn when the map no longer lets anyone stand there', async () => {
+    world = await startWorld();
+    const account = await newPlayer(world.url);
+    // A tile inside the sea, as one a newer map would have closed.
+    await (await database()).query('UPDATE character SET x = 0, y = 0');
+    const self = welcomeOf((await play(world.url, account)).messages);
+    expect([self.x, self.y]).not.toEqual([0, 0]);
+  });
+
+  it('keeps ticking while the database is stuck, and hands over the newest state', async () => {
+    world = await startWorld();
+    const account = await newPlayer(world.url);
+    const blocker = await database();
+    await walkAndLeave(account, 41, 49);
+    await vi.waitFor(async () => expect(await rows('SELECT x FROM character')).toEqual([{ x: 41 }]));
+    const witness = await play(world.url, await newPlayer(world.url));
+    await blocker.query('BEGIN');
+    // Positions can be read but not written, as with a database that stopped answering writes.
+    await blocker.query('LOCK TABLE character IN EXCLUSIVE MODE');
+    await walkAndLeave(account, 43, 49);
+    const seen = witness.messages.length;
+    await vi.waitFor(() => expect(witness.messages.length).toBeGreaterThan(seen + 3), { timeout: 5000 });
+    const again = await play(world.url, account);
+    expect(welcomeOf(again.messages)).toMatchObject({ x: 43, y: 49 });
+    await blocker.query('COMMIT');
+    again.socket.close();
+    await vi.waitFor(async () =>
+      expect((await rows('SELECT x FROM character ORDER BY id'))[0]).toEqual({ x: 43 }),
+    );
+  }, 25_000);
+
+  it('does not let an old save undo a newer one', async () => {
+    world = await startWorld();
+    const account = await newPlayer(world.url);
+    await (await database()).query('UPDATE character SET x = 41, y = 49, version = 100');
+    const client = await play(world.url, account);
+    client.socket.close();
+    await world.restart();
+    expect(await rows('SELECT version FROM character')).toEqual([{ version: '101' }]);
+    await (await database()).query('UPDATE character SET x = 1, version = 50 WHERE version < 50');
+    expect(await rows('SELECT x FROM character')).toEqual([{ x: 41 }]);
+  });
+
+  it('lets only one server at a time use a database', async () => {
+    world = await startWorld();
+    await expect(createGameServer(readConfig(world.env)).start()).rejects.toThrow('another server');
+  });
+
+  it('stops writing when it loses the lock, and takes it again', async () => {
+    world = await startWorld();
+    const account = await newPlayer(world.url);
+    await walkAndLeave(account, 41, 49);
+    const admin = await database();
+    await admin.query(
+      "SELECT pg_terminate_backend(pid) FROM pg_locks WHERE locktype = 'advisory' AND database = (SELECT oid FROM pg_database WHERE datname = current_database())",
+    );
+    const health = async () => (await fetch(`${world.url}/health`)).status;
+    await vi.waitFor(async () => expect(await health()).toBe(503), { timeout: 2000, interval: 20 });
+    await vi.waitFor(async () => expect(await health()).toBe(200), { timeout: 5000 });
+    expect(welcomeOf((await play(world.url, account)).messages)).toMatchObject({ x: 41, y: 49 });
+  }, 20_000);
+
+  it('answers 503 when the database is gone', async () => {
+    world = await startWorld();
+    const account = await newPlayer(world.url);
+    await world.database.drop();
+    const me = await fetch(`${world.url}/me`, { headers: { cookie: account.cookie } });
+    expect(me.status).toBe(503);
+    expect((await fetch(`${world.url}/health`)).status).toBe(503);
+    await expect(open(world.url, account.cookie).opened).rejects.toThrow('503');
+  });
+
+  it('saves every 30 s, so that a crash loses no more than that', async () => {
+    world = await startWorld();
+    const account = await newPlayer(world.url);
+    await world.server.stop();
+    const env = { ...world.env, PORT: '0' };
+    const server = await startServer({ env });
+    const client = await play(server.url, account);
+    client.socket.send(walkTo(41, 49));
+    await new Promise((resolve) => setTimeout(resolve, 33_000));
+    await server.kill();
+    const restarted = await startServer({ env });
+    try {
+      expect(await rows('SELECT x, y FROM character')).toEqual([{ x: 41, y: 49 }]);
+      const [session] = await rows('SELECT started_at, ended_at FROM play_session');
+      expect(session.ended_at.getTime() - session.started_at.getTime()).toBeGreaterThan(28_000);
+    } finally {
+      await restarted.stop();
+    }
+  }, 60_000);
+
+  it('writes everyone down before stopping on SIGTERM', async () => {
+    world = await startWorld();
+    const account = await newPlayer(world.url);
+    await world.server.stop();
+    const server = await startServer({ env: { ...world.env, PORT: '0' } });
+    await play(server.url, account);
+    await server.stop();
+    const [row] = await rows('SELECT x, version FROM character');
+    expect(row.x).not.toBeNull();
+    expect(await rows('SELECT * FROM play_session WHERE ended_at IS NULL')).toEqual([]);
+  });
+
+  it('gives the character to the newest tab, and not back to one that only reconnects', async () => {
+    world = await startWorld();
+    const account = await newPlayer(world.url);
+    const [a, b] = ['0b6c4b86-6b8e-4a3f-9a2c-6f4f2d8a1a11', '0b6c4b86-6b8e-4a3f-9a2c-6f4f2d8a1a22'];
+    const first = await play(world.url, account, { tab: a });
+    const second = await play(world.url, account, { tab: b });
+    await first.closed;
+    expect(first.messages.at(-1)).toEqual({ type: 'closing', reason: 'session_taken' });
+    const back = open(world.url, account.cookie);
+    await back.opened;
+    back.socket.send(hello({ tab: a, resume: true }));
+    await back.closed;
+    expect(back.messages).toEqual([{ type: 'closing', reason: 'session_taken' }]);
+    expect(second.socket.readyState).toBe(second.socket.OPEN);
+    expect(await rows('SELECT * FROM play_session')).toHaveLength(1);
+  });
+
+  it('leaves nobody behind when the connection drops while the character loads', async () => {
+    world = await startWorld();
+    const account = await newPlayer(world.url);
+    const witness = await play(world.url, await newPlayer(world.url));
+    const client = open(world.url, account.cookie);
+    await client.opened;
+    client.socket.send(hello());
+    client.socket.close();
+    await new Promise((resolve) => setTimeout(resolve, 1500));
+    expect(witness.messages.flatMap((m) => (m.type === 'tick' ? m.enter : []))).toEqual([]);
+    expect(await rows('SELECT * FROM play_session WHERE ended_at IS NULL')).toHaveLength(1);
+  });
+
+  it('hangs up on a second hello sent while the character loads', async () => {
+    world = await startWorld();
+    const client = open(world.url, (await newPlayer(world.url)).cookie);
+    await client.opened;
+    client.socket.send(hello());
+    client.socket.send(hello());
+    expect(await client.closed).toBe(1008);
+  });
+
+  it('says there is no character to an account without one', async () => {
+    world = await startWorld();
+    const client = open(world.url, (await logIn(world.url)).cookie);
+    await client.opened;
+    client.socket.send(hello());
+    await client.closed;
+    expect(client.messages).toEqual([{ type: 'closing', reason: 'no_character' }]);
+  });
+
+  it('ends the session and its connections on logout', async () => {
+    world = await startWorld();
+    const account = await newPlayer(world.url);
+    const client = await play(world.url, account);
+    const response = await fetch(`${world.url}/auth/logout`, {
+      method: 'POST',
+      headers: { cookie: account.cookie, origin: world.url },
+    });
+    expect(response.status).toBe(204);
+    expect(cookieFrom(response, 'session')).toContain('Max-Age=0');
+    await client.closed;
+    expect(client.messages.at(-1)).toEqual({ type: 'closing', reason: 'signed_out' });
+    await expect(open(world.url, account.cookie).opened).rejects.toThrow('401');
+  });
+
+  it('drops within 15 s a connection whose session expired', async () => {
+    world = await startWorld();
+    const account = await newPlayer(world.url);
+    vi.useFakeTimers({ toFake: ['setInterval', 'clearInterval'] });
+    await world.restart();
+    const client = await play(world.url, account);
+    await (await database()).query('UPDATE login_session SET expires_at = now()');
+    vi.advanceTimersByTime(15_000);
+    await client.closed;
+    expect(client.messages.at(-1)).toEqual({ type: 'closing', reason: 'signed_out' });
+  });
+
+  it('erases who an account was, and keeps the character under a name nobody can take', async () => {
+    world = await startWorld();
+    const ana = await logIn(world.url, 'ana');
+    await createCharacter(world.url, ana, 'Ana');
+    await logIn(world.url, 'sem-personagem');
+    const client = await database();
+    const run = { query: (sql: string, values?: unknown[]) => client.query(sql, values) };
+    expect(await deleteAccount(run, { name: 'ANA' })).toBe(true);
+    expect(await deleteAccount(run, { provider: 'github', providerId: 'sem-personagem' })).toBe(true);
+    expect(await deleteAccount(run, { name: 'Ana' })).toBe(false);
+    expect(await rows('SELECT name FROM character')).toEqual([{ name: 'Jogador#1' }]);
+    expect(await rows("SELECT * FROM account WHERE provider <> 'deleted'")).toEqual([]);
+    expect(await rows('SELECT * FROM login_session')).toEqual([]);
+    expect((await createCharacter(world.url, await logIn(world.url, 'ana'), 'Ana')).status).toBe(201);
+  });
+
+  it('runs the operator command against the database', async () => {
+    world = await startWorld();
+    await newPlayer(world.url, 'Ana');
+    const run = (args: string[]) =>
+      new Promise<number | null>((resolve) => {
+        const script = fileURLToPath(new URL('../src/operator.ts', import.meta.url));
+        spawn(process.execPath, [script, ...args], {
+          env: { ...process.env, DATABASE_URL: world.database.url },
+        }).once('exit', resolve);
+      });
+    expect(await run(['delete-account', 'Ana'])).toBe(0);
+    expect(await run(['delete-account', 'Ana'])).toBe(1);
+    expect(await run(['delete-account'])).toBe(2);
+  });
+});

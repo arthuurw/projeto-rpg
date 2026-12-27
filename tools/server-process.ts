@@ -10,6 +10,8 @@ export interface RunningServer {
   readonly port: number;
   /** Asks the process to finish and returns everything it logged. */
   stop(): Promise<LogLine[]>;
+  /** Ends the process on the spot, as a crash would. */
+  kill(): Promise<void>;
 }
 
 /** Starts the real server in its own process; port 0 lets the system choose. */
@@ -36,6 +38,10 @@ export async function startServer({ port = 0, env = {} }: { port?: number; env?:
       child.kill('SIGTERM');
       await exited;
       return lines;
+    },
+    async kill() {
+      child.kill('SIGKILL');
+      await exited;
     },
   };
   return server;

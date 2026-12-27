@@ -3,7 +3,12 @@ import { log } from './log.ts';
 import { createGameServer } from './server.ts';
 
 const config = readConfig(process.env);
-const server = createGameServer(config);
+const server = createGameServer(config, {
+  onLockStolen() {
+    log('error', 'db.lock_stolen');
+    process.exit(1);
+  },
+});
 const port = await server.start();
 log('info', 'server.started', { host: config.host, port });
 

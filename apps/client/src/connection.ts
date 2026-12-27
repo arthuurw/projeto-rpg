@@ -14,7 +14,9 @@ export type ConnectionStatus =
   /** This page and the server run different versions; only a reload helps. */
   | 'outdated'
   /** Another connection took this player over; reconnecting would start a tug of war. */
-  | 'taken';
+  | 'taken'
+  /** The login is over, or the account has no character: the page has to start again. */
+  | 'signed_out';
 
 /** The part of the browser's `WebSocket` the connection uses. */
 export interface Socket {
@@ -53,6 +55,7 @@ export function connect({
 }: ConnectionOptions): (message: ClientMessage) => void {
   let failures = 0;
   let current: Socket | null = null;
+  let welcomed = false;
 
   function attempt(): void {
     const socket = open();
@@ -75,7 +78,15 @@ export function connect({
     }
 
     socket.onopen = () =>
-      socket.send(encode({ type: 'hello', protocol: PROTOCOL_VERSION, content: CONTENT_VERSION, tab }));
+      socket.send(
+        encode({
+          type: 'hello',
+          protocol: PROTOCOL_VERSION,
+          content: CONTENT_VERSION,
+          tab,
+          resume: welcomed,
+        }),
+      );
     socket.onclose = lost;
     socket.onmessage = ({ data }) => {
       clearTimeout(watchdog);
@@ -85,12 +96,14 @@ export function connect({
       if (message.type === 'closing') {
         if (message.reason === 'version_mismatch') release('outdated');
         else if (message.reason === 'session_taken') release('taken');
+        else if (message.reason === 'signed_out' || message.reason === 'no_character') release('signed_out');
         else lost();
         return;
       }
       if (message.type === 'welcome') {
         failures = 0;
         current = socket;
+        welcomed = true;
         onStatus('online');
       }
       onMessage(message);

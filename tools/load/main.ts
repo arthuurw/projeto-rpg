@@ -8,7 +8,7 @@
 import { parseArgs } from 'node:util';
 import { worldMap } from '@rpg/content';
 import { percentile } from '../../apps/server/src/tick-stats.ts';
-import { startServer } from '../server-process.ts';
+import { startGame } from '../game-server.ts';
 import { startBot } from './bot.ts';
 
 const { values } = parseArgs({
@@ -30,7 +30,8 @@ function positive(name: string, text: string): number {
 }
 
 const reach = values.crowd ? 7 : 40;
-const server = await startServer({ port: Number(values.port) });
+// Needs a PostgreSQL where it may create a database; see `TEST_DATABASE_URL` in the README.
+const server = await startGame({ port: Number(values.port) });
 console.log(`${count} bots for ${seconds} s; watch at ${server.url}/?debug`);
 const bots = await Promise.all(
   Array.from({ length: count }, () => startBot(server.url, worldMap.spawn, reach)),
@@ -38,6 +39,7 @@ const bots = await Promise.all(
 await new Promise((resolve) => setTimeout(resolve, seconds * 1000));
 const reports = bots.map((bot) => bot.stop());
 const windows = (await server.stop()).filter(({ event }) => event === 'tick.stats');
+await server.dispose();
 
 const worst = (field: string) => Math.max(...windows.map((line) => Number(line[field])));
 const delays = reports.flatMap((report) => report.delays).sort((a, b) => a - b);

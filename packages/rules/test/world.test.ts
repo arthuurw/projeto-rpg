@@ -47,7 +47,7 @@ function walkTo(target: Tile): Action {
 /** Walks from S and returns every tile stepped on. */
 function walk(sketched: ReturnType<typeof sketch>, target: Tile): Tile[] {
   const world = createWorld(sketched.map);
-  const player = addPlayer(world, 'a', () => 0.5);
+  const player = addPlayer(world, { id: 'a', name: 'a' }, () => 0.5);
   const steps = [...(runTick(world, new Map([['a', walkTo(target)]])).moves.get('a') ?? [])];
   while (player.path.length > 0) steps.push(...(runTick(world, new Map()).moves.get('a') ?? []));
   return steps;
@@ -57,7 +57,7 @@ describe('walking', () => {
   it('goes at most 2 tiles per tick and stops on arrival', () => {
     const { map, mark } = sketch('S...E', '.....', '.....', '.....', '.....');
     const world = createWorld(map);
-    const player = addPlayer(world, 'a', () => 0.5);
+    const player = addPlayer(world, { id: 'a', name: 'a' }, () => 0.5);
     expect(runTick(world, new Map([['a', walkTo({ x: 3, y: 0 })]])).moves.get('a')).toEqual([
       { x: 1, y: 0 },
       { x: 2, y: 0 },
@@ -116,7 +116,7 @@ describe('walking', () => {
   it('follows the newest order from where the player is', () => {
     const { map } = sketch('S......', '.......', '.......', '.......', '.......', '.......', '.......');
     const world = createWorld(map);
-    addPlayer(world, 'a', () => 0.5);
+    addPlayer(world, { id: 'a', name: 'a' }, () => 0.5);
     runTick(world, new Map([['a', walkTo({ x: 6, y: 0 })]]));
     expect(runTick(world, new Map([['a', walkTo({ x: 2, y: 6 })]])).moves.get('a')).toEqual([
       { x: 2, y: 1 },
@@ -127,7 +127,7 @@ describe('walking', () => {
   it('refuses a target outside the map and keeps the current walk', () => {
     const { map } = sketch('S....', '.....', '.....', '.....', '.....');
     const world = createWorld(map);
-    addPlayer(world, 'a', () => 0.5);
+    addPlayer(world, { id: 'a', name: 'a' }, () => 0.5);
     runTick(world, new Map([['a', walkTo({ x: 4, y: 0 })]]));
     const result = runTick(world, new Map([['a', walkTo({ x: 5, y: 0 })]]));
     expect(result.rejections.get('a')).toBe('out_of_map');
@@ -137,8 +137,8 @@ describe('walking', () => {
   it('lets players pass through each other', () => {
     const { map } = sketch('S..', '###', '...');
     const world = createWorld(map);
-    const a = addPlayer(world, 'a', () => 0.5);
-    const b = addPlayer(world, 'b', () => 0.5);
+    const a = addPlayer(world, { id: 'a', name: 'a' }, () => 0.5);
+    const b = addPlayer(world, { id: 'b', name: 'b' }, () => 0.5);
     b.x = 2;
     runTick(
       world,
@@ -154,7 +154,7 @@ describe('walking', () => {
     const { map } = sketch('#####', '#...#', '#.S.#', '#...#', '#####');
     const world = createWorld(map);
     const values = [0, 0, 0.99, 0.3, 0.5, 0.5];
-    for (const id of ['a', 'b', 'c']) addPlayer(world, id, () => values.shift() ?? 0);
+    for (const id of ['a', 'b', 'c']) addPlayer(world, { id, name: id }, () => values.shift() ?? 0);
     expect([...world.players.values()].map(({ x, y }) => [x, y])).toEqual([
       [2, 2],
       [2, 2],
@@ -171,5 +171,17 @@ describe('sight', () => {
     [0, -17, false],
   ])('at %i, %i is %s', (x, y, visible) => {
     expect(canSee({ x: 0, y: 0 }, { x, y })).toBe(visible);
+  });
+});
+
+describe('coming back', () => {
+  it('puts a player where they were, and at the spawn when that tile is no longer free', () => {
+    const { map } = sketch('.#.', '...', '...');
+    const world = createWorld(map);
+    expect(addPlayer(world, { id: 'a', name: 'a', at: { x: 2, y: 2 } }, () => 0)).toMatchObject({
+      x: 2,
+      y: 2,
+    });
+    expect(addPlayer(world, { id: 'b', name: 'b', at: { x: 1, y: 0 } }, () => 0)).toMatchObject(map.spawn);
   });
 });

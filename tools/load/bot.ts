@@ -1,7 +1,8 @@
-import { randomUUID } from 'node:crypto';
+import { randomBytes, randomUUID } from 'node:crypto';
 import { CONTENT_VERSION, worldMap } from '@rpg/content';
 import { encode, PROTOCOL_VERSION, parseServerMessage } from '@rpg/protocol';
 import { WebSocket } from 'ws';
+import { createCharacter, logIn } from '../player.ts';
 
 export interface BotReport {
   /** Milliseconds between sending each intent and the tick that took it into account. */
@@ -17,7 +18,13 @@ export interface Bot {
 
 /** Plays through the same channel as a browser: walks somewhere near, waits a little, walks again. */
 export async function startBot(url: string, around: { x: number; y: number }, reach: number): Promise<Bot> {
-  const socket = new WebSocket(url.replace('http', 'ws').concat('/ws'), { origin: url });
+  const account = await logIn(url);
+  const created = await createCharacter(url, account, `Bot ${randomBytes(5).toString('hex')}`);
+  if (created.status !== 201) throw new Error(`character refused: ${created.status}`);
+  const socket = new WebSocket(url.replace('http', 'ws').concat('/ws'), {
+    origin: url,
+    headers: { cookie: account.cookie },
+  });
   const report: BotReport = { delays: [], bytes: 0, dropped: false };
   let stopped = false;
   let seq = 0;

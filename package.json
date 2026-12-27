@@ -21,6 +21,7 @@
     "test": "vitest run",
     "check": "npm run lint && npm run typecheck && npm run test",
     "e2e": "npm run build && playwright test",
+    "operator": "node apps/server/src/operator.ts",
     "load": "npm run build && node tools/load/main.ts"
   },
   "devDependencies": {
@@ -32,7 +33,9 @@
     "@rpg/content": "0.0.0",
     "@rpg/protocol": "0.0.0",
     "@types/node": "22.20.8",
+    "@types/pg": "8.23.1",
     "@types/ws": "8.18.2",
+    "pg": "8.23.1",
     "typescript": "7.1.2",
     "vitest": "5.1.2",
     "ws": "8.23.4"
