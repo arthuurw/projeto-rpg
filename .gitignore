@@ -1,0 +1,7 @@
+# Rascunhos do ciclo; a versão aprovada vive no Linear
+.design/
+
+# Segredos locais
+.env
+.env.*
+!.env.example
