@@ -1,0 +1,116 @@
+import { buildMap, type MapData, type Tile, type WorldMap } from '@rpg/content';
+import {
+  type Action,
+  addPlayer,
+  createWorld,
+  type OwnedStack,
+  type Player,
+  runTick,
+  settleChange,
+  type TickResult,
+} from '../src/index.ts';
+
+/** `#` is blocked, `B` a bank, `G` a shop; other letters mark tiles the test talks about, `S` the spawn. */
+export function sketch(...rows: string[]) {
+  const size = rows.length;
+  const marks: Record<string, Tile> = {};
+  const objects: MapData['objects'] = [];
+  const stations: NonNullable<MapData['stations']> = [];
+  rows.forEach((row, y) => {
+    [...row].forEach((char, x) => {
+      if (char === '#') objects.push({ model: 'wall', x, y, size: [1, 1], rotation: 0, scale: 1 });
+      else if (char !== '.') marks[char] = { x, y };
+      if (char === 'B') stations.push({ id: 'bank', kind: 'bank', x, y, rotation: 0 });
+      if (char === 'G') stations.push({ id: 'general_store', kind: 'shop', x, y, rotation: 0 });
+    });
+  });
+  const map = buildMap({
+    size,
+    fill: 'grass',
+    spawn: marks.S ?? { x: 0, y: 0 },
+    regions: [
+      {
+        id: 'all',
+        danger: false,
+        polygon: [
+          [0, 0],
+          [size, 0],
+          [size, size],
+          [0, size],
+        ],
+      },
+    ],
+    shapes: [],
+    objects,
+    stations,
+  });
+  const mark = (name: string): Tile => {
+    const tile = marks[name];
+    if (!tile) throw new Error(`no ${name} in the sketch`);
+    return tile;
+  };
+  return { map, mark };
+}
+
+/** A world run by hand, where changes are written down when the test says so. */
+export class Arena {
+  readonly world;
+  /** Changes nobody has settled yet. */
+  readonly pending: TickResult['changes'] = [];
+  canChange = true;
+  random: () => number = () => 0.5;
+  private seq = 0;
+  private ids = 0;
+
+  constructor(map: WorldMap) {
+    this.world = createWorld(map);
+  }
+
+  add(id: string, at: Tile = this.world.map.spawn, stacks: OwnedStack[] = []): Player {
+    return addPlayer(this.world, { id, name: id }, { ...at, stacks });
+  }
+
+  /** Runs one tick with the given orders. */
+  tick(orders: Record<string, Action> = {}): TickResult {
+    const actions = new Map(
+      Object.entries(orders).map(([id, action]) => [id, { ...action, seq: ++this.seq }]),
+    );
+    const { canChange, random } = this;
+    const result = runTick(this.world, { actions, random, newId: () => `change ${++this.ids}`, canChange });
+    this.pending.push(...result.changes);
+    return result;
+  }
+
+  settle(written = true) {
+    return this.pending.splice(0).flatMap((change) => this.settleOne(change, written));
+  }
+
+  settleOne(change: TickResult['changes'][number], written: boolean) {
+    return settleChange(this.world, change, written);
+  }
+
+  /** Ticks until everyone stands still, settling changes along the way. */
+  rest(): void {
+    do {
+      this.tick();
+      this.settle();
+    } while ([...this.world.players.values()].some(({ path, goal }) => path.length > 0 || goal));
+  }
+
+  reasonFor(id: string, action: Action) {
+    return this.tick({ [id]: action }).rejections.find(({ player }) => player === id)?.reason ?? null;
+  }
+}
+
+/** `3 bread` in the first free position of the inventory, and so on. */
+export function carrying(...things: string[]): OwnedStack[] {
+  return things.map((thing, position) => {
+    const [quantity, item = ''] = thing.split(' ');
+    return { place: 'inventory', position, item, quantity: Number(quantity) };
+  });
+}
+
+/** What is in each occupied space, as `position: quantity item`. */
+export function contents({ slots }: Player['inventory']): string[] {
+  return slots.flatMap((stack, position) => (stack ? [`${position}: ${stack.quantity} ${stack.item}`] : []));
+}

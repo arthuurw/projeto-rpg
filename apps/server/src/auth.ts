@@ -2,11 +2,12 @@ import type { IncomingMessage, ServerResponse } from 'node:http';
 import { parseName } from '@rpg/rules';
 import type { Config } from './config.ts';
 import { readCookie, writeCookie } from './cookies.ts';
+import { SESSION_DAYS, type Store } from './db/accounts.ts';
+import type { CreateResult } from './db/characters.ts';
 import { log } from './log.ts';
 import { authorizeUrl, createAttempts, identify, type Provider } from './oauth.ts';
 import { isAllowedOrigin } from './origin.ts';
 import { createRateLimit } from './rate-limit.ts';
-import { SESSION_DAYS, type Store } from './store.ts';
 
 const MAX_BODY_BYTES = 1024;
 const STATE_COOKIE = 'oauth_state';
@@ -24,11 +25,18 @@ export interface AuthOptions {
   store: Store;
   /** Without a trailing slash; known once the server listens. */
   publicUrl: () => string;
+  createCharacter: (accountId: string, name: string) => Promise<CreateResult>;
   /** The session ended: connections opened with it must go. */
   onSignedOut: (token: string) => void;
 }
 
-export function createAuth({ config, store, publicUrl, onSignedOut }: AuthOptions): Auth {
+export function createAuth({
+  config,
+  store,
+  publicUrl,
+  onSignedOut,
+  createCharacter: create,
+}: AuthOptions): Auth {
   const attempts = createAttempts();
   const limit = createRateLimit(config.authRequestsPerMinute);
   const secure = () => publicUrl().startsWith('https:');
@@ -104,8 +112,8 @@ export function createAuth({ config, store, publicUrl, onSignedOut }: AuthOption
     const session = token(request);
     const accountId = session ? await store.account(session) : null;
     if (!accountId) return sendJson(response, 401, { providers: config.providers.map(({ id }) => id) });
-    const character = await store.character(accountId);
-    sendJson(response, 200, { character: character && { name: character.name } });
+    const name = await store.characterName(accountId);
+    sendJson(response, 200, { character: name === null ? null : { name } });
   }
 
   async function createCharacter(request: IncomingMessage, response: ServerResponse): Promise<void> {
@@ -114,7 +122,7 @@ export function createAuth({ config, store, publicUrl, onSignedOut }: AuthOption
     if (!accountId) return sendJson(response, 401, { error: 'unauthorized' });
     const name = parseName(await readName(request));
     if (!name) return sendJson(response, 400, { error: 'invalid_name' });
-    const result = await store.createCharacter(accountId, name);
+    const result = await create(accountId, name);
     if (result === 'created') return sendJson(response, 201, { name });
     sendJson(response, 409, { error: result });
   }

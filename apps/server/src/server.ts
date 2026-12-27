@@ -8,13 +8,15 @@ import { type WebSocket, WebSocketServer } from 'ws';
 import { type Auth, createAuth, sendJson } from './auth.ts';
 import type { Config } from './config.ts';
 import { CLOSE_GOING_AWAY, CLOSE_POLICY, type Connection, openConnection } from './connection.ts';
-import { type Database, openDatabase } from './database.ts';
-import { createGame, type Game, type Seat } from './game.ts';
+import { createStore, type Store } from './db/accounts.ts';
+import { closeAbandonedPlaySessions } from './db/characters.ts';
+import { connectDatabase, type Database } from './db/database.ts';
+import { Writer } from './db/writer.ts';
+import { type Client, createGame, type Game, type Seat } from './game.ts';
+import { Keeper } from './keeper.ts';
 import { log } from './log.ts';
 import { isAllowedOrigin } from './origin.ts';
-import { createSaveQueue, type SaveQueue } from './save-queue.ts';
 import { sendFile } from './static-files.ts';
-import { type Character, createStore, type Store } from './store.ts';
 import { createTickLoop } from './tick-loop.ts';
 import { summarize } from './tick-stats.ts';
 
@@ -24,6 +26,8 @@ export const TICK_MS = 600;
 const STALLED_AFTER_MS = 3000;
 const HEARTBEAT_MS = 15_000;
 const TICKS_PER_REPORT = 60_000 / TICK_MS;
+/** A write waiting this long means the database is away, whatever the connection says. */
+const WRITES_STALLED_AFTER_MS = 10_000;
 /** How long a stopping server waits for the database to take what is left. */
 const FLUSH_MS = 10_000;
 
@@ -46,12 +50,13 @@ interface Player {
 export interface GameServer {
   /** Resolves with the port in use. */
   start(): Promise<number>;
-  stop(): Promise<void>;
+  /** Writes everyone down first; `false` when the database did not take it in time. */
+  stop(): Promise<boolean>;
 }
 
 export function createGameServer(
   config: Config,
-  { onLockStolen = () => {} }: { onLockStolen?: () => void } = {},
+  { onLockStolen = () => {}, lockWaitMs }: { onLockStolen?: () => void; lockWaitMs?: number } = {},
 ): GameServer {
   const players = new Set<Player>();
   /** Open connections, and upgrades still being checked, by address. */
@@ -60,12 +65,16 @@ export function createGameServer(
   const loading = new Map<string, { tab: string; resume: boolean }>();
   let database: Database;
   let store: Store;
-  let saves: SaveQueue;
+  let writer: Writer;
+  let keeper: Keeper;
+  /** Character of each account that has played since the server started. */
+  const characterOf = new Map<string, string>();
   let game: Game;
   let auth: Auth;
   let publicUrl = config.publicUrl ?? '';
   let durations: number[] = [];
   let stopping = false;
+  let ending: Promise<boolean> | undefined;
 
   const http = createServer(
     // Any other request may offer an upgrade, as HTTP clients do for h2c, and still deserves its answer.
@@ -131,12 +140,16 @@ export function createGameServer(
     }
     const pathname = pathOf(request);
     if (pathname === '/health') {
-      const ok = loop.sinceLastTick() <= STALLED_AFTER_MS && (await database.healthy());
+      const ok = loop.sinceLastTick() <= STALLED_AFTER_MS && canWrite() && (await database.answers());
       response.setHeader('cache-control', 'no-store');
       return sendJson(response, ok ? 200 : 503, { status: ok ? 'ok' : 'stalled', tick: loop.tick });
     }
     const sent = await sendFile(config.staticDir, pathname, response, request.method === 'HEAD');
     if (!sent) sendJson(response, 404, { error: 'not_found' });
+  }
+
+  function canWrite(): boolean {
+    return writer.connected && writer.waitMs < WRITES_STALLED_AFTER_MS;
   }
 
   /** Login and character requests depend on the database; its absence is not a bug. */
@@ -241,37 +254,36 @@ export function createGameServer(
     const request = { tab, resume };
     loading.set(accountId, request);
     try {
-      const character: Character | null = await store.character(accountId);
+      const known = characterOf.get(accountId);
+      // Someone still in the world, or whose exit is still being written, is newer here than there.
+      const remembered = known ? game.departed(known) : null;
+      const isPresent = known !== undefined && game.isPresent(known);
       // Nobody enters while this process cannot write down what they do.
-      if (character && game.holder(character.id) === null && !(await database.healthy())) {
-        throw new Error('the database is not available');
-      }
+      if (!isPresent && !remembered && !canWrite()) throw new Error('the database is not available');
+      const character = isPresent || remembered ? null : await keeper.load(accountId);
       if (gone()) return null;
-      if (!character) {
+      const characterId = known ?? character?.id;
+      if (!characterId) {
         connection.close(CLOSE_POLICY, 'no_character');
         return null;
       }
-      const holder = game.holder(character.id);
+      characterOf.set(accountId, characterId);
+      const holder = game.holder(characterId);
       // Nor does it take the character from the page now holding it.
       if (loading.get(accountId) !== request || (resume && holder !== null && holder !== tab)) {
         taken();
         return null;
       }
-      const client = { send: connection.send, replaced: taken };
-      if (holder !== null) return game.takeOver(client, character.id, tab);
-      const recorded = saves.latest(character.id);
-      const latest = recorded && recorded.version > character.version ? recorded : null;
-      return game.join(
-        client,
-        {
-          characterId: character.id,
-          name: character.name,
-          position: latest ?? character.position,
-          version: latest?.version ?? character.version,
-          playSession: randomUUID(),
-        },
-        tab,
-      );
+      const client: Client = {
+        send: connection.send,
+        replaced: taken,
+        expelled: () => connection.close(CLOSE_GOING_AWAY, 'maintenance'),
+      };
+      const present = game.takeOver(client, characterId, tab);
+      if (present) return present;
+      const newest = game.departed(characterId) ?? (character && { ...character, characterId });
+      if (!newest) throw new Error(`character ${characterId} left while it was being taken over`);
+      return game.join(client, { ...newest, playSession: randomUUID() }, tab);
     } finally {
       if (loading.get(accountId) === request) loading.delete(accountId);
     }
@@ -279,15 +291,24 @@ export function createGameServer(
 
   return {
     async start() {
-      database = await openDatabase(config.databaseUrl, onLockStolen);
+      writer = await Writer.open({
+        connectionString: config.databaseUrl,
+        onLost(reason) {
+          log('error', 'db.lost', { message: reason });
+          onLockStolen();
+        },
+        ...(lockWaitMs !== undefined && { lockWaitMs }),
+      });
+      await writer.enqueue(closeAbandonedPlaySessions);
+      database = connectDatabase(config.databaseUrl);
       store = createStore(database);
-      await store.closeAbandonedPlaySessions();
-      saves = createSaveQueue(database);
-      game = createGame({ map: worldMap, tickMs: TICK_MS, random: Math.random, recorder: saves });
+      keeper = new Keeper(writer);
+      game = createGame({ map: worldMap, tickMs: TICK_MS, random: Math.random, recorder: keeper });
       auth = createAuth({
         config,
         store,
         publicUrl: () => publicUrl,
+        createCharacter: (accountId, name) => keeper.create(accountId, name),
         onSignedOut(token) {
           for (const player of players) {
             if (player.token === token) player.connection.close(CLOSE_POLICY, 'signed_out');
@@ -307,23 +328,35 @@ export function createGameServer(
       heartbeat.unref();
       return port;
     },
-    async stop() {
-      if (stopping) return;
-      stopping = true;
-      loop.stop();
-      clearInterval(heartbeat);
-      report();
-      // Each one leaving records where it was.
-      for (const { connection } of players) connection.close(CLOSE_GOING_AWAY, 'maintenance');
-      await new Promise<void>((resolve) => {
-        http.close(() => resolve());
-        http.closeAllConnections();
-      });
-      if (!(await saves.flush(FLUSH_MS))) log('error', 'save.lost_on_stop');
-      saves.stop();
-      await database.close();
+    stop() {
+      ending ??= stop();
+      return ending;
     },
   };
+
+  async function stop(): Promise<boolean> {
+    stopping = true;
+    loop.stop();
+    clearInterval(heartbeat);
+    report();
+    // Hanging up makes each character leave, and leaving writes it down.
+    for (const { connection } of players) connection.close(CLOSE_GOING_AWAY, 'maintenance');
+    await new Promise<void>((resolve) => {
+      http.close(() => resolve());
+      http.closeAllConnections();
+    });
+    let timer: NodeJS.Timeout | undefined;
+    const tooLong = new Promise<void>((resolve) => {
+      timer = setTimeout(resolve, FLUSH_MS);
+    });
+    await Promise.race([game.drained(), tooLong]);
+    clearTimeout(timer);
+    // Nothing is left to write unless it took too long already.
+    const written = await writer.close(0);
+    if (!written) log('error', 'save.lost_on_stop');
+    await database.close();
+    return written;
+  }
 }
 
 function pathOf(request: IncomingMessage): string {

@@ -5,6 +5,8 @@ import { enterGame, fetchMe } from './entry.ts';
 import { contentText, pickLanguage, translator } from './i18n.ts';
 import { createMinimap } from './minimap.ts';
 import { createNames } from './names.ts';
+import { Orders } from './orders.ts';
+import { createToast, Panels } from './panels.ts';
 import { randomUuid } from './random-uuid.ts';
 import { Stage } from './render/stage.ts';
 import { WorldState } from './world-state.ts';
@@ -57,7 +59,8 @@ function showStatus(status: ConnectionStatus | 'loading' | 'failed' | 'unreachab
 function start(stage: Stage, state: WorldState): void {
   const url = new URL('/ws', location.href);
   url.protocol = location.protocol === 'https:' ? 'wss:' : 'ws:';
-  let seq = 0;
+  const toast = createToast(element('toast'));
+  const orders = new Orders((intent) => send(intent));
   const send = connect({
     open: () => new WebSocket(url) as Socket,
     tab: randomUuid(),
@@ -73,9 +76,23 @@ function start(stage: Stage, state: WorldState): void {
         );
       }
     },
-    onMessage: (message) => state.apply(message),
+    onMessage(message) {
+      state.apply(message);
+      orders.hear(message);
+      if (message.type === 'rejected') toast(text(`refused.${message.reason}`));
+    },
   });
-  stage.onPick = (target) => send({ type: 'intent', seq: ++seq, action: 'walk', target });
+  stage.onPick = (pick) => {
+    if (pick.kind === 'tile') orders.go({ action: 'walk', target: pick.tile });
+    else if (pick.kind === 'item') orders.go({ action: 'pick_up', target: pick.id });
+    else orders.go({ action: 'use', target: pick.id });
+  };
+  const inLanguage = (key: string) => contentText(language, key);
+  const panels = new Panels({ state, orders, text, contentText: inLanguage });
+  const labels = {
+    item: (id: string) => inLanguage(`item.${id}`),
+    station: (id: string) => inLanguage(`station.${id}`),
+  };
 
   const drawMinimap = createMinimap(minimap, worldMap);
   const drawNames = createNames(element('names'));
@@ -86,7 +103,8 @@ function start(stage: Stage, state: WorldState): void {
       setText(element('tick'), String(state.tick));
       drawMinimap(state);
     }
-    drawNames(stage.labels());
+    panels.refresh();
+    drawNames(stage.labels(labels));
     if (debugging) showDebug(stage, state);
     requestAnimationFrame(refresh);
   };
@@ -108,7 +126,7 @@ function showDebug({ info }: Stage, { self, entities }: WorldState): void {
 }
 
 function showWorld(visible: boolean): void {
-  for (const id of ['world', 'surroundings', 'connection', 'logout']) element(id).hidden = !visible;
+  for (const id of ['world', 'surroundings', 'connection', 'logout', 'names']) element(id).hidden = !visible;
 }
 
 async function play(): Promise<void> {

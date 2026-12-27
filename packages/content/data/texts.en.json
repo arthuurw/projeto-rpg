@@ -5,5 +5,16 @@
   "region.farol": "Lighthouse Point",
   "region.charco_dos_naufragos": "Castaways' Mire",
   "region.vazante": "The Ebb",
-  "region.costa": "Candeia Coast"
+  "region.costa": "Candeia Coast",
+  "item.coin": "Vintem",
+  "item.bread": "Bread",
+  "item.deck_knife": "Deck knife",
+  "item.wool_cap": "Wool cap",
+  "item.hammer": "Hammer",
+  "item.fishing_line": "Fishing line",
+  "item.plank_shield": "Plank shield",
+  "item.pickaxe": "Pickaxe",
+  "item.padded_vest": "Padded vest",
+  "station.bank": "House of Chests",
+  "station.general_store": "Wharf Store"
 }

@@ -1,10 +1,13 @@
 import { describe, expect, it } from 'vitest';
 import {
   buildMap,
+  COIN,
   CONTENT_VERSION,
   contentTexts,
   contentVersion,
+  items,
   type MapData,
+  shops,
   worldMap,
 } from '../src/index.ts';
 
@@ -124,6 +127,19 @@ describe('the world', () => {
       'porto_candeia',
       'vazante',
     ]);
+  });
+
+  it('names every item and station, and sells only what exists', () => {
+    const keys = [
+      ...Object.keys(items).map((id) => `item.${id}`),
+      ...worldMap.stations.map(({ id }) => `station.${id}`),
+    ];
+    for (const key of keys) expect(contentTexts.pt).toHaveProperty([key]);
+    for (const { sells } of Object.values(shops)) {
+      for (const id of sells) expect(items).toHaveProperty(id);
+      expect(sells).not.toContain(COIN);
+    }
+    for (const { id, kind } of worldMap.stations) if (kind === 'shop') expect(shops).toHaveProperty(id);
   });
 
   it('has the same texts in both languages, one for each region', () => {

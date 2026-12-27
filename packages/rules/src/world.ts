@@ -1,52 +1,132 @@
-import type { Tile, WorldMap } from '@rpg/content';
+import type { Station, Tile, WorldMap } from '@rpg/content';
+import { available, expect, hasRoom, isLocked, type Stack, settle } from './container.ts';
 import { createPathfinder, type FindPath } from './pathfinding.ts';
+import { createPlayer, type LedgerLine, PLACES, type Player, type Snapshot } from './player.ts';
+import { applyOwnAction, type OwnAction } from './trade.ts';
 
 /** How far a player sees, in tiles along each axis. */
 export const VIEW_RANGE = 16;
 export const TILES_PER_TICK = 2;
+/** 60 s of ticks: until then only who dropped it sees it. */
+export const GROUND_PRIVATE_TICKS = 100;
+/** 3 min of ticks. */
+export const GROUND_TICKS = 300;
 
-export interface Player extends Tile {
+export interface GroundItem extends Stack, Tile {
   readonly id: string;
-  readonly name: string;
-  /** Tiles still to walk. */
-  path: Tile[];
+  /** The change that put it there; the way back is recorded against it, once. */
+  readonly origin: string;
+  /** The only one who sees it before `publicAt`. */
+  readonly owner: string;
+  readonly publicAt: number;
+  readonly expiresAt: number;
 }
 
 export interface World {
   readonly map: WorldMap;
   readonly players: Map<string, Player>;
+  readonly ground: Map<string, GroundItem>;
   readonly findPath: FindPath;
+  /** Ticks since the world began. */
+  now: number;
+  nextGroundId: number;
 }
 
-export type Action = { action: 'walk'; target: Tile };
-export type RejectionReason = 'out_of_map';
+export type Action =
+  | { action: 'walk'; target: Tile }
+  | { action: 'drop'; slot: number }
+  | { action: 'pick_up'; target: string }
+  | { action: 'use'; target: string }
+  | { action: 'close' }
+  | OwnAction;
+
+export const REJECTION_REASONS = [
+  'out_of_map',
+  'empty_slot',
+  'cannot_equip',
+  'inventory_full',
+  'bank_full',
+  'not_enough_coins',
+  'not_sold',
+  'worthless',
+  /** What was asked for does not exist, is out of sight, or its window is not open. */
+  'not_there',
+  /** The thing is changing hands right now. */
+  'in_transit',
+  /** Changes of hands cannot be written down at the moment. */
+  'busy',
+  /** It could not be written down; everything is back where it was. */
+  'not_saved',
+] as const;
+export type RejectionReason = (typeof REJECTION_REASONS)[number];
+
+/**
+ * Something that changes hands. It takes effect only once it has been written down: the spaces involved
+ * stay locked until `settleChange`.
+ */
+export interface Change {
+  readonly id: string;
+  readonly players: readonly Player[];
+  readonly ledger: readonly LedgerLine[];
+  /** The intent that asked for it. */
+  readonly seq: number;
+  /** Appears on the ground if it succeeds. */
+  readonly drops: Omit<GroundItem, 'publicAt' | 'expiresAt'> | null;
+  /** Goes back to the ground if it fails. */
+  readonly picked: GroundItem | null;
+}
+
+export interface Rejection {
+  player: string;
+  seq: number;
+  reason: RejectionReason;
+}
+
+export interface TickInput {
+  /** At most one action per player. */
+  actions: ReadonlyMap<string, Action & { seq: number }>;
+  /** Numbers in [0, 1). */
+  random: () => number;
+  /** Unique ids, for changes. */
+  newId: () => string;
+  /** False when nothing can be written down for the moment. */
+  canChange: boolean;
+}
 
 export interface TickResult {
   /** Tiles each player went through, in order; players that stood still are absent. */
   moves: Map<string, Tile[]>;
-  rejections: Map<string, RejectionReason>;
+  rejections: Rejection[];
+  /** To be written down, then settled. */
+  changes: Change[];
+  /** Players whose action has to wait for the change they are in; to be asked again next tick. */
+  postponed: Set<string>;
 }
 
 export function createWorld(map: WorldMap): World {
-  return { map, players: new Map(), findPath: createPathfinder(map) };
+  return {
+    map,
+    players: new Map(),
+    ground: new Map(),
+    findPath: createPathfinder(map),
+    now: 0,
+    nextGroundId: 1,
+  };
 }
 
-/**
- * Puts a player in the world: where they were, when the map still lets someone stand there, or on a
- * free tile near the spawn. `random` returns numbers in [0, 1).
- */
-export function addPlayer(
-  world: World,
-  { id, name, at }: { id: string; name: string; at?: Tile | null },
-  random: () => number,
-): Player {
-  if (world.players.has(id)) throw new Error(`player ${id} is already in the world`);
-  const { spawn } = world.map;
+/** A free tile near the spawn. `random` returns numbers in [0, 1). */
+export function birthTile({ spawn, isWalkable }: WorldMap, random: () => number): Tile {
   const offset = () => Math.floor(random() * 5) - 2;
-  const wanted = at ?? { x: spawn.x + offset(), y: spawn.y + offset() };
-  const { x, y } = world.map.isWalkable(wanted.x, wanted.y) ? wanted : spawn;
-  const player: Player = { id, name, x, y, path: [] };
-  world.players.set(id, player);
+  const { x, y } = { x: spawn.x + offset(), y: spawn.y + offset() };
+  return isWalkable(x, y) ? { x, y } : spawn;
+}
+
+/** Puts a player in the world: where they were, or at the spawn when nobody can stand there any more. */
+export function addPlayer(world: World, who: Pick<Player, 'id' | 'name'>, snapshot: Snapshot): Player {
+  if (world.players.has(who.id)) throw new Error(`player ${who.id} is already in the world`);
+  const { x, y } = world.map.isWalkable(snapshot.x, snapshot.y) ? snapshot : world.map.spawn;
+  const player = createPlayer(who, { x, y, stacks: snapshot.stacks });
+  world.players.set(player.id, player);
   return player;
 }
 
@@ -54,22 +134,245 @@ export function canSee(viewer: Tile, other: Tile): boolean {
   return Math.abs(viewer.x - other.x) <= VIEW_RANGE && Math.abs(viewer.y - other.y) <= VIEW_RANGE;
 }
 
-/** Advances the world by one tick, with at most one action per player. */
-export function runTick(world: World, actions: ReadonlyMap<string, Action>): TickResult {
-  const result: TickResult = { moves: new Map(), rejections: new Map() };
-  for (const [id, { target }] of actions) {
-    const player = world.players.get(id);
-    if (!player) continue;
-    if (world.map.contains(target.x, target.y)) player.path = world.findPath(player, target);
-    else result.rejections.set(id, 'out_of_map');
+export function canSeeItem(world: World, viewer: Player, item: GroundItem): boolean {
+  return canSee(viewer, item) && (item.owner === viewer.id || world.now >= item.publicAt);
+}
+
+/** Stops whatever the player was on their way to. */
+export function halt(player: Player): void {
+  player.path = [];
+  player.goal = null;
+  closeWindow(player);
+}
+
+/** Advances the world by one tick. */
+export function runTick(world: World, { actions, random, newId, canChange }: TickInput): TickResult {
+  world.now += 1;
+  for (const item of world.ground.values()) if (world.now >= item.expiresAt) world.ground.delete(item.id);
+  const result: TickResult = { moves: new Map(), rejections: [], changes: [], postponed: new Set() };
+  // Drawn again each tick, so that being first is never anyone's lasting advantage.
+  const order = shuffle([...world.players.values()], random);
+  const refuse = (player: Player, seq: number, reason: RejectionReason) =>
+    result.rejections.push({ player: player.id, seq, reason });
+
+  for (const player of order) {
+    const action = actions.get(player.id);
+    if (!action) continue;
+    // Said at once when nothing can be written down: waiting for the change under way could take forever.
+    if (action.action === 'drop' && player.change && canChange) {
+      result.postponed.add(player.id);
+      continue;
+    }
+    const reason = act(world, player, action, { newId, canChange, changes: result.changes });
+    if (reason) refuse(player, action.seq, reason);
   }
-  for (const player of world.players.values()) {
-    const steps = player.path.splice(0, TILES_PER_TICK);
-    const last = steps.at(-1);
-    if (!last) continue;
-    player.x = last.x;
-    player.y = last.y;
-    result.moves.set(player.id, steps);
+  for (const player of order) step(player, result.moves);
+  for (const player of order) {
+    if (!player.goal || !hasArrived(world, player)) continue;
+    const { seq } = player.goal;
+    const reason = arrive(world, player, { newId, canChange, changes: result.changes });
+    if (reason) refuse(player, seq, reason);
   }
   return result;
+}
+
+type ChangeContext = Pick<TickInput, 'newId' | 'canChange'> & { changes: Change[] };
+
+function act(
+  world: World,
+  player: Player,
+  action: Action & { seq: number },
+  context: ChangeContext,
+): RejectionReason | null {
+  switch (action.action) {
+    case 'walk': {
+      const { x, y } = action.target;
+      if (!world.map.contains(x, y)) return 'out_of_map';
+      halt(player);
+      player.path = world.findPath(player, action.target);
+      return null;
+    }
+    case 'pick_up': {
+      const item = world.ground.get(action.target);
+      // The same answer whether it does not exist or is someone else's secret.
+      if (!item || !canSeeItem(world, player, item)) return 'not_there';
+      if (!hasRoom(player.inventory, item)) return 'inventory_full';
+      halt(player);
+      player.path = world.findPath(player, item);
+      player.goal = { kind: 'pick_up', target: item.id, seq: action.seq };
+      return null;
+    }
+    case 'use': {
+      const station = stationOf(world, action.target);
+      if (!station) return 'not_there';
+      halt(player);
+      if (!isBeside(player, station)) player.path = world.findPath(player, station);
+      player.goal = { kind: 'use', target: station.id, seq: action.seq };
+      return null;
+    }
+    case 'close':
+      closeWindow(player);
+      return null;
+    case 'drop':
+      return drop(player, action, context);
+    default:
+      return applyOwnAction(player, action, stationOf(world, player.window));
+  }
+}
+
+function step(player: Player, moves: TickResult['moves']): void {
+  const steps = player.path.splice(0, TILES_PER_TICK);
+  const last = steps.at(-1);
+  if (!last) return;
+  player.x = last.x;
+  player.y = last.y;
+  moves.set(player.id, steps);
+}
+
+function hasArrived(world: World, player: Player): boolean {
+  if (player.path.length === 0) return true;
+  if (player.goal?.kind !== 'use') return false;
+  const station = stationOf(world, player.goal.target);
+  return station !== null && isBeside(player, station);
+}
+
+function arrive(world: World, player: Player, context: ChangeContext): RejectionReason | null {
+  const { goal } = player;
+  if (!goal) return null;
+  if (goal.kind === 'use') {
+    player.goal = null;
+    const station = stationOf(world, goal.target);
+    if (!station || !isBeside(player, station)) return 'not_there';
+    player.path = [];
+    player.window = station.id;
+    player.news.add('window');
+    if (station.kind === 'bank') player.news.add('bank');
+    return null;
+  }
+  // One change at a time; the goal stays for the next tick, unless nothing can be written down.
+  if (player.change && context.canChange) return null;
+  player.goal = null;
+  const item = world.ground.get(goal.target);
+  // Someone else was first, and the player sees it gone.
+  if (!item) return null;
+  if (item.x !== player.x || item.y !== player.y) return 'not_there';
+  return pickUp(world, player, item, goal.seq, context);
+}
+
+function drop(
+  player: Player,
+  { slot, seq }: { slot: number; seq: number },
+  { newId, canChange, changes }: ChangeContext,
+): RejectionReason | null {
+  if (!canChange) return 'busy';
+  const stack = available(player.inventory, slot);
+  if (!stack) return isLocked(player.inventory, slot) ? 'in_transit' : 'empty_slot';
+  const id = newId();
+  player.inventory.leaving[slot] = true;
+  begin(changes, {
+    id,
+    players: [player],
+    ledger: [
+      {
+        ...stack,
+        reason: 'drop',
+        from: 'character',
+        fromId: player.id,
+        to: 'ground',
+        toId: null,
+        origin: null,
+      },
+    ],
+    seq,
+    drops: { ...stack, id: '', origin: id, owner: player.id, x: player.x, y: player.y },
+    picked: null,
+  });
+  return null;
+}
+
+function pickUp(
+  world: World,
+  player: Player,
+  item: GroundItem,
+  seq: number,
+  { newId, canChange, changes }: ChangeContext,
+): RejectionReason | null {
+  if (!canChange) return 'busy';
+  const stack = { item: item.item, quantity: item.quantity };
+  if (!expect(player.inventory, stack)) return 'inventory_full';
+  world.ground.delete(item.id);
+  begin(changes, {
+    id: newId(),
+    players: [player],
+    ledger: [
+      {
+        ...stack,
+        reason: 'pick_up',
+        from: 'ground',
+        fromId: null,
+        to: 'character',
+        toId: player.id,
+        origin: item.origin,
+      },
+    ],
+    seq,
+    drops: null,
+    picked: item,
+  });
+  return null;
+}
+
+function begin(changes: Change[], change: Change): void {
+  for (const player of change.players) {
+    player.change = change.id;
+    player.news.add('inventory');
+  }
+  changes.push(change);
+}
+
+/** Finishes a change once it is known whether it was written down. Returns who has to be told it was not. */
+export function settleChange(world: World, change: Change, written: boolean): Rejection[] {
+  for (const player of change.players) {
+    for (const place of PLACES) settle(player[place], written);
+    player.change = null;
+    player.news.add('inventory');
+  }
+  if (written && change.drops) {
+    const id = `g${world.nextGroundId++}`;
+    // Seen for the first time in the tick about to run.
+    const appears = world.now + 1;
+    world.ground.set(id, {
+      ...change.drops,
+      id,
+      publicAt: appears + GROUND_PRIVATE_TICKS,
+      expiresAt: appears + GROUND_TICKS,
+    });
+  }
+  if (!written && change.picked && world.now < change.picked.expiresAt) {
+    world.ground.set(change.picked.id, change.picked);
+  }
+  if (written) return [];
+  return change.players.map(({ id }) => ({ player: id, seq: change.seq, reason: 'not_saved' }));
+}
+
+function stationOf(world: World, id: string | null): Station | null {
+  return world.map.stations.find((station) => station.id === id) ?? null;
+}
+
+function isBeside(player: Tile, station: Tile): boolean {
+  return Math.max(Math.abs(player.x - station.x), Math.abs(player.y - station.y)) <= 1;
+}
+
+function closeWindow(player: Player): void {
+  if (player.window === null) return;
+  player.window = null;
+  player.news.add('window');
+}
+
+function shuffle<T>(list: T[], random: () => number): T[] {
+  for (let i = list.length - 1; i > 0; i--) {
+    const j = Math.floor(random() * (i + 1));
+    [list[i], list[j]] = [list[j] as T, list[i] as T];
+  }
+  return list;
 }

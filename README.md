@@ -44,12 +44,15 @@ e usa o último endereço de `X-Forwarded-For`.
 Excluir uma conta a pedido: `npm run operator -- delete-account "Nome"` (ou `--account github:<id>`),
 com `DATABASE_URL` definida.
 
+Conferir se tudo que existe tem origem registrada: `npm run operator -- audit`. Pode rodar com o jogo no
+ar; sai com 1 e lista as diferenças se houver alguma.
+
 ## Organização
 
 | Pasta               | O que tem                                                |
 | ------------------- | -------------------------------------------------------- |
 | `packages/protocol` | formato e versão das mensagens entre cliente e servidor  |
-| `packages/content`  | mapa e textos, em JSON                                   |
+| `packages/content`  | mapa, itens, lojas e textos, em JSON                     |
 | `packages/rules`    | regras do jogo, sem rede nem relógio                     |
 | `apps/server`       | processo do servidor: HTTP, WebSocket e o tick de 600 ms |
 | `apps/client`       | página do jogo                                           |
@@ -59,7 +62,9 @@ com `DATABASE_URL` definida.
 
 ## Jogar
 
-Clique no chão para andar. Gire a câmera com as setas ou arrastando com o botão do meio; aproxime com a roda.
+Clique no chão para andar, em algo caído para pegar e em um balcão para abrir o banco ou a loja. Na mochila,
+o clique faz o óbvio (vestir, depositar, vender) e o botão direito mostra o resto, como largar; arraste para
+trocar de lugar. Gire a câmera com as setas ou arrastando com o botão do meio; aproxime com a roda.
 Com `?debug` no endereço, a página mostra quadros por segundo, chamadas de desenho e triângulos.
 
 ## Licença

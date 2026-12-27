@@ -1,11 +1,19 @@
 import { expect, it } from 'vitest';
 import { WorldState } from '../src/world-state.ts';
 
-const player = (id: string, x: number, y: number) => ({ id, kind: 'player' as const, x, y, name: 'Ana' });
+const gear = { weapon: null, shield: null };
+const player = (id: string, x: number, y: number) => ({
+  id,
+  kind: 'player' as const,
+  x,
+  y,
+  name: 'Ana',
+  gear,
+});
 
 it('follows who enters, moves and leaves', () => {
   const state = new WorldState();
-  state.apply({ type: 'welcome', tick: 5, tickMs: 600, self: 'p1', entities: [player('p1', 1, 1)] });
+  state.apply({ type: 'welcome', tick: 5, tickMs: 600, self: 'p1', entities: [player('p1', 1, 1)], you: {} });
   expect(state.self).toMatchObject({ id: 'p1', x: 1, y: 1 });
   state.apply({
     type: 'tick',
@@ -36,8 +44,34 @@ it('replaces the whole world on a new welcome', () => {
     tickMs: 600,
     self: 'p1',
     entities: [player('p1', 1, 1), player('p2', 2, 2)],
+    you: {},
   });
-  state.apply({ type: 'welcome', tick: 1, tickMs: 600, self: 'p9', entities: [player('p9', 7, 7)] });
+  state.apply({ type: 'welcome', tick: 1, tickMs: 600, self: 'p9', entities: [player('p9', 7, 7)], you: {} });
   expect([...state.entities.keys()]).toEqual(['p9']);
   expect(state.self).toMatchObject({ x: 7, y: 7 });
+});
+
+it('keeps apart people, things on the ground and what only the player knows', () => {
+  const state = new WorldState();
+  const bread = { slot: 0, item: 'bread', quantity: 1 };
+  const you = { inventory: [bread], equipment: [], window: null };
+  state.apply({ type: 'welcome', tick: 1, tickMs: 600, self: 'p1', entities: [player('p1', 1, 1)], you });
+  const thing = { id: 'g1', kind: 'item' as const, x: 2, y: 2, item: 'coin', quantity: 5 };
+  state.apply({
+    type: 'tick',
+    tick: 2,
+    enter: [thing],
+    move: [],
+    leave: [],
+    gear: [{ id: 'p1', weapon: 'deck_knife', shield: null }],
+    you: { window: 'bank', bank: [bread] },
+  });
+  expect([...state.entities.keys()]).toEqual(['p1']);
+  expect([...state.ground.values()]).toEqual([thing]);
+  expect(state.self?.gear.weapon).toBe('deck_knife');
+  expect([state.window, state.bank, state.inventory]).toEqual(['bank', [bread], [bread]]);
+  const { revision } = state;
+  state.apply({ type: 'tick', tick: 3, enter: [], move: [], leave: ['g1'] });
+  expect(state.ground.size).toBe(0);
+  expect(state.revision).toBe(revision);
 });

@@ -1,0 +1,11 @@
+{
+  "coin": { "value": 1, "stackable": true },
+  "bread": { "value": 4 },
+  "deck_knife": { "value": 8, "slot": "weapon", "model": "dagger" },
+  "wool_cap": { "value": 12, "slot": "head" },
+  "hammer": { "value": 15 },
+  "fishing_line": { "value": 15 },
+  "plank_shield": { "value": 18, "slot": "shield", "model": "shield_round" },
+  "pickaxe": { "value": 20 },
+  "padded_vest": { "value": 24, "slot": "body" }
+}

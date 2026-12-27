@@ -19,7 +19,21 @@
     <section id="surroundings">
       <canvas id="minimap" width="240" height="240" role="img"></canvas>
       <p id="region"></p>
+      <h2 id="inventory-title">…</h2>
+      <section id="equipment" class="grid"></section>
+      <section id="inventory" class="grid"></section>
     </section>
+    <section id="counter" hidden>
+      <header>
+        <h2 id="counter-title">…</h2>
+        <button id="counter-close" type="button">×</button>
+      </header>
+      <div id="amounts"></div>
+      <div id="goods"></div>
+      <p id="counter-hint"></p>
+    </section>
+    <div id="menu" hidden></div>
+    <p id="toast" role="status"></p>
     <div id="names" aria-hidden="true"></div>
     <button id="logout" type="button" hidden></button>
     <section id="entry" hidden>

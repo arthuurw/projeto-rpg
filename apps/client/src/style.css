@@ -23,11 +23,12 @@ body {
 
 #connection,
 #surroundings,
+#counter,
 #debug,
 #notice {
   position: fixed;
   margin: 0;
-  background: rgb(20 32 43 / 85%);
+  background: rgb(20 32 43 / 93%);
   border-radius: 0.5rem;
 }
 
@@ -68,6 +69,7 @@ body {
 }
 
 #notice {
+  z-index: 3;
   top: 50%;
   left: 50%;
   translate: -50% -50%;
@@ -165,8 +167,8 @@ button {
 
 #logout {
   position: fixed;
-  right: 0.75rem;
   bottom: 0.75rem;
+  left: 12rem;
   padding: 0.35rem 0.8rem;
   font-size: 0.8rem;
 }
@@ -191,4 +193,207 @@ button {
   text-shadow:
     0 0 3px #000,
     0 0 3px #000;
+}
+
+#surroundings {
+  z-index: 1;
+  box-sizing: border-box;
+  width: 178px;
+  max-height: calc(100vh - 1.5rem);
+  overflow-y: auto;
+}
+
+#surroundings h2,
+#counter h2 {
+  margin: 0.5rem 0 0.3rem;
+  font-size: 0.85rem;
+}
+
+.grid {
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  gap: 3px;
+}
+
+#equipment {
+  margin-bottom: 0.5rem;
+}
+
+.space {
+  position: relative;
+  box-sizing: border-box;
+  aspect-ratio: 1;
+  width: 100%;
+  min-width: 0;
+  padding: 0;
+  border: 1px solid rgb(232 226 212 / 18%);
+  border-radius: 0.25rem;
+  background: rgb(232 226 212 / 8%);
+  color: inherit;
+}
+
+.space:hover,
+.space:focus-visible {
+  border-color: #f2b544;
+  outline: none;
+}
+
+.space:disabled {
+  opacity: 0.35;
+  cursor: progress;
+}
+
+.space img {
+  display: block;
+  width: 100%;
+  height: 100%;
+  pointer-events: none;
+}
+
+.space span {
+  position: absolute;
+  right: 2px;
+  bottom: 0;
+  font-size: 0.68rem;
+  text-shadow:
+    0 0 2px #000,
+    0 0 2px #000;
+}
+
+.space[data-empty]::after {
+  content: attr(data-empty);
+  position: absolute;
+  inset: 0;
+  display: grid;
+  place-items: center;
+  overflow: hidden;
+  font-size: 0.55rem;
+  font-weight: 400;
+  opacity: 0.6;
+}
+
+#counter {
+  top: 0.75rem;
+  left: 0.75rem;
+  z-index: 1;
+  box-sizing: border-box;
+  width: min(21rem, calc(100vw - 178px - 2.5rem));
+  max-height: calc(100vh - 5rem);
+  overflow-y: auto;
+  padding: 0.5rem 0.75rem 0.75rem;
+  background: rgb(20 32 43 / 95%);
+}
+
+#counter header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+
+#counter header button {
+  padding: 0 0.6rem;
+  font-size: 1.2rem;
+}
+
+#amounts {
+  display: flex;
+  gap: 0.3rem;
+  margin: 0.3rem 0 0.6rem;
+}
+
+#amounts button {
+  flex: 1;
+  padding: 0.25rem;
+  background: rgb(232 226 212 / 15%);
+  color: inherit;
+  font-size: 0.8rem;
+}
+
+#amounts button[aria-pressed="true"] {
+  background: #f2b544;
+  color: #14202b;
+}
+
+#goods.bank {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(38px, 1fr));
+  gap: 3px;
+  min-height: 42px;
+}
+
+#goods.shop > div {
+  display: grid;
+  grid-template-columns: 38px 1fr auto;
+  align-items: center;
+  gap: 0.6rem;
+  margin-bottom: 3px;
+}
+
+.price {
+  color: #f2cc5b;
+  font-weight: 600;
+}
+
+#counter-hint {
+  margin: 0.6rem 0 0;
+  font-size: 0.75rem;
+  opacity: 0.8;
+}
+
+#menu {
+  position: fixed;
+  z-index: 2;
+  min-width: 8rem;
+  padding: 0.3rem;
+  border: 1px solid #6c7f91;
+  border-radius: 0.4rem;
+  background: #0e1821;
+}
+
+#menu p {
+  margin: 0.2rem 0.5rem 0.4rem;
+  font-size: 0.75rem;
+  opacity: 0.8;
+}
+
+#menu button {
+  display: block;
+  width: 100%;
+  padding: 0.35rem 0.5rem;
+  border-radius: 0.25rem;
+  background: none;
+  color: inherit;
+  font-weight: 400;
+  text-align: left;
+}
+
+#menu button:hover,
+#menu button:focus-visible {
+  background: rgb(242 181 68 / 25%);
+  outline: none;
+}
+
+#toast {
+  position: fixed;
+  bottom: 3.5rem;
+  left: 50%;
+  z-index: 2;
+  translate: -50% 0;
+  margin: 0;
+  padding: 0.5rem 1rem;
+  border-radius: 0.5rem;
+  background: rgb(20 32 43 / 95%);
+}
+
+#toast:empty {
+  display: none;
+}
+
+#names .item {
+  font-weight: 400;
+  color: #ffe9b0;
+}
+
+#names .station {
+  color: #f2cc5b;
 }

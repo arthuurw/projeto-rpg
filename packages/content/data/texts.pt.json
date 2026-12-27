@@ -5,5 +5,16 @@
   "region.farol": "Ponta do Farol",
   "region.charco_dos_naufragos": "Charco dos Náufragos",
   "region.vazante": "A Vazante",
-  "region.costa": "Costa de Candeia"
+  "region.costa": "Costa de Candeia",
+  "item.coin": "Vintém",
+  "item.bread": "Pão",
+  "item.deck_knife": "Faca de convés",
+  "item.wool_cap": "Gorro de lã",
+  "item.hammer": "Martelo",
+  "item.fishing_line": "Linha de pesca",
+  "item.plank_shield": "Escudo de tábuas",
+  "item.pickaxe": "Picareta",
+  "item.padded_vest": "Colete acolchoado",
+  "station.bank": "Casa dos Baús",
+  "station.general_store": "Armazém do Cais"
 }

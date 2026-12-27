@@ -51,8 +51,16 @@ describe('handshake', () => {
       tickMs: 600,
       self: 'p1',
       entities: [
-        { id: 'p1', kind: 'player', x: expect.any(Number), y: expect.any(Number), name: expect.any(String) },
+        {
+          id: 'p1',
+          kind: 'player',
+          x: expect.any(Number),
+          y: expect.any(Number),
+          name: expect.any(String),
+          gear: { weapon: null, shield: null },
+        },
       ],
+      you: { inventory: expect.any(Array), equipment: [], window: null },
     });
     const first = welcome?.type === 'welcome' ? welcome.tick : Number.NaN;
     expect(ticks).toEqual(

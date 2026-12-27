@@ -9,16 +9,6 @@ export interface Identity {
   providerId: string;
 }
 
-export interface Character {
-  id: string;
-  name: string;
-  /** Where it was last saved; `null` before the first time in the world. */
-  position: { x: number; y: number } | null;
-  version: number;
-}
-
-export type CreateResult = 'created' | 'name_taken' | 'has_character';
-
 export interface Store {
   findAccount(identity: Identity): Promise<string | null>;
   createAccount(identity: Identity): Promise<string>;
@@ -27,10 +17,7 @@ export interface Store {
   /** The account a valid token belongs to. */
   account(token: string): Promise<string | null>;
   closeSession(token: string): Promise<void>;
-  character(accountId: string): Promise<Character | null>;
-  createCharacter(accountId: string, name: string): Promise<CreateResult>;
-  /** Closes the sessions a crash left open, at the last moment their character was saved. */
-  closeAbandonedPlaySessions(): Promise<void>;
+  characterName(accountId: string): Promise<string | null>;
 }
 
 export function digest(token: string): Buffer {
@@ -82,41 +69,12 @@ export function createStore(database: Database): Store {
       await database.query('DELETE FROM login_session WHERE token_hash = $1', [digest(token)]);
     },
 
-    async character(accountId) {
-      const { rows } = await database.query<{
-        id: string;
-        name: string;
-        x: number | null;
-        y: number | null;
-        version: string;
-      }>('SELECT id, name, x, y, version FROM character WHERE account_id = $1', [accountId]);
-      const row = rows[0];
-      if (!row) return null;
-      const position = row.x === null || row.y === null ? null : { x: row.x, y: row.y };
-      return { id: row.id, name: row.name, position, version: Number(row.version) };
-    },
-
-    async createCharacter(accountId, name) {
-      try {
-        await database.query('INSERT INTO character (account_id, name, name_key) VALUES ($1, $2, $3)', [
-          accountId,
-          name,
-          nameKey(name),
-        ]);
-        return 'created';
-      } catch (error) {
-        const constraint = (error as { constraint?: string }).constraint;
-        if (constraint === 'character_name_key_key') return 'name_taken';
-        if (constraint === 'character_account_id_key') return 'has_character';
-        throw error;
-      }
-    },
-
-    async closeAbandonedPlaySessions() {
-      await database.write(
-        `UPDATE play_session p SET ended_at = greatest(coalesce(c.saved_at, p.started_at), p.started_at)
-         FROM character c WHERE c.id = p.character_id AND p.ended_at IS NULL`,
+    async characterName(accountId) {
+      const { rows } = await database.query<{ name: string }>(
+        'SELECT name FROM character WHERE account_id = $1',
+        [accountId],
       );
+      return rows[0]?.name ?? null;
     },
   };
 }

@@ -1,7 +1,4 @@
-import { z } from 'zod';
-
-// See the same line in `@rpg/protocol`: whichever package loads first has to say it.
-z.config({ jitless: true });
+import { z } from './zod.ts';
 
 export const TERRAINS = {
   water: { walkable: false },
@@ -35,6 +32,19 @@ export const mapSchema = z.strictObject({
       z.strictObject({ terrain, line: z.array(corner).min(2), width: z.number().positive() }),
     ]),
   ),
+  /** People behind a counter. The tile they stand on is blocked; one uses them from beside it. */
+  stations: z
+    .array(
+      z.strictObject({
+        id: z.string(),
+        kind: z.enum(['bank', 'shop']),
+        x: z.int(),
+        y: z.int(),
+        /** Degrees; 0 faces south. */
+        rotation: z.number(),
+      }),
+    )
+    .default([]),
   /** `size` is the area the object blocks, from its north-west tile; `[0, 0]` blocks nothing. */
   objects: z.array(
     z.strictObject({
@@ -48,9 +58,10 @@ export const mapSchema = z.strictObject({
   ),
 });
 
-export type MapData = z.infer<typeof mapSchema>;
+export type MapData = z.input<typeof mapSchema>;
 export type MapObject = MapData['objects'][number];
 export type Region = MapData['regions'][number];
+export type Station = z.infer<typeof mapSchema>['stations'][number];
 
 export interface Tile {
   x: number;
@@ -62,6 +73,7 @@ export interface WorldMap {
   readonly size: number;
   readonly spawn: Tile;
   readonly objects: readonly MapObject[];
+  readonly stations: readonly Station[];
   contains(x: number, y: number): boolean;
   /** False outside the map. */
   isWalkable(x: number, y: number): boolean;
@@ -100,6 +112,12 @@ export function buildMap(data: MapData): WorldMap {
     for (let dy = 0; dy < area[1]; dy++) walkable.fill(0, (y + dy) * size + x, (y + dy) * size + x + area[0]);
   }
 
+  const stations = data.stations ?? [];
+  for (const { id, x, y } of stations) {
+    if (!contains(x, y) || !walkable[y * size + x]) throw new Error(`station ${id} is on blocked ground`);
+    walkable[y * size + x] = 0;
+  }
+
   function indexOf(x: number, y: number): number {
     if (!contains(x, y)) throw new RangeError(`tile ${x},${y} is outside the map`);
     return y * size + x;
@@ -109,6 +127,7 @@ export function buildMap(data: MapData): WorldMap {
     size,
     spawn: data.spawn,
     objects: data.objects,
+    stations,
     contains,
     isWalkable: (x, y) => contains(x, y) && walkable[y * size + x] === 1,
     terrainAt: (x, y) => terrains[indexOf(x, y)] as Terrain,

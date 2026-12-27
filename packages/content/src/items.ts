@@ -1,0 +1,31 @@
+import { z } from './zod.ts';
+
+/** Places on the body, in the order they are stored. Append only: the database keeps the position. */
+export const EQUIPMENT_SLOTS = ['weapon', 'shield', 'head', 'body'] as const;
+export type EquipmentSlot = (typeof EQUIPMENT_SLOTS)[number];
+
+/** The currency, an item like any other (it can be dropped and lost). */
+export const COIN = 'coin';
+
+const itemSchema = z.strictObject({
+  /** Reference value, in coins; it never follows the market. */
+  value: z.int().positive(),
+  /** Any amount fits in one space. */
+  stackable: z.boolean().default(false),
+  /** Where on the body it goes; absent for what cannot be worn. */
+  slot: z.enum(EQUIPMENT_SLOTS).optional(),
+  /** What others see in the character's hand. */
+  model: z.string().optional(),
+});
+
+/**
+ * By id. An id that has been published is never reused nor made to mean something else (D5): the
+ * database keeps only the id and the quantity. Numbers may be rebalanced.
+ */
+export const itemsSchema = z.record(z.string().regex(/^[a-z][a-z0-9_]*$/), itemSchema);
+
+export type Item = z.infer<typeof itemSchema>;
+export type Items = Readonly<Record<string, Item>>;
+
+export const shopsSchema = z.record(z.string(), z.strictObject({ sells: z.array(z.string()).min(1) }));
+export type Shops = Readonly<Record<string, { sells: string[] }>>;
