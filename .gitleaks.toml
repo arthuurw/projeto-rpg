@@ -1,0 +1,7 @@
+[extend]
+useDefault = true
+
+[[allowlists]]
+description = "Sec-WebSocket-Key de exemplo da RFC 6455 ('the sample nonce'), usada em um teste do commit 16915de"
+regexTarget = "secret"
+regexes = ['''^dGhlIHNhbXBsZSBub25jZQ==$''']

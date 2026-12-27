@@ -5,3 +5,12 @@
 .env
 .env.*
 !.env.example
+
+# Dependências e saídas geradas
+node_modules/
+dist/
+coverage/
+test-results/
+playwright-report/
+__pycache__/
+*.log
