@@ -34,6 +34,17 @@ Comece sem esperar instrução, pelo primeiro que existir no Linear: issue em an
 
 Atualize cada issue ao começar e ao integrar, com o link do pull request, e corrija o documento que a construção desmentir.
 
+**Uma sessão por issue.** Outras sessões, inclusive agendadas, só enxergam o que está no GitHub e no Linear. Antes de construir, comente na issue que começou, com a hora UTC, e envie a branch; depois, faça push a cada fatia. Issue com atividade nas últimas 3 horas, sem comentário de encerramento, é de outra sessão. Antes de integrar, rode `git fetch` e veja se `main` já traz o mesmo trabalho.
+
+**Lição aprendida vira texto.** Registre-a quando acontecer, no lugar que evita a repetição: regra de trabalho, aqui; decisão técnica, em `.specs/STATE.md`; regra do jogo ou arquitetura, no Design Doc ou no TDD; comportamento só do agendamento, na tarefa agendada.
+
+## Ambiente de nuvem
+
+- PostgreSQL: já instalado, mas desligado; `service postgresql start`. Na primeira vez, defina a senha: `su postgres -c "psql -c \"ALTER USER postgres PASSWORD 'postgres'\""`.
+- GitHub: `gh pr` é recusado; use `gh api repos/arthuurw/projeto-rpg/...`.
+- Documentação em site bloqueado: leia a fonte oficial no GitHub, como `github/docs` e `discord/discord-api-docs`.
+- Sem placa de vídeo: confira chamadas de desenho e triângulos, nunca conclua sobre quadros por segundo. Teste de navegador espera a condição, não um tempo fixo; antes de integrar um teste novo, repita-o com `--repeat-each 10`.
+
 ## Guardas
 
 - **Conteúdo original.** Você tende a reproduzir o RuneScape de memória: crie nomes, textos, mapas e números próprios e confira a semelhança. Arte de terceiros, só CC0 com fonte anotada. Use o codinome "Projeto RPG"; o nome do time no Linear lembra a marca da Jagex.
