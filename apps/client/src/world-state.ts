@@ -57,6 +57,8 @@ export class WorldState {
   readonly hits: Hit[] = [];
   /** Experience earned since someone last looked, for them to empty. */
   readonly gains: Array<{ skill: string; before: number; after: number }> = [];
+  /** The character fell while nobody was here; to be told once. */
+  fellAway = false;
   /** When the game is going to stop, by `performance.now()`. */
   maintenanceAt: number | null = null;
   /** Grows whenever something only the player knows changes, so that panels know when to redraw. */
@@ -142,6 +144,7 @@ export class WorldState {
       trade,
       asked,
       quests,
+      fell,
     } = you;
     if (inventory) this.inventory = inventory;
     if (equipment) this.equipment = equipment;
@@ -155,6 +158,7 @@ export class WorldState {
     if (trade) this.trade = trade;
     if (asked !== undefined) this.asked = asked;
     if (quests) this.quests = quests;
+    if (fell) this.fellAway = true;
     this.revision += 1;
   }
 

@@ -126,6 +126,7 @@ export function revive(player: Player): void {
   player.health = maxHealth(player.xp);
   player.combatUntil = 0;
   player.reborn = true;
+  if (player.away) player.fellAway = true;
   player.news.add('health');
 }
 

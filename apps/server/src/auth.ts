@@ -9,6 +9,7 @@ import { log } from './log.ts';
 import { authorizeUrl, createAttempts, identify, type Provider } from './oauth.ts';
 import { isAllowedOrigin } from './origin.ts';
 import { createRateLimit } from './rate-limit.ts';
+import { isAcceptableName } from './speech.ts';
 
 const MAX_BODY_BYTES = 1024;
 const STATE_COOKIE = 'oauth_state';
@@ -128,7 +129,7 @@ export function createAuth({
     const accountId = session ? await store.account(session) : null;
     if (!accountId) return sendJson(response, 401, { error: 'unauthorized' });
     const name = parseName(await readName(request));
-    if (!name) return sendJson(response, 400, { error: 'invalid_name' });
+    if (!name || !isAcceptableName(name)) return sendJson(response, 400, { error: 'invalid_name' });
     const result = await create(accountId, name);
     if (result === 'created') return sendJson(response, 201, { name });
     sendJson(response, 409, { error: result });

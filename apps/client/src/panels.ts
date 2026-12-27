@@ -13,7 +13,8 @@ import { type Held, REPORT_REASONS, type ReportReason } from '@rpg/protocol';
 import { INVENTORY_SIZE, levelAt, STYLES } from '@rpg/rules';
 import type { TextKey } from './i18n.ts';
 import { iconOf } from './icons.ts';
-import { isKnownStep, isStepDone, journal } from './journal.ts';
+import { isKnownStep, isStepDone, journal, stepOf } from './journal.ts';
+import { fillMeter } from './names.ts';
 import type { Order, Orders } from './orders.ts';
 import { countOf, describeActivity, skillRows } from './skills-panel.ts';
 import { openTrade } from './trade-window.ts';
@@ -49,6 +50,8 @@ export class Panels {
   private readonly counter = byId('counter');
   private readonly menu = byId('menu');
   private amount = 1;
+  /** What the amount was chosen for: it does not go along to the next window. */
+  private amountFor: string | null = null;
   private drawn = -1;
   /** Waiting for the way back to town. */
   private wasDead = false;
@@ -76,6 +79,9 @@ export class Panels {
     this.countDown();
     if (state.revision === this.drawn) return;
     this.drawn = state.revision;
+    const window = openTrade(state) ? 'trade' : state.window;
+    if (window !== this.amountFor) this.amount = 1;
+    this.amountFor = window;
     this.drawInventory();
     this.drawEquipment();
     this.drawCounter();
@@ -114,7 +120,7 @@ export class Panels {
     const bar = byId('health') as HTMLMeterElement;
     bar.ariaLabel = text('health');
     bar.max = Math.max(1, max);
-    bar.value = now;
+    fillMeter(bar, now);
     byId('health-text').textContent = `${now} / ${max}`;
     byId('styles').ariaLabel = text('styles');
     update(
@@ -169,6 +175,9 @@ export class Panels {
     notice.hidden = !dead;
     if (dead) notice.textContent = text('dead');
     else if (this.wasDead) toast(text(state.graves.length > 0 ? 'died.grave' : 'died.nothing'), 12_000);
+    if (state.fellAway)
+      toast(text(state.graves.length > 0 ? 'died.away_grave' : 'died.away_nothing'), 15_000);
+    state.fellAway = false;
     this.wasDead = dead;
   }
 
@@ -371,7 +380,7 @@ export class Panels {
       const tag = create('span', String(price));
       tag.className = 'price';
       row.append(button, create('span', this.options.contentText(`item.${item}`)), tag);
-      return row;
+      return wholeRow(row);
     });
   }
 
@@ -390,14 +399,28 @@ export class Panels {
         answer.type = 'button';
         answer.className = 'answer';
         answer.disabled = progress !== undefined && !isStepDone(id, state);
-        answer.onclick = () => orders.queue({ action: 'quest', quest: id });
+        answer.onclick = () => {
+          orders.queue({ action: 'quest', quest: id });
+          // Where it says what to do next; the last time, there is a reward to look at instead.
+          if (progress?.step !== quests[id]?.steps.at(-1)?.id) byId('journal-tab').click();
+        };
         return [title, speech, answer];
       });
   }
 
   private makeable(station: string): HTMLElement[] {
     const { state, contentText } = this.options;
-    const made = Object.entries(recipes).filter(([, recipe]) => recipe.station === station);
+    const wanted = new Set(
+      state.quests
+        .map(({ quest }) => stepOf(quest, state))
+        .map((step) => step?.kind === 'deliver' && step.item),
+    );
+    // What somebody is waiting for, and then from the easiest.
+    const made = Object.entries(recipes)
+      .filter(([, recipe]) => recipe.station === station)
+      .sort(
+        ([, a], [, b]) => Number(wanted.has(b.product)) - Number(wanted.has(a.product)) || a.level - b.level,
+      );
     return made.map(([id, { skill, level, tool, materials, product }]) => {
       const button = this.space(
         { slot: 0, item: product, quantity: 1 },
@@ -424,7 +447,7 @@ export class Panels {
       const row = create('div');
       row.className = parts.every(({ met }) => met) ? '' : 'out-of-reach';
       row.append(button, what);
-      return row;
+      return wholeRow(row);
     });
   }
 
@@ -573,6 +596,22 @@ function takeHandlers(present: Element, next: Element): void {
     const { onclick, oncontextmenu, ondragstart, ondragover, ondrop } = from[index] as HTMLButtonElement;
     Object.assign(button, { onclick, oncontextmenu, ondragstart, ondragover, ondrop });
   });
+}
+
+/** The name and the price are as good a place to click as the picture. */
+function wholeRow(row: HTMLElement): HTMLElement {
+  row.className = `${row.className} pressable`.trim();
+  row.onclick = ({ target }) => {
+    if (!(target as Element).closest('button')) row.querySelector('button')?.click();
+  };
+  row.oncontextmenu = (event) => {
+    if ((event.target as Element).closest('button')) return;
+    event.preventDefault();
+    row
+      .querySelector('button')
+      ?.dispatchEvent(new MouseEvent('contextmenu', { bubbles: false, cancelable: true }));
+  };
+  return row;
 }
 
 function byId(id: string): HTMLElement {

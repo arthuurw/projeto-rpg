@@ -41,6 +41,7 @@ document.documentElement.lang = language;
 canvas.ariaLabel = text('world');
 minimap.ariaLabel = text('minimap');
 element('tick-label').textContent = text('tick');
+element('hint').textContent = text('hint.walk');
 reload.textContent = text('reload');
 reload.addEventListener('click', () => location.reload());
 const logout = element<HTMLButtonElement>('logout');
@@ -209,6 +210,7 @@ function start(stage: Stage, state: WorldState): Orders {
       drawMinimap(state);
     }
     showMaintenance(state);
+    showFirstStep(state);
     panels.refresh();
     tradeWindow.refresh();
     chat.refresh();
@@ -218,6 +220,18 @@ function start(stage: Stage, state: WorldState): Orders {
   };
   refresh();
   return orders;
+}
+
+/** Where someone who has done nothing yet was when they arrived; the first step puts the hint away. */
+let arrived: Tile | null = null;
+let knowsHow = false;
+
+function showFirstStep({ self, quests, skills }: WorldState): void {
+  if (self && !arrived) arrived = { x: self.x, y: self.y };
+  const hasPlayed = quests.length > 0 || Object.values(skills).some((xp) => xp > 0);
+  knowsHow ||=
+    hasPlayed || (self !== undefined && arrived !== null && (self.x !== arrived.x || self.y !== arrived.y));
+  element('hint').hidden = knowsHow || !self;
 }
 
 function showMaintenance({ maintenanceAt }: WorldState): void {

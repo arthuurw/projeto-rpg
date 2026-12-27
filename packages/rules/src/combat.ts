@@ -22,10 +22,10 @@ export const COMBAT_TICKS = 17;
 /** A point of health comes back each minute. */
 const REGENERATION_TICKS = 100;
 /** How close someone has to come for an aggressive monster to notice. */
-const SIGHT = 5;
+export const SIGHT = 5;
 /** How far from home a monster goes after someone. */
 const LEASH = 10;
-const WANDER = 3;
+export const WANDER = 3;
 const WANDER_CHANCE = 0.06;
 const XP_PER_DAMAGE = 20;
 const VITALITY_XP_PER_DAMAGE = 7;

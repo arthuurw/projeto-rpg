@@ -115,6 +115,8 @@ export interface Player extends Tile {
   combatUntil: number;
   /** Nobody is playing: the character is only waiting for a fight to end. */
   away: boolean;
+  /** They fell and came back while their owner was away, who has not been told yet. */
+  fellAway: boolean;
   /** Trade under way with somebody else. */
   exchange: Exchange | null;
   exchangeEnd: ExchangeEnd | null;
@@ -151,11 +153,12 @@ export interface Snapshot extends Tile {
   health: number | null;
   style: Style;
   quests: Record<string, QuestProgress>;
+  fellAway?: boolean | undefined;
 }
 
 export function createPlayer(
   { id, name }: Pick<Player, 'id' | 'name'>,
-  { x, y, stacks, xp, health, style, quests }: Snapshot,
+  { x, y, stacks, xp, health, style, quests, fellAway = false }: Snapshot,
 ): Player {
   const player: Player = {
     id,
@@ -175,6 +178,7 @@ export function createPlayer(
     attackAt: 0,
     combatUntil: 0,
     away: false,
+    fellAway,
     exchange: null,
     exchangeEnd: null,
     asked: null,
@@ -217,5 +221,6 @@ export function snapshotOf(player: Player): Snapshot {
   const { x, y } = player.rebirth ?? player;
   const xp = { ...player.xp };
   const health = player.rebirth ? maxHealth(xp) : player.health;
-  return { x, y, stacks, xp, health, style: player.style, quests: copyProgress(player.quests) };
+  const fellAway = player.fellAway || (player.away && player.rebirth !== null);
+  return { x, y, stacks, xp, health, style: player.style, quests: copyProgress(player.quests), fellAway };
 }

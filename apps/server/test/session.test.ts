@@ -196,6 +196,7 @@ describe('characters', () => {
     expect(await me()).toEqual({ character: null });
     const bad = await createCharacter(world.url, account, 'Jo');
     expect([bad.status, await bad.json()]).toEqual([400, { error: 'invalid_name' }]);
+    expect((await createCharacter(world.url, account, 'Caralho 2')).status).toBe(400);
     expect((await createCharacter(world.url, account, 'João 2')).status).toBe(201);
     const second = await createCharacter(world.url, account, 'Outro');
     expect([second.status, await second.json()]).toEqual([409, { error: 'has_character' }]);
