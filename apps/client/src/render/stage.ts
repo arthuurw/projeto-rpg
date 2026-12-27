@@ -16,11 +16,13 @@ const MAX_SHADOWS = 256;
 const NAME_HEIGHT = 1.9;
 const ITEM_LABEL_HEIGHT = 0.8;
 /** Body of whoever stands behind each kind of counter. */
-const CLERKS: Partial<Record<Station['kind'], number>> = { bank: 2, shop: 0 };
+const CLERKS: Partial<Record<Station['kind'], number>> = { bank: 2, shop: 0, giver: 3 };
 /** Places to work are only named from this close, in tiles; there are many of them. */
 const NODE_LABEL_REACH = 7;
 /** Seconds a fallen monster stays where it fell. */
 const FALLEN_SECONDS = 2.5;
+/** How far from a monster something behind it still gets the click, in tiles: next to it, but no more. */
+const REACH_BEHIND = 1.5;
 /** Seconds after a blow during which those in it face each other and show their health. */
 const FIGHT_SECONDS = 6;
 const DAMAGE_SECONDS = 1;
@@ -45,6 +47,8 @@ export interface StageTexts {
   resource: (id: string) => string;
   monster: (kind: string) => string;
   grave: string;
+  /** What floats over a counter that has something for the player, if anything. */
+  mark: (station: string) => string | null;
   miss: string;
 }
 
@@ -213,7 +217,11 @@ export class Stage {
       point.set(x, this.terrain.heightAt(x, y), y);
       // Fog hides them by then.
       if (point.distanceTo(this.focus) > 30) continue;
+      const at = point.clone();
       place(id, 'station', texts.station(id), CLERKS[kind] === undefined ? 1.4 : NAME_HEIGHT);
+      const mark = texts.mark(id);
+      point.copy(at);
+      if (mark) place(`mark${id}`, 'mark', mark, NAME_HEIGHT + 0.5);
     }
     for (const { id, resource, x, y } of this.map.nodes) {
       if (Math.hypot(x - this.focus.x, y - this.focus.z) > NODE_LABEL_REACH) continue;
@@ -301,8 +309,19 @@ export class Stage {
     const pointer = new THREE.Vector2(((clientX - left) / width) * 2 - 1, 1 - ((clientY - top) / height) * 2);
     const ray = new THREE.Raycaster();
     ray.setFromCamera(pointer, this.camera);
-    const [hit] = ray.intersectObjects(this.pickable);
-    if (!hit) return null;
+    const hits = ray.intersectObjects(this.pickable);
+    const behind = hits.findIndex(({ object }) => !object.userData.monster);
+    const [first] = hits;
+    if (!first) return null;
+    const next = hits[behind];
+    // What lies at the feet of a monster would be out of reach: around its body there is a lot of target.
+    const isUnder =
+      next?.object instanceof THREE.Sprite &&
+      Math.max(
+        Math.abs(next.object.position.x - first.object.position.x),
+        Math.abs(next.object.position.z - first.object.position.z),
+      ) < REACH_BEHIND;
+    const hit = isUnder ? next : first;
     const { object, point } = hit;
     if (object instanceof THREE.Sprite) return { kind: 'item', id: object.name };
     if (object.userData.station) return { kind: 'station', id: object.name };
@@ -349,6 +368,8 @@ export class Stage {
     this.showSpeech(elapsed);
     for (const [id, character] of this.characters) {
       if (entities.has(id)) continue;
+      // It lies where its loot is, and there is nothing left to attack.
+      this.targets.getObjectByName(id)?.removeFromParent();
       const since = this.fallen.get(id);
       if (since !== undefined && since < FALLEN_SECONDS) {
         this.fallen.set(id, since + elapsed);
@@ -357,7 +378,6 @@ export class Stage {
         continue;
       }
       this.fallen.delete(id);
-      this.targets.getObjectByName(id)?.removeFromParent();
       character.dispose();
       this.scene.remove(character.object);
       this.characters.delete(id);

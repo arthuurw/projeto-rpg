@@ -270,8 +270,8 @@ export function createGame({ map, tickMs, random, recorder, graves = [] }: GameO
 
   function writeDown(departure: Departure): void {
     const { memory, playSession } = departure;
-    const { characterId, stacks, xp, health, style, ledger } = memory;
-    const snapshot = { ...(memory.position as Tile), stacks, xp, health, style };
+    const { characterId, stacks, xp, health, style, quests, ledger } = memory;
+    const snapshot = { ...(memory.position as Tile), stacks, xp, health, style, quests };
     departure.retryTick = Number.POSITIVE_INFINITY;
     const character = { characterId, snapshot, ledger: ledger ?? [] };
     void recorder
@@ -382,6 +382,7 @@ export function createGame({ map, tickMs, random, recorder, graves = [] }: GameO
         style: player.style,
         graves: viewGraves(player),
         asked: viewAsked(player),
+        quests: viewQuests(player),
         ...(isAtBank(player) && { bank: view(player.bank) }),
       },
     });
@@ -406,6 +407,7 @@ export function createGame({ map, tickMs, random, recorder, graves = [] }: GameO
       ...(player.news.has('style') && { style: player.style }),
       ...(player.news.has('graves') && { graves: viewGraves(player) }),
       ...(player.news.has('asked') && { asked: viewAsked(player) }),
+      ...(player.news.has('quests') && { quests: viewQuests(player) }),
       ...(player.news.has('trade') && viewTrade(player)),
     };
     player.news.clear();
@@ -476,8 +478,8 @@ export function createGame({ map, tickMs, random, recorder, graves = [] }: GameO
       const { characterId, name, position, ledger = [], playSession } = arrival;
       const present = takeOver(client, characterId, tab);
       if (present) return present;
-      const { stacks, xp, health, style } = arrival;
-      const snapshot = { ...(position ?? birthTile(map, random)), stacks, xp, health, style };
+      const { stacks, xp, health, style, quests } = arrival;
+      const snapshot = { ...(position ?? birthTile(map, random)), stacks, xp, health, style, quests };
       const session: Session = {
         client,
         player: addPlayer(world, { id: playerIdOf(characterId), name }, snapshot),
@@ -596,6 +598,10 @@ function lookOf(player: Player): Look {
     shield: shown('shield'),
     doing: isDead(player) ? 'dead' : workingAt(player),
   };
+}
+
+function viewQuests({ quests }: Player): NonNullable<PrivateState['quests']> {
+  return Object.entries(quests).map(([quest, progress]) => ({ quest, ...progress }));
 }
 
 function viewAsked({ asked }: Player): PrivateState['asked'] {

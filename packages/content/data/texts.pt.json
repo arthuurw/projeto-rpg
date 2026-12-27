@@ -62,5 +62,18 @@
   "resource.seaweed_bed": "Algas na areia",
   "monster.drowned_deckhand": "Grumete Afogado",
   "monster.drowned_sailor": "Marujo Afogado",
-  "monster.drowned_bosun": "Contramestre Afogado"
+  "monster.drowned_bosun": "Contramestre Afogado",
+  "item.lantern": "Lanterna de cobre",
+  "item.keeper_hood": "Capuz da Faroleira",
+  "station.quiteria": "Quitéria, a faroleira",
+  "quest.last_lamp": "A Última Candeia",
+  "quest.last_lamp.offer": "Você também veio pela luz? Foi a última noite forte que o farol teve. Agora a chama mal passa da janela, e os barcos já não acham o porto. Desci à vila porque sozinha não dou conta. Me ajuda a manter a última candeia acesa?",
+  "quest.last_lamp.lantern": "Se a chama grande falhar, quero uma pequena pronta para o lugar dela. Preciso de uma lanterna de cobre, forjada por mão que tenha pressa de acender. A mina fica na encosta, a nordeste; a bigorna, aqui na praça.",
+  "quest.last_lamp.lantern.journal": "Forje uma lanterna de cobre. Compre picareta e martelo no Armazém do Cais. Pegue 4 minérios de cobre na Mina da Encosta, a nordeste. Na bigorna da praça, faça 2 barras e, com elas, a lanterna. Leve-a a Quitéria.",
+  "quest.last_lamp.meal": "Ela acende de primeira. Vou deixá-la ao lado da escada. Agora, não ria: faz dois dias que não como nada quente. Me traz uma sardinha assada? Toma dez vinténs para a linha de pesca.",
+  "quest.last_lamp.meal.journal": "Leve a Quitéria uma sardinha assada. Compre uma linha de pesca no Armazém do Cais. Pesque sardinhas no Cais Velho, a oeste, e asse no forno da taverna. Algumas queimam: pesque mais de uma.",
+  "quest.last_lamp.courage": "Isso sim é jantar. Falta o que me tira o sono. Os marujos que o mar levou andam subindo pelo charco, atraídos pela luz fraca. Vá até lá e mostre a eles que o farol ainda tem quem o defenda. Três grumetes bastam. Leve comida.",
+  "quest.last_lamp.courage.journal": "Derrote 3 Grumetes Afogados no Charco dos Náufragos, a leste, e volte a Quitéria. Vista o que tiver e leve comida: clique nela para recuperar vida.",
+  "quest.last_lamp.done": "Do alto deu para ver você no charco, com a lanterna acesa aqui ao lado. Enquanto houver gente assim na vila, a última candeia não é a última. O capuz era meu, das noites de vento. Agora é seu.",
+  "quest.last_lamp.done.journal": "Concluída. A candeia de Quitéria segue acesa."
 }

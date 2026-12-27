@@ -94,6 +94,8 @@
   "cooked_seabass": { "value": 18, "heals": 10 },
   "raw_grouper": { "value": 28 },
   "cooked_grouper": { "value": 50, "heals": 18 },
+  "lantern": { "value": 30 },
+  "keeper_hood": { "value": 40, "slot": "head", "armour": 2 },
   "seaweed": { "value": 3 },
   "burnt_fish": { "value": 1 }
 }

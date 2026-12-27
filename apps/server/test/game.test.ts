@@ -87,6 +87,7 @@ function setup(random = () => 0.5) {
         xp: {},
         health: null,
         style: 'attack',
+        quests: {},
         playSession: `play-${tab}`,
         ...arrival,
       },

@@ -175,5 +175,15 @@
     "burnt": "burnt_fish",
     "xp": 105,
     "ticks": 4
+  },
+  "lantern": {
+    "skill": "smithing",
+    "level": 1,
+    "station": "forge",
+    "tool": "hammer",
+    "materials": { "copper_bar": 2 },
+    "product": "lantern",
+    "xp": 28,
+    "ticks": 4
   }
 }

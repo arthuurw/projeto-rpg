@@ -24,6 +24,8 @@ Todo arquivo de arte do jogo aparece aqui, com fonte, autor e licença. Só entr
 | `apps/client/src/assets/icons/pickaxe.svg`           | feito para este projeto                                                                                                 | Projeto RPG  | CC0     |
 | `apps/client/src/assets/icons/plank_shield.svg`      | feito para este projeto                                                                                                 | Projeto RPG  | CC0     |
 | `apps/client/src/assets/icons/wool_cap.svg`          | feito para este projeto                                                                                                 | Projeto RPG  | CC0     |
+| `apps/client/src/assets/icons/keeper_hood.svg`       | feito para este projeto                                                                                                 | Projeto RPG  | CC0     |
+| `apps/client/src/assets/icons/lantern.svg`           | feito para este projeto                                                                                                 | Projeto RPG  | CC0     |
 | `apps/client/src/assets/icons/burnt_fish.svg`        | feito para este projeto                                                                                                 | Projeto RPG  | CC0     |
 | `apps/client/src/assets/icons/cooked_grouper.svg`    | feito para este projeto                                                                                                 | Projeto RPG  | CC0     |
 | `apps/client/src/assets/icons/cooked_sardine.svg`    | feito para este projeto                                                                                                 | Projeto RPG  | CC0     |

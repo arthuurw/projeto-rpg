@@ -6,6 +6,7 @@ import { Chat } from './chat.ts';
 import { type ConnectionStatus, connect, type Socket } from './connection.ts';
 import { enterGame, fetchMe } from './entry.ts';
 import { contentText, pickLanguage, translator } from './i18n.ts';
+import { markFor } from './journal.ts';
 import { createMinimap } from './minimap.ts';
 import { createNames } from './names.ts';
 import { Orders } from './orders.ts';
@@ -129,6 +130,7 @@ function start(stage: Stage, state: WorldState): Orders {
       return `${inLanguage(`monster.${kind}`)} (${text('level')} ${level})`;
     },
     grave: text('grave'),
+    mark: (station: string) => markFor(station, state),
     miss: text('miss'),
   };
 
