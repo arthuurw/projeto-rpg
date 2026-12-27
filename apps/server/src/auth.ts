@@ -1,5 +1,6 @@
 import type { IncomingMessage, ServerResponse } from 'node:http';
 import { parseName } from '@rpg/rules';
+import { readJsonBody } from './body.ts';
 import type { Config } from './config.ts';
 import { readCookie, writeCookie } from './cookies.ts';
 import { SESSION_DAYS, type Store } from './db/accounts.ts';
@@ -11,6 +12,10 @@ import { createRateLimit } from './rate-limit.ts';
 
 const MAX_BODY_BYTES = 1024;
 const STATE_COOKIE = 'oauth_state';
+/** Pages a login may start from, and goes back to. */
+const PAGES = ['/', '/opiniao'] as const;
+type PageOfOurs = (typeof PAGES)[number];
+const pageFrom = (text: string | null) => PAGES.find((page) => page === text) ?? '/';
 
 export interface Auth {
   /** Answers a login, logout or character request; `false` when the path is none of those. */
@@ -58,8 +63,8 @@ export function createAuth({
     response.end();
   }
 
-  function startLogin(response: ServerResponse, provider: Provider): void {
-    const attempt = attempts.start(provider.id);
+  function startLogin(response: ServerResponse, provider: Provider, from: PageOfOurs): void {
+    const attempt = attempts.start(provider.id, from);
     const redirectUri = `${publicUrl()}/auth/${provider.id}/callback`;
     redirect(response, authorizeUrl(provider, redirectUri, attempt), [
       writeCookie(STATE_COOKIE, attempt.state, { maxAge: 600, secure: secure(), path: '/auth' }),
@@ -73,12 +78,14 @@ export function createAuth({
     query: URLSearchParams,
   ): Promise<void> {
     const forget = writeCookie(STATE_COOKIE, '', { maxAge: 0, secure: secure(), path: '/auth' });
+    let from: PageOfOurs = '/';
     const fail = (reason: 'failed' | 'denied' | 'closed') =>
-      redirect(response, `/?login=${reason}`, [forget]);
+      redirect(response, `${from}?login=${reason}`, [forget]);
     const state = query.get('state');
     // The cookie ties the answer to the browser that asked, so nobody can log a visitor into another account.
     if (!state || state !== readCookie(request.headers.cookie, STATE_COOKIE)) return fail('failed');
     const attempt = attempts.take(state);
+    from = pageFrom(attempt?.from ?? null);
     if (attempt?.provider !== provider.id) return fail('failed');
     const code = query.get('code');
     if (!code) return fail(query.get('error') === 'access_denied' ? 'denied' : 'failed');
@@ -102,7 +109,7 @@ export function createAuth({
     }
     const session = await store.openSession(accountId);
     log('info', 'auth.logged_in', { account: accountId, provider: provider.id });
-    redirect(response, '/', [
+    redirect(response, from, [
       forget,
       writeCookie(sessionCookie(), session, { maxAge: SESSION_DAYS * 86_400, secure: secure() }),
     ]);
@@ -169,29 +176,18 @@ export function createAuth({
         else if (login?.[2]) await finishLogin(request, response, provider, url.searchParams);
         else if (request.headers.host !== new URL(publicUrl()).host) {
           // The cookies of this login have to be set on the address the provider sends people back to.
-          redirect(response, `${publicUrl()}${pathname}`);
-        } else startLogin(response, provider);
+          redirect(response, `${publicUrl()}${pathname}${url.search}`);
+        } else startLogin(response, provider, pageFrom(url.searchParams.get('from')));
       }
       return true;
     },
   };
 }
 
-/** The `name` of a small JSON body, or an empty string. */
+/** The `name` in the body, or an empty string. */
 async function readName(request: IncomingMessage): Promise<string> {
-  const chunks: Buffer[] = [];
-  let size = 0;
-  for await (const chunk of request) {
-    size += (chunk as Buffer).length;
-    if (size > MAX_BODY_BYTES) return '';
-    chunks.push(chunk as Buffer);
-  }
-  try {
-    const { name } = JSON.parse(Buffer.concat(chunks).toString()) as { name?: unknown };
-    return typeof name === 'string' ? name : '';
-  } catch {
-    return '';
-  }
+  const body = (await readJsonBody(request, MAX_BODY_BYTES)) as { name?: unknown } | null;
+  return typeof body?.name === 'string' ? body.name : '';
 }
 
 export function sendJson(response: ServerResponse, status: number, body: unknown): void {

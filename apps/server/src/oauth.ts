@@ -36,10 +36,12 @@ const USER_AGENT = 'projeto-rpg';
 export interface Attempt {
   provider: Provider['id'];
   verifier: string;
+  /** Page to go back to. */
+  from: string;
 }
 
 export interface Attempts {
-  start(provider: Provider['id']): { state: string; challenge: string };
+  start(provider: Provider['id'], from?: string): { state: string; challenge: string };
   /** Returns the attempt once; `null` when unknown, used or older than 10 minutes. */
   take(state: string): Attempt | null;
 }
@@ -47,14 +49,14 @@ export interface Attempts {
 export function createAttempts(now: () => number = Date.now): Attempts {
   const pending = new Map<string, Attempt & { expires: number }>();
   return {
-    start(provider) {
+    start(provider, from = '/') {
       const state = randomBytes(16).toString('base64url');
       const verifier = randomBytes(32).toString('base64url');
       for (const [key, { expires }] of pending) {
         if (expires > now() && pending.size < MAX_PENDING) break;
         pending.delete(key);
       }
-      pending.set(state, { provider, verifier, expires: now() + STATE_TTL_MS });
+      pending.set(state, { provider, verifier, from, expires: now() + STATE_TTL_MS });
       return { state, challenge: createHash('sha256').update(verifier).digest('base64url') };
     },
     take(state) {

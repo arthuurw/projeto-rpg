@@ -46,8 +46,11 @@ export class Keeper implements Recorder {
   private readonly state: WrittenState = { versions: new Map(), recorded: new WeakSet() };
 
   private failures = 0;
+  /** Which version of the game people are playing. */
+  private readonly version: string;
 
-  constructor(writer: Writer) {
+  constructor(writer: Writer, version = 'dev') {
+    this.version = version;
     this.writer = writer;
   }
 
@@ -105,7 +108,7 @@ export class Keeper implements Recorder {
   }
 
   startPlaying(playSession: string, characterId: string): void {
-    this.writer.enqueue(startPlaying(playSession, characterId)).catch((error: unknown) => {
+    this.writer.enqueue(startPlaying(playSession, characterId, this.version)).catch((error: unknown) => {
       log('error', 'play_session.not_started', { character: characterId, message: String(error) });
     });
   }

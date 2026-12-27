@@ -116,6 +116,8 @@ export async function deleteAccount(
      ), unplayed AS (
        DELETE FROM play_session USING character c
        WHERE c.id = character_id AND c.account_id = $1 AND ended_at IS NOT NULL
+     ), unopined AS (
+       DELETE FROM feedback WHERE account_id = $1
      ), unsaid AS (
        DELETE FROM chat_message USING character c WHERE c.id = character_id AND c.account_id = $1
      )

@@ -12,6 +12,7 @@
  *   npm run operator -- open entrance | trades
  *   npm run operator -- announce [--minutes 5]
  *   npm run operator -- cancel-announce
+ *   npm run operator -- feedback [--days 30]
  *   npm run operator -- delete-account "Character Name" [--lift-sanctions]
  *
  * Without `--hours` a sanction has no end.
@@ -21,6 +22,7 @@ import pg from 'pg';
 import { deleteAccount } from './db/accounts.ts';
 import { audit } from './db/characters.ts';
 import type { Database } from './db/database.ts';
+import { reportedAnswers } from './db/feedback.ts';
 import { type AccountTarget, lift, recentReports, type SanctionKind, sanction } from './db/moderation.ts';
 import { planMaintenance, SWITCHES, type SwitchName, turn } from './db/operation.ts';
 
@@ -29,7 +31,7 @@ type Queryable = Pick<Database, 'query'>;
 const { values, positionals } = parseArgs({
   options: {
     account: { type: 'string' },
-    days: { type: 'string', default: '7' },
+    days: { type: 'string' },
     hours: { type: 'string' },
     minutes: { type: 'string', default: '5' },
     'lift-sanctions': { type: 'boolean', default: false },
@@ -50,6 +52,7 @@ const ABOUT_SOMEONE: Record<string, (database: Queryable, who: AccountTarget) =>
 };
 const ABOUT_EVERYONE: Record<string, (database: Queryable) => Promise<boolean>> = {
   audit: compare,
+  feedback: reportFeedback,
   reports: listReports,
   announce: (database) => announce(database, Number(values.minutes)),
   'cancel-announce': (database) => announce(database, null),
@@ -76,7 +79,7 @@ const numbers = [values.days, values.hours, values.minutes].every(
 );
 if (!run || extra.length > 0 || !numbers) {
   console.error(
-    `usage: npm run operator -- audit | reports [--days 7]
+    `usage: npm run operator -- audit | reports [--days 7] | feedback [--days 30]
   | close | open  entrance | trades
   | announce [--minutes 5] | cancel-announce
   | mute | unmute | ban | unban | delete-account  "<name>" or --account <provider>:<id>
@@ -98,6 +101,12 @@ function targetFrom(account: string | undefined, character: string | undefined):
   const [provider, providerId] = account?.split(':') ?? [];
   if (provider && providerId) return { provider, providerId };
   return character ? { name: character } : null;
+}
+
+async function reportFeedback(database: Queryable): Promise<boolean> {
+  const days = Number(values.days ?? 30);
+  process.stdout.write(renderReport(await reportedAnswers(database, days), days));
+  return true;
 }
 
 async function flip(database: Queryable, which: SwitchName, off: boolean): Promise<boolean> {
