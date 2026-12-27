@@ -120,6 +120,10 @@ describe('the world', () => {
       .filter((index) => !seen.has(index))
       .map((i) => [i % size, Math.floor(i / size)]);
     expect(stranded).toEqual([]);
+    for (const { id, x, y } of [...worldMap.nodes, ...worldMap.stations]) {
+      const beside = [-1, 0, 1].some((dx) => [-1, 0, 1].some((dy) => seen.has((y + dy) * size + x + dx)));
+      expect([id, beside]).toEqual([id, true]);
+    }
     const reached = new Set([...seen].map((i) => worldMap.regionAt(i % size, Math.floor(i / size)).id));
     expect([...reached].sort()).toEqual([
       'cais_velho',
