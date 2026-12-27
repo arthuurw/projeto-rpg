@@ -21,7 +21,10 @@ test('the page connects, follows the tick and survives a restart', async ({ page
 
 test('a page of another version asks for a reload', async ({ page }) => {
   const server = await startGame();
-  await enterAsNewcomer(page, server.url);
+  // The account is made in another tab, so that no earlier page is around to take the route below.
+  const setup = await page.context().newPage();
+  await enterAsNewcomer(setup, server.url);
+  await setup.close();
   let connections = 0;
   await page.routeWebSocket('**/ws', (socket) => {
     connections += 1;
@@ -33,7 +36,8 @@ test('a page of another version asks for a reload', async ({ page }) => {
     socket.onMessage(() => upstream.send('{"type":"hello","protocol":999}'));
   });
   await page.goto(server.url);
-  await expect(page.getByText('Recarregue a página para continuar.')).toBeVisible();
+  // The world has to load before the page says hello, which takes long in software rendering.
+  await expect(page.getByText('Recarregue a página para continuar.')).toBeVisible({ timeout: 30_000 });
   await page.waitForTimeout(1500);
   expect(connections).toBe(1);
 
