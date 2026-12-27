@@ -38,6 +38,10 @@ function recorderByHand() {
     writes,
     started,
     keepsUp: true,
+    extended: [] as Array<{ id: string; lastsMs: number }>,
+    extendGraves(graves: ReadonlyArray<{ id: string; lastsMs: number }>) {
+      this.extended.push(...graves);
+    },
     startPlaying: (playSession: string) => started.push(playSession),
     write: (request: WriteRequest) =>
       new Promise<WriteOutcome>((resolve) => {
@@ -639,9 +643,50 @@ describe('things changing hands', () => {
         you: { health: { now: 10, max: 10 }, graves: [{ x: 30, y: 30, items: [{ item: 'coin' }] }] },
       });
       const { you } = a.last() as { you: { graves: Array<{ expiresAt: number }> } };
-      expect(you.graves[0]?.expiresAt).toBe(1501);
+      expect(you.graves[0]?.expiresAt).toBe(1502);
       expect(b.last()).toMatchObject({ leave: ['p1'] });
       expect(b.messages.some((message) => 'you' in message && message.you?.graves?.length)).toBe(false);
+    });
+
+    it('starts the 15 minutes when it is written, and gives back, also in the database, those lost to an outage', async () => {
+      const { a, run, writes, recorder } = doomed();
+      run();
+      recorder.keepsUp = false;
+      run(1600);
+      recorder.keepsUp = true;
+      await writes[0]?.answer('written');
+      run();
+      const expiresAt = () => {
+        const told = a.messages.flatMap((message) => ('you' in message ? (message.you?.graves ?? []) : []));
+        return told.at(-1)?.expiresAt;
+      };
+      expect(expiresAt()).toBe(1601 + 1500);
+      expect(recorder.extended).toEqual([]);
+
+      run(98);
+      recorder.keepsUp = false;
+      run(1000);
+      recorder.keepsUp = true;
+      run();
+      expect(expiresAt()).toBe(1601 + 1500 + 1000);
+      expect(recorder.extended).toMatchObject([{ lastsMs: (1500 - 100) * 600 }]);
+      run(5);
+      expect(recorder.extended).toHaveLength(1);
+      expect(writes.filter(({ change }) => change?.ledger[0]?.reason === 'grave_expired')).toEqual([]);
+    });
+
+    it('is noticed even with nothing to lose', () => {
+      const { join, run } = setup(() => 0);
+      const a = join('a', { position: { x: 30, y: 30 }, health: 0 });
+      run();
+      expect(a.last()).toMatchObject({ type: 'tick' });
+      a.act(1, { action: 'walk', target: { x: 20, y: 20 } });
+      expect(a.messages[0]).toMatchObject({ you: { health: { now: 0, max: 10 } } });
+      run();
+      expect(a.last()).toMatchObject({
+        enter: [{ id: 'p1', x: 8, y: 8 }],
+        you: { health: { now: 10, max: 10 } },
+      });
     });
 
     it('is not escaped by leaving, and stopping leaves it to be seen to later', async () => {

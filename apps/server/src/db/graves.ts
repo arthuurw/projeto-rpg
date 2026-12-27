@@ -39,6 +39,20 @@ export async function writeGrave(client: pg.ClientBase, grave: GraveWrite): Prom
   );
 }
 
+/** Makes each of them last at least this long from now on. Safe to repeat. */
+export function extendGraves(graves: ReadonlyArray<Pick<GraveWrite, 'id' | 'lastsMs'>>): Job<null> {
+  return {
+    async run(client) {
+      await client.query(
+        `UPDATE grave SET expires_at = greatest(expires_at, now() + lasts * interval '1 millisecond')
+         FROM unnest($1::uuid[], $2::bigint[]) AS given (grave_id, lasts) WHERE id = grave_id`,
+        [graves.map(({ id }) => id), graves.map(({ lastsMs }) => lastsMs)],
+      );
+      return null;
+    },
+  };
+}
+
 /** Says that the server is in operation now. Safe to repeat. */
 export const markSeen: Job<null> = {
   async run(client) {

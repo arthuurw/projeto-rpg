@@ -128,6 +128,24 @@ describe('graves', () => {
     expect(await minutesLeft()).toBeLessThan(11);
   }, 30_000);
 
+  it('keep, through a restart, the time given back after an outage of the database', async () => {
+    await enter(world.url, await dying());
+    await eventually(async () => expect(await buried()).toHaveLength(2));
+    await world.server.stop();
+    const [grave] = await database.query<{ id: string }>('SELECT id FROM grave');
+    // As it is after an outage of 16 minutes that the running server gave back in its memory.
+    await database.query("UPDATE grave SET expires_at = now() - interval '1 minute'");
+    const writer = await Writer.open({ connectionString: world.database.url, onLost() {} });
+    const keeper = new Keeper(writer);
+    keeper.extendGraves([{ id: grave?.id ?? '', lastsMs: 14 * 60_000 }]);
+    keeper.extendGraves([{ id: grave?.id ?? '', lastsMs: 60_000 }]);
+    await keeper.markSeen();
+    const [resumed] = await keeper.resumeGraves();
+    expect(resumed?.lastsMs).toBeGreaterThan(13 * 60_000);
+    expect(resumed?.lastsMs).toBeLessThan(15 * 60_000);
+    await writer.close(1000);
+  }, 30_000);
+
   it('go away on time even if their owner is not there, on the books', async () => {
     const ana = await enter(world.url, await dying());
     await eventually(() => expect(ana.graves()).toHaveLength(1));

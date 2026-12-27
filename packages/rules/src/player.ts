@@ -94,6 +94,8 @@ export interface Player extends Tile {
   combatUntil: number;
   /** Nobody is playing: the character is only waiting for a fight to end. */
   away: boolean;
+  /** Down, with nothing to lose; back up on the next tick. */
+  fallen: boolean;
   /** Where a death on its way to be written down ends. */
   rebirth: Tile | null;
   /** Not before this tick, after a death could not be written down. */
@@ -145,6 +147,7 @@ export function createPlayer(
     attackAt: 0,
     combatUntil: 0,
     away: false,
+    fallen: false,
     rebirth: null,
     retryDeathAt: 0,
     reborn: false,

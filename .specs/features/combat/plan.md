@@ -3,7 +3,7 @@
 **Approved**: plano não apresentado ao dono. A construção se apoia no `AGENTS.md`, que estende a aprovação do TDD (seção 16, 2026-12-26) ao `plan.md`
 **Settled mid-build:** none
 **Review:** sent at 0c47300
-**Fix pass:**
+**Fix pass:** done - os 15 minutos do túmulo contam da gravação (1); o tempo devolvido por queda do banco também vai para o banco (2); quem cai sem nada a perder fica um tick no chão e é avisado (3); dois testes de Session olhavam o movimento de qualquer um à vista e agora olham só o do próprio personagem
 **Break the plan:** round 1 - critical: 1 - high: 2 - cada item do loot é uma mudança própria, porque o banco aceita uma só retirada por origem (8); o túmulo só abre com o dono em cima dele (19); prazo do túmulo para enquanto o banco não grava, e `seen_at` tem quem o atualize (23)
 
 ## Problem
