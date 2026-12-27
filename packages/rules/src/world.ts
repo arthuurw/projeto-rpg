@@ -169,6 +169,8 @@ export interface TickInput {
   newId: () => string;
   /** False when nothing can be written down for the moment. */
   canChange: boolean;
+  /** True while owners of graves may be kept out of the world: that time does not count. */
+  holdGraves?: boolean;
 }
 
 export interface TickResult {
@@ -231,7 +233,10 @@ export function halt(player: Player): void {
 }
 
 /** Advances the world by one tick. */
-export function runTick(world: World, { actions, random, newId, canChange }: TickInput): TickResult {
+export function runTick(
+  world: World,
+  { actions, random, newId, canChange, holdGraves = false }: TickInput,
+): TickResult {
   world.now += 1;
   for (const item of world.ground.values()) if (world.now >= item.expiresAt) world.ground.delete(item.id);
   for (const [node, returnsAt] of world.spent) if (world.now >= returnsAt) world.spent.delete(node);
@@ -294,7 +299,7 @@ export function runTick(world: World, { actions, random, newId, canChange }: Tic
     monster.target = null;
   }
   buryTheDead(world, { newId, random, changes });
-  expireGraves(world, { newId, changes, canChange });
+  expireGraves(world, { newId, changes, held: holdGraves || !canChange });
   for (const player of order) {
     const seq = player.activity?.seq ?? 0;
     const reason = work(world, player, random);

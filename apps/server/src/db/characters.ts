@@ -230,6 +230,10 @@ export const closeAbandonedPlaySessions: Job<null> = {
       `UPDATE play_session p SET ended_at = greatest(coalesce(c.saved_at, p.started_at), p.started_at)
        FROM character c WHERE c.id = p.character_id AND p.ended_at IS NULL`,
     );
+    await client.query(
+      `DELETE FROM play_session p USING character c, account a
+       WHERE c.id = p.character_id AND a.id = c.account_id AND a.provider = 'deleted'`,
+    );
     return null;
   },
 };

@@ -41,14 +41,20 @@ const CONTENTS = [
 export async function pack(out: string): Promise<string> {
   const changes = await run('git', ['status', '--porcelain']);
   if (changes.trim()) throw new Refusal(`there are changes not committed:\n${changes}`);
+  // In UTC, so that versions sort by when they were made wherever that was.
   const [commit = '', date = ''] = (
-    await run('git', ['log', '-1', '--format=%h %cd', '--date=format:%Y%m%d%H%M'])
+    await run('git', ['log', '-1', '--format=%h %cd', '--date=format-local:%Y%m%d%H%M'], {
+      env: { TZ: 'UTC' },
+    })
   )
     .trim()
     .split(' ');
   const version = `${date}-${commit}`;
   await run('npm', ['run', 'build']);
+  return assemble(version, out);
+}
 
+export async function assemble(version: string, out: string): Promise<string> {
   const folder = await mkdtemp(join(tmpdir(), 'rpg-package-'));
   try {
     const root = join(folder, version);

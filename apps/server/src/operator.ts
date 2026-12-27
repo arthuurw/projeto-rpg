@@ -115,7 +115,10 @@ async function announce(database: Queryable, minutes: number | null): Promise<bo
 }
 
 async function erase(database: Queryable, who: AccountTarget): Promise<boolean> {
-  const outcome = await deleteAccount(database, who, { liftSanctions: values['lift-sanctions'] });
+  const outcome = await deleteAccount(database, who, {
+    liftSanctions: values['lift-sanctions'],
+    timeZone: process.env.GAME_TIME_ZONE,
+  });
   console.log(
     {
       deleted: 'account deleted; open connections end within 15 s',

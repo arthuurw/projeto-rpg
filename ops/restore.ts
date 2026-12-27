@@ -9,8 +9,17 @@
 import { rm } from 'node:fs/promises';
 import { parseArgs } from 'node:util';
 import { backUp } from './backup.ts';
-import { checkDump, load, requireAudit, tableCount } from './database.ts';
-import { databaseName, isMain, main, Refusal, run, say, setting, withDatabase } from './lib.ts';
+import {
+  afterRestoring,
+  checkDump,
+  type Decisions,
+  decisionsIn,
+  load,
+  requireAudit,
+  tableCount,
+  withoutServer,
+} from './database.ts';
+import { databaseName, isMain, main, Refusal, run, say, setting } from './lib.ts';
 
 export async function restore(file: string, { identity, replace }: { identity?: string; replace?: string }) {
   const databaseUrl = setting('DATABASE_URL');
@@ -18,36 +27,33 @@ export async function restore(file: string, { identity, replace }: { identity?: 
   const readable = file.endsWith('.age') ? await decrypt(file, identity) : file;
   try {
     await checkDump(readable);
-    if ((await tableCount(databaseUrl)) > 0) {
-      if (replace !== name) {
-        throw new Refusal(`${name} is not empty; to erase what it has, repeat its name: --replace ${name}`);
-      }
-      await requireStopped(databaseUrl);
-      say(`what ${name} had is in ${await backUp('before-restore')}`);
+    const isEmpty = (await tableCount(databaseUrl)) === 0;
+    if (!isEmpty && replace !== name) {
+      throw new Refusal(`${name} is not empty; to erase what it has, repeat its name: --replace ${name}`);
     }
-    await load(databaseUrl, readable);
+    await withoutServer(databaseUrl, async () => {
+      let decisions: Decisions | null = null;
+      if (!isEmpty) {
+        say(`what ${name} had is in ${await backUp('before-restore')}`);
+        decisions = await decisionsIn(databaseUrl);
+      }
+      await load(databaseUrl, readable);
+      await afterRestoring(databaseUrl, decisions);
+    });
+    if (isEmpty) say('accounts deleted and sanctions given after this copy was made have to be repeated');
   } finally {
     if (readable !== file) await rm(readable, { force: true });
   }
   await requireAudit(databaseUrl);
   say(`restored ${file} to ${name}, and the ledger matches`);
+  say('nobody can come in yet; when it is time: npm run operator -- open entrance');
 }
 
-async function decrypt(file: string, identity: string | undefined): Promise<string> {
+export async function decrypt(file: string, identity: string | undefined): Promise<string> {
   if (!identity) throw new Refusal(`${file} is encrypted: say where the key is with --identity`);
   const readable = file.replace(/\.age$/, `.${process.pid}`);
   await run('age', ['--decrypt', '--identity', identity, '--output', readable, file]);
   return readable;
-}
-
-/** The server would go on writing what it remembers over what was restored. */
-async function requireStopped(databaseUrl: string): Promise<void> {
-  const { rowCount } = await withDatabase(databaseUrl, (client) =>
-    client.query(
-      "SELECT FROM pg_stat_activity WHERE datname = current_database() AND application_name = 'rpg-writer'",
-    ),
-  );
-  if (rowCount) throw new Refusal('the game is running on this database; stop it first');
 }
 
 if (isMain(import.meta.url)) {

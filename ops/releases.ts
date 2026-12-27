@@ -1,6 +1,16 @@
-import { mkdir, readdir, readlink, rename, rm, symlink } from 'node:fs/promises';
+import { createHash } from 'node:crypto';
+import { mkdir, readdir, readFile, readlink, rename, rm, symlink } from 'node:fs/promises';
 import { basename, join } from 'node:path';
 import { Refusal, run } from './lib.ts';
+
+/** Left beside a package that was tried with bots; it says which bytes were. */
+export const passFor = (file: string) => `${file}.passed`;
+
+export async function digestOf(file: string): Promise<string> {
+  return createHash('sha256')
+    .update(await readFile(file))
+    .digest('hex');
+}
 
 /** Versions kept unpacked, to go back to. */
 const KEPT = 5;

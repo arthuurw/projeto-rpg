@@ -128,9 +128,14 @@ export interface GameOptions {
   recorder: Recorder;
   /** Whether trading is turned off for now. */
   tradesOff?: () => boolean;
+  /** Whether nobody can come into the world for now. */
+  entranceClosed?: () => boolean;
   /** What was left behind before the server started. */
   graves?: readonly LoadedGrave[];
 }
+
+/** Between writes of the time given back to graves while the entrance is closed. */
+const EXTENSION_TICKS = 50;
 
 /** What moves a trade forward; leaving one is always possible. */
 const TRADING: ReadonlySet<Intent['action']> = new Set(['trade', 'offer', 'confirm']);
@@ -150,6 +155,7 @@ export function createGame({
   random,
   recorder,
   tradesOff = () => false,
+  entranceClosed = () => false,
   graves = [],
 }: GameOptions): Game {
   const world = createWorld(map);
@@ -187,6 +193,8 @@ export function createGame({
   /** The time given back while nothing could be written goes to the database as soon as it can. */
   function writeExtensions(): void {
     if (!recorder.keepsUp) return;
+    // It goes on for as long as the entrance is closed: once in a while is enough.
+    if (entranceClosed() && !whenDrained && world.now % EXTENSION_TICKS !== 0) return;
     const extended = [...world.graves.values()].filter((grave) => grave.extended);
     if (extended.length === 0) return;
     for (const grave of extended) grave.extended = false;
@@ -568,6 +576,7 @@ export function createGame({
         random,
         newId: randomUUID,
         canChange: recorder.keepsUp,
+        holdGraves: entranceClosed(),
       });
       for (const change of changes) write(change);
       count({ hits });
@@ -607,6 +616,7 @@ export function createGame({
     drained() {
       return new Promise((resolve) => {
         whenDrained = resolve;
+        writeExtensions();
         for (const departure of leaving.values()) if (departure.refusals > 0) writeDown(departure);
         // Nothing goes on in the world any more, so there is no fight to wait for.
         for (const session of [...sessions.values()])

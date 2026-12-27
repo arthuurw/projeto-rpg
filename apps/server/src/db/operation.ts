@@ -1,6 +1,33 @@
 import { COIN } from '@rpg/content';
 import type { Database } from './database.ts';
 
+/** Where a day begins and ends when nobody says otherwise: where the players are. */
+export const DEFAULT_TIME_ZONE = 'America/Sao_Paulo';
+
+/**
+ * For a `WITH`: `people`, with the first day each account played, on how many days of its second week it
+ * did, and whether it did on the seventh day after the first; and `today`. A session that goes past
+ * midnight counts for both days.
+ */
+export function returns(which: string, timeZone: '$1' | '$2'): string {
+  return `played AS (
+       SELECT DISTINCT character_id AS who, generate_series(
+         (started_at AT TIME ZONE ${timeZone})::date,
+         (coalesce(ended_at, now()) AT TIME ZONE ${timeZone})::date, '1 day'
+       )::date AS day
+       FROM play_session JOIN character ON character.id = character_id
+         JOIN account ON account.id = character.account_id
+       WHERE ${which}
+     ), since AS (
+       SELECT who, day, day - min(day) OVER (PARTITION BY who) AS nth FROM played
+     ), people AS (
+       SELECT who, min(day) AS first,
+         count(*) FILTER (WHERE nth BETWEEN 7 AND 13) AS second_week,
+         bool_or(nth = 7) AS seventh
+       FROM since GROUP BY who
+     ), today AS (SELECT (now() AT TIME ZONE ${timeZone})::date AS day)`;
+}
+
 type Queryable = Pick<Database, 'query'>;
 
 export const SWITCHES = ['entrance', 'trades'] as const;
@@ -89,9 +116,9 @@ export interface GameNumbers {
   }>;
   deaths: Array<{ key: string; value: number }>;
   skills: Array<{ key: string; value: number }>;
-  /** Of accounts whose second week is over or under way, how many played on each number of days of it. */
+  /** Of accounts whose second week has begun, or that left for good, how many played on three days of it. */
   secondWeek: { accounts: number; playedOnThreeDays: number };
-  /** Of accounts whose seventh day after the first is over, how many played on it. */
+  /** Of accounts whose seventh day after the first is over, or that left for good, how many played on it. */
   seventhDay: { accounts: number; returned: number };
 }
 
@@ -120,26 +147,22 @@ export async function gameNumbers(database: Queryable, timeZone: string): Promis
       [kind, timeZone],
     );
   const [deaths, skills] = [await totals('death'), await totals('skill_seconds')];
-  // A session that goes past midnight counts for both days.
   const { rows } = await database.query<Record<'second' | 'three' | 'seventh' | 'returned', string>>(
-    `WITH played AS (
-       SELECT DISTINCT character_id AS who, generate_series(
-         (started_at AT TIME ZONE $1)::date, (coalesce(ended_at, now()) AT TIME ZONE $1)::date, '1 day'
-       )::date AS day
-       FROM play_session
-     ), since AS (
-       SELECT who, day, day - min(day) OVER (PARTITION BY who) AS nth FROM played
-     ), people AS (
-       SELECT who, min(day) AS first,
-         count(*) FILTER (WHERE nth BETWEEN 7 AND 13) AS second_week,
-         bool_or(nth = 7) AS seventh
-       FROM since GROUP BY who
-     ), today AS (SELECT (now() AT TIME ZONE $1)::date AS day)
-     SELECT count(*) FILTER (WHERE day - first >= 7) AS second,
-       count(*) FILTER (WHERE second_week >= 3) AS three,
-       count(*) FILTER (WHERE day - first > 7) AS seventh,
-       count(*) FILTER (WHERE day - first > 7 AND seventh) AS returned
-     FROM people, today`,
+    `WITH ${returns("provider <> 'deleted'", '$1')}, gone AS (
+       SELECT coalesce(sum(value) FILTER (WHERE key = 'accounts'), 0) AS accounts,
+         coalesce(sum(value) FILTER (WHERE key = 'three_days'), 0) AS three_days,
+         coalesce(sum(value) FILTER (WHERE key = 'seventh_day'), 0) AS seventh_day
+       FROM daily_stat WHERE kind = 'gone'
+     ), staying AS (
+       SELECT count(*) FILTER (WHERE day - first >= 7) AS second,
+         count(*) FILTER (WHERE second_week >= 3) AS three,
+         count(*) FILTER (WHERE day - first > 7) AS seventh,
+         count(*) FILTER (WHERE day - first > 7 AND seventh) AS returned
+       FROM people, today
+     )
+     SELECT second + accounts AS second, three + three_days AS three,
+       seventh + accounts AS seventh, returned + seventh_day AS returned
+     FROM staying, gone`,
     [timeZone],
   );
   const [row] = rows;

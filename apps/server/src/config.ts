@@ -1,5 +1,6 @@
 import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
+import { DEFAULT_TIME_ZONE } from './db/operation.ts';
 import { PROVIDER_ENDPOINTS, type Provider } from './oauth.ts';
 
 export interface Config {
@@ -51,7 +52,7 @@ export function readConfig(env: NodeJS.ProcessEnv): Config {
     opsPort: env.OPS_PORT ? Number(env.OPS_PORT) : null,
     alertWebhook: env.ALERT_WEBHOOK_URL || null,
     backupDir: env.BACKUP_DIR || null,
-    timeZone: timeZone(env.GAME_TIME_ZONE ?? 'America/Sao_Paulo'),
+    timeZone: timeZone(env.GAME_TIME_ZONE ?? DEFAULT_TIME_ZONE),
   };
 }
 

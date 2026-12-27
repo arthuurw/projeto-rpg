@@ -7,12 +7,12 @@
  * TEST_DATABASE_URL, a PostgreSQL server where a database can be created and dropped; never the real one.
  */
 import { spawn } from 'node:child_process';
-import { mkdtemp, rm } from 'node:fs/promises';
+import { mkdtemp, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { parseArgs } from 'node:util';
 import { isMain, main, Refusal, say } from './lib.ts';
-import { Releases } from './releases.ts';
+import { digestOf, passFor, Releases } from './releases.ts';
 
 export async function stage(file: string, minutes: number, bots: number): Promise<void> {
   const home = await mkdtemp(join(tmpdir(), 'rpg-stage-'));
@@ -27,6 +27,7 @@ export async function stage(file: string, minutes: number, bots: number): Promis
     );
     const code = await new Promise((resolve) => child.once('exit', resolve));
     if (code !== 0) throw new Refusal(`${version} did not pass`);
+    await writeFile(passFor(file), `${await digestOf(file)}\n`);
     say(`${version} passed`);
   } finally {
     await rm(home, { recursive: true, force: true });

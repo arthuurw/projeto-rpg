@@ -4,7 +4,8 @@
  *   node ops/backup.ts
  *
  * DATABASE_URL, BACKUP_DIR; BACKUP_RECIPIENT, an `age` public key; BACKUP_UPLOAD, a line that sends the
- * file named by $FILE somewhere else, such as `rclone copy "$FILE" remote:rpg`.
+ * file named by $FILE somewhere else, such as `rclone copy "$FILE" remote:rpg`; BACKUP_PRUNE, one that
+ * erases there what is older than 14 days, such as `rclone delete --min-age 14d remote:rpg`.
  */
 import { chmod, mkdir, readdir, rm, stat, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
@@ -12,7 +13,7 @@ import { checkDump, dump } from './database.ts';
 import { isMain, main, Refusal, run, runLine, say, setting } from './lib.ts';
 
 export const KEEP_DAYS = 14;
-/** Holds the time of the last copy that went all the way; the server looks at it. */
+/** Holds the time of the last copy that left this machine; the server looks at it, and complains if it is old. */
 export const LAST_SUCCESS = 'last-success';
 
 /** Returns the readable copy, which stays on this machine; only the encrypted one leaves it. */
@@ -34,14 +35,18 @@ export async function backUp(label: string): Promise<string> {
   }
   if (recipient) {
     await run('age', ['--recipient', recipient, '--output', `${file}.age`, file]);
-    if (upload) await runLine(upload, { FILE: `${file}.age` });
   }
-  await writeFile(join(folder, LAST_SUCCESS), new Date().toISOString());
+  if (upload) {
+    await runLine(upload, { FILE: `${file}.age` });
+    if (process.env.BACKUP_PRUNE) await runLine(process.env.BACKUP_PRUNE);
+    await writeFile(join(folder, LAST_SUCCESS), new Date().toISOString());
+  }
   await forgetOld(folder);
-  say(`backup: ${file}${upload ? ', sent' : ''}`);
+  say(`backup: ${file}${upload ? ', sent' : ', only on this machine'}`);
   return file;
 }
 
+/** Only after a new one is good, so that there is always one. */
 async function forgetOld(folder: string): Promise<void> {
   for (const name of await readdir(folder)) {
     if (!/\.dump(\.age)?$/.test(name)) continue;

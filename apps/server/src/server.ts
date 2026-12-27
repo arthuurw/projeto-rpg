@@ -505,6 +505,7 @@ export function createGameServer(
         random: Math.random,
         recorder: keeper,
         tradesOff: () => orders.off.has('trades'),
+        entranceClosed: () => orders.off.has('entrance'),
         graves,
       });
       auth = createAuth({
