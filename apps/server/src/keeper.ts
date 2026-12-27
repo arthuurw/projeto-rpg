@@ -9,6 +9,7 @@ import {
   type WrittenState,
   writeCharacters,
 } from './db/characters.ts';
+import { type LoadedGrave, markSeen, resumeGraves } from './db/graves.ts';
 import { Refused, type Writer } from './db/writer.ts';
 import { log } from './log.ts';
 
@@ -50,6 +51,18 @@ export class Keeper implements Recorder {
       if (error instanceof Refused) return error.reason as CreateResult;
       throw error;
     }
+  }
+
+  /** Once, before the world starts. */
+  resumeGraves(): Promise<LoadedGrave[]> {
+    return this.writer.enqueue(resumeGraves);
+  }
+
+  /** To be called now and then: time without it counts as time stopped. */
+  async markSeen(): Promise<void> {
+    await this.writer.enqueue(markSeen).catch((error: unknown) => {
+      log('error', 'seen.not_written', { message: String(error) });
+    });
   }
 
   /** Waits for every write asked for before, so it never brings back an older state. */

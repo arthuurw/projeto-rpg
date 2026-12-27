@@ -7,18 +7,18 @@ import {
   type OwnedStack,
   type Snapshot,
   STARTER_KIT,
+  STYLES,
 } from '@rpg/rules';
 import pg from 'pg';
 import { characterIdOf, playerIdOf } from '../ids.ts';
+import { type GraveWrite, writeGrave } from './graves.ts';
 import { type Job, Refused } from './writer.ts';
 
-export interface LoadedCharacter {
+export interface LoadedCharacter extends Omit<Snapshot, 'x' | 'y'> {
   id: string;
   name: string;
   /** Where it was last saved; `null` before the first time in the world. */
   position: { x: number; y: number } | null;
-  stacks: OwnedStack[];
-  xp: Experience;
   version: number;
 }
 
@@ -48,6 +48,8 @@ export interface WriteRequest {
   characters: readonly CharacterWrite[];
   /** The change of hands this is about, if any. */
   change: { id: string; ledger: readonly LedgerLine[] } | null;
+  /** Made, emptied or taken away by the change. */
+  grave: GraveWrite | null;
   /** Stretch of play that ends with this. */
   ended: string | null;
 }
@@ -108,8 +110,12 @@ export function loadCharacter(accountId: string): Job<LoadedCharacter | null> {
         name: string;
         x: number | null;
         y: number | null;
+        health: number | null;
+        combat_style: string;
         version: string;
-      }>('SELECT id, name, x, y, version FROM character WHERE account_id = $1', [accountId]);
+      }>('SELECT id, name, x, y, health, combat_style, version FROM character WHERE account_id = $1', [
+        accountId,
+      ]);
       const row = found.rows[0];
       if (!row) return null;
       const { rows } = await client.query<Omit<OwnedStack, 'quantity'> & { quantity: string }>(
@@ -126,6 +132,8 @@ export function loadCharacter(accountId: string): Job<LoadedCharacter | null> {
         position: row.x === null || row.y === null ? null : { x: row.x, y: row.y },
         stacks: rows.map((stack) => ({ ...stack, quantity: Number(stack.quantity) })),
         xp: Object.fromEntries(skills.rows.map(({ skill, xp }) => [skill, Number(xp)])),
+        health: row.health,
+        style: STYLES.find((style) => style === row.combat_style) ?? 'attack',
         version: Number(row.version),
       };
     },
@@ -137,7 +145,7 @@ export function loadCharacter(accountId: string): Job<LoadedCharacter | null> {
  * explain them. `state` is looked at when the job's turn comes, and advances when it is written.
  */
 export function writeCharacters(request: WriteRequest, { versions, recorded }: WrittenState): Job<true> {
-  const { characters, change, ended } = request;
+  const { characters, change, grave, ended } = request;
   /** Version each character had when this started, so that a lost answer can be told from a lost write. */
   let before: number[] = [];
   return {
@@ -145,9 +153,10 @@ export function writeCharacters(request: WriteRequest, { versions, recorded }: W
       before = characters.map(({ characterId }) => versions.get(characterId) ?? 0);
       for (const [index, { characterId, snapshot, ledger }] of characters.entries()) {
         const { rowCount } = await client.query(
-          `UPDATE character SET x = $3, y = $4, version = version + 1, saved_at = now()
+          `UPDATE character SET x = $3, y = $4, health = $5, combat_style = $6, version = version + 1,
+             saved_at = now()
            WHERE id = $1 AND version = $2`,
-          [characterId, before[index], snapshot.x, snapshot.y],
+          [characterId, before[index], snapshot.x, snapshot.y, snapshot.health, snapshot.style],
         );
         if (rowCount !== 1) throw new Refused(STALE);
         await client.query('DELETE FROM item_stack WHERE character_id = $1', [characterId]);
@@ -156,6 +165,7 @@ export function writeCharacters(request: WriteRequest, { versions, recorded }: W
         const missing = ledger.filter((line) => !recorded.has(line));
         await insertLedger(client, randomUUID(), missing);
       }
+      if (grave) await writeGrave(client, grave);
       if (change) await insertLedger(client, change.id, change.ledger);
       if (ended) {
         await client.query('UPDATE play_session SET ended_at = now() WHERE id = $1 AND ended_at IS NULL', [
@@ -166,7 +176,12 @@ export function writeCharacters(request: WriteRequest, { versions, recorded }: W
     },
     async recover(client) {
       const first = characters[0];
-      if (!first) return true;
+      if (!first) {
+        const found = await client.query('SELECT FROM value_ledger WHERE change_id = $1 LIMIT 1', [
+          change?.id,
+        ]);
+        return found.rowCount === 1 ? true : undefined;
+      }
       // All of them advanced together or not at all, so one answers for the rest.
       const { rows } = await client.query<{ version: string }>(
         'SELECT version FROM character WHERE id = $1',
@@ -256,33 +271,46 @@ async function insertLedger(client: pg.ClientBase, changeId: string, lines: read
 }
 
 export interface AuditDifference {
-  characterId: string;
+  owner: 'character' | 'grave';
+  ownerId: string;
   item: string;
-  /** What the character has. */
+  /** What the owner has. */
   held: number;
   /** What came in minus what went out. */
   recorded: number;
 }
 
-/** Compares what every character has with what the ledger says they should (D8). */
+/** Compares what every character and every grave has with what the ledger says they should (D8). */
 export async function audit(client: Pick<pg.ClientBase, 'query'>): Promise<AuditDifference[]> {
   // One statement sees one moment, so the server may go on writing meanwhile.
-  const { rows } = await client.query<{ id: string; item: string; held: string; recorded: string }>(`
+  const { rows } = await client.query<{
+    kind: AuditDifference['owner'];
+    id: string;
+    item: string;
+    held: string;
+    recorded: string;
+  }>(`
     WITH held AS (
-      SELECT character_id::text AS id, item, sum(quantity) AS quantity FROM item_stack GROUP BY 1, 2
-    ), moved AS (
-      SELECT to_id AS id, item, quantity FROM value_ledger WHERE to_kind = 'character'
+      SELECT 'character' AS kind, character_id::text AS id, item, sum(quantity) AS quantity
+      FROM item_stack GROUP BY 2, 3
       UNION ALL
-      SELECT from_id, item, -quantity FROM value_ledger WHERE from_kind = 'character'
+      SELECT 'grave', grave_id::text, item, sum(quantity) FROM grave_item GROUP BY 2, 3
+    ), moved AS (
+      SELECT to_kind AS kind, to_id AS id, item, quantity FROM value_ledger
+      WHERE to_kind IN ('character', 'grave')
+      UNION ALL
+      SELECT from_kind, from_id, item, -quantity FROM value_ledger
+      WHERE from_kind IN ('character', 'grave')
     ), recorded AS (
-      SELECT id, item, sum(quantity) AS quantity FROM moved GROUP BY 1, 2
+      SELECT kind, id, item, sum(quantity) AS quantity FROM moved GROUP BY 1, 2, 3
     )
-    SELECT id, item, coalesce(held.quantity, 0) AS held, coalesce(recorded.quantity, 0) AS recorded
-    FROM held FULL JOIN recorded USING (id, item)
+    SELECT kind, id, item, coalesce(held.quantity, 0) AS held, coalesce(recorded.quantity, 0) AS recorded
+    FROM held FULL JOIN recorded USING (kind, id, item)
     WHERE coalesce(held.quantity, 0) <> coalesce(recorded.quantity, 0)
-    ORDER BY id, item`);
-  return rows.map(({ id, item, held, recorded }) => ({
-    characterId: id,
+    ORDER BY kind, id, item`);
+  return rows.map(({ kind, id, item, held, recorded }) => ({
+    owner: kind,
+    ownerId: id,
     item,
     held: Number(held),
     recorded: Number(recorded),

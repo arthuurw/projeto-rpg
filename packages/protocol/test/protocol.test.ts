@@ -26,6 +26,10 @@ describe('client messages', () => {
     { type: 'intent', seq: 12, action: 'sell', slot: 3, quantity: 1 },
     { type: 'intent', seq: 13, action: 'gather', target: 'copper_vein_1' },
     { type: 'intent', seq: 14, action: 'produce', recipe: 'copper_bar', quantity: 5 },
+    { type: 'intent', seq: 15, action: 'attack', target: 'm1' },
+    { type: 'intent', seq: 16, action: 'style', style: 'defence' },
+    { type: 'intent', seq: 17, action: 'eat', slot: 3 },
+    { type: 'intent', seq: 18, action: 'open_grave', target: '6f1f8a52-6c1e-4f0e-9c80-0f6d3d1f6a11' },
   ];
 
   it.each(messages)('round-trips %o', (message) => {
@@ -84,8 +88,15 @@ describe('server messages', () => {
       enter: [
         { id: 'g1', kind: 'item', x: 1, y: 2, item: 'bread', quantity: 1 },
         { id: 'n1', kind: 'spent', x: 1, y: 2, node: 'copper_vein_1' },
+        { id: 'm1', kind: 'monster', x: 1, y: 2, monster: 'drowned_sailor', health: 24 },
       ],
-      you: { activity: { kind: 'produce', recipe: 'copper_bar', done: 1, total: 5 } },
+      hits: [{ by: 'p1', target: 'm1', damage: 0, health: 24, max: 24 }],
+      you: {
+        activity: { kind: 'produce', recipe: 'copper_bar', done: 1, total: 5 },
+        health: { now: 3, max: 10 },
+        style: 'attack',
+        graves: [{ id: 'x', x: 1, y: 2, expiresAt: 900, items: [{ item: 'coin', quantity: 4 }] }],
+      },
       move: [],
       leave: [],
     },

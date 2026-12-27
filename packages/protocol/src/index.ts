@@ -5,7 +5,7 @@ import { z } from 'zod';
 z.config({ jitless: true });
 
 /** Bumped whenever a client built before the change could no longer play. */
-export const PROTOCOL_VERSION = 5;
+export const PROTOCOL_VERSION = 6;
 
 /** Largest message a client may send, in bytes. */
 export const MAX_CLIENT_MESSAGE_BYTES = 4096;
@@ -54,6 +54,13 @@ const intentSchema = z.discriminatedUnion('action', [
   intent('close', {}),
   /** Walks up to a vein or a shoal and works it until something ends it. */
   intent('gather', { target: id }),
+  /** Goes after a monster until one of the two falls. */
+  intent('attack', { target: id }),
+  /** What fighting trains from now on. */
+  intent('style', { style: z.enum(['attack', 'strength', 'defence']) }),
+  intent('eat', { slot: space }),
+  /** Walks up to a grave of one's own and takes what fits. */
+  intent('open_grave', { target: id }),
   /** At the forge or the oven whose window is open. */
   intent('produce', { recipe: id, quantity }),
   intent('deposit', { slot: space, quantity }),
@@ -64,7 +71,7 @@ const intentSchema = z.discriminatedUnion('action', [
 
 const clientMessageSchema = z.discriminatedUnion('type', [helloSchema, intentSchema]);
 
-/** What others see of someone: what is in their hands, and the skill they are working at. */
+/** What others see of someone: what is in their hands, and the skill they are working at, or `dead`. */
 const lookSchema = z.object({
   weapon: z.string().nullable(),
   shield: z.string().nullable(),
@@ -89,6 +96,14 @@ const entitySchema = z.discriminatedUnion('kind', [
     item: z.string(),
     quantity: count,
   }),
+  z.object({
+    id: z.string(),
+    kind: z.literal('monster'),
+    x: z.int(),
+    y: z.int(),
+    monster: z.string(),
+    health: count,
+  }),
   /** A vein that has nothing to give for now; it leaves the sight when it comes back. */
   z.object({ id: z.string(), kind: z.literal('spent'), x: z.int(), y: z.int(), node: z.string() }),
 ]);
@@ -106,6 +121,15 @@ const activitySchema = z.discriminatedUnion('kind', [
   z.object({ kind: z.literal('produce'), recipe: z.string(), done: count, total: count }),
 ]);
 
+const graveSchema = z.object({
+  id: z.string(),
+  x: z.int(),
+  y: z.int(),
+  /** Tick at which it goes away. */
+  expiresAt: count,
+  items: z.array(z.object({ item: z.string(), quantity: count })),
+});
+
 /** What only the player gets to know; a part that is absent has not changed. */
 const privateSchema = z.object({
   inventory: z.array(heldSchema).optional(),
@@ -116,6 +140,10 @@ const privateSchema = z.object({
   window: z.string().nullable().optional(),
   /** Experience by skill; a skill that is absent has none. */
   skills: z.record(z.string(), count).optional(),
+  health: z.object({ now: count, max: count }).optional(),
+  style: z.string().optional(),
+  /** What the player left where they died, wherever it is. */
+  graves: z.array(graveSchema).optional(),
   /** What they are doing, or `null` once it is over. */
   activity: activitySchema.nullable().optional(),
 });
@@ -135,6 +163,11 @@ const rejectionReasonSchema = z.enum([
   'level_too_low',
   'no_tool',
   'no_materials',
+  /** Somebody else is fighting it. */
+  'in_combat',
+  'dead',
+  'not_hurt',
+  'cannot_eat',
   /** Not a refusal: what was in the oven went wrong. */
   'burnt',
   'not_saved',
@@ -159,6 +192,20 @@ const serverMessageSchema = z.discriminatedUnion('type', [
     /** Tiles each entity went through during the tick, in order. */
     move: z.array(z.object({ id: z.string(), steps: z.array(z.tuple([z.int(), z.int()])).min(1) })),
     leave: z.array(z.string()),
+    /** Blows struck in sight, in order; absent when there are none. */
+    hits: z
+      .array(
+        z.object({
+          by: z.string(),
+          target: z.string(),
+          /** 0 for a miss. */
+          damage: count,
+          /** What the target is left with. */
+          health: count,
+          max: count,
+        }),
+      )
+      .optional(),
     /** Players who look different; absent when nobody does. */
     look: z.array(lookSchema.extend({ id: z.string() })).optional(),
     you: privateSchema.optional(),

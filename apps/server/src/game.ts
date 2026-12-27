@@ -9,12 +9,18 @@ import {
   type Container,
   canSee,
   canSeeItem,
+  createGrave,
   createWorld,
-  type Experience,
+  type Grave,
   type GroundItem,
+  type Hit,
   halt,
+  isDead,
+  isInCombat,
   type LedgerLine,
-  type OwnedStack,
+  type Monster,
+  maxHealth,
+  outcome as outcomeOf,
   type Player,
   type Rejection,
   runTick,
@@ -24,6 +30,7 @@ import {
   workingAt,
 } from '@rpg/rules';
 import type { CharacterWrite } from './db/characters.ts';
+import type { GraveWrite, LoadedGrave } from './db/graves.ts';
 import { characterIdOf, playerIdOf } from './ids.ts';
 import type { Recorder, WriteOutcome } from './keeper.ts';
 import { log } from './log.ts';
@@ -45,13 +52,11 @@ export interface Seat {
 }
 
 /** What the game needs to know about the character entering the world. */
-export interface Arrival {
+export interface Arrival extends Omit<Snapshot, 'x' | 'y'> {
   characterId: string;
   name: string;
   /** Where it was last saved; `null` for someone who has never been in the world. */
   position: { x: number; y: number } | null;
-  stacks: OwnedStack[];
-  xp: Experience;
   /** What happened to those things and is not known to be written down yet. */
   ledger?: readonly LedgerLine[];
   /** Id of the stretch of play that starts now. */
@@ -74,12 +79,14 @@ export interface Game {
 }
 
 interface Session {
-  /** `null` while the character waits, with nobody playing it, for a change of hands to be written down. */
+  /** `null` while the character waits, with nobody playing it, for a fight or a change of hands to end. */
   client: Client | null;
   readonly player: Player;
   readonly characterId: string;
   readonly playSession: string;
   tab: string;
+  /** Tick at which the person was gone. */
+  abandonedTick: number;
   savedTick: number;
   /** A periodic save is on its way; another would only wait behind it. */
   saving: boolean;
@@ -109,22 +116,32 @@ export interface GameOptions {
   tickMs: number;
   random: () => number;
   recorder: Recorder;
+  /** What was left behind before the server started. */
+  graves?: readonly LoadedGrave[];
 }
 
 /** When stopping there is no later, so a refused exit is tried again this many times on the spot. */
 const LAST_ATTEMPTS = 3;
 
+/** Someone gone in the middle of a fight can be hurt for this long at most. */
+const MOST_LINGERING_MS = 60_000;
+
 /** A crash loses at most this much. */
 const SAVE_EVERY_MS = 30_000;
 
-export function createGame({ map, tickMs, random, recorder }: GameOptions): Game {
+export function createGame({ map, tickMs, random, recorder, graves = [] }: GameOptions): Game {
   const world = createWorld(map);
+  for (const { id, characterId, x, y, lastsMs, stacks } of graves) {
+    const expiresAt = Math.ceil(lastsMs / tickMs);
+    world.graves.set(id, createGrave({ id, owner: playerIdOf(characterId), x, y, expiresAt }, [...stacks]));
+  }
   /** By character: one is in the world at most once (D4). */
   const sessions = new Map<string, Session>();
   /** Characters that left and whose last save is still on its way: until then this is the newest state. */
   const leaving = new Map<string, Departure>();
   /** What the database answered since the last tick. */
   const settlements: Settlement[] = [];
+  const lingeringTicks = Math.floor(MOST_LINGERING_MS / tickMs);
   const saveEveryTicks = Math.floor(SAVE_EVERY_MS / tickMs);
   let currentTick = 0;
   let whenDrained: (() => void) | null = null;
@@ -139,11 +156,17 @@ export function createGame({ map, tickMs, random, recorder }: GameOptions): Game
     player.ledger = player.ledger.filter((line) => !written.has(line));
   }
 
+  /** The grave as it will be if the change under way succeeds. */
+  function writeOfGrave({ id, owner, x, y, expiresAt, contents }: Grave): GraveWrite {
+    const stacks = outcomeOf(contents).flatMap((stack) => stack ?? []);
+    return { id, characterId: characterIdOf(owner), x, y, lastsMs: (expiresAt - world.now) * tickMs, stacks };
+  }
+
   function save(session: Session): void {
     const written = writeOf(session);
     session.savedTick = currentTick;
     session.saving = true;
-    void recorder.write({ characters: [written], change: null, ended: null }).then((outcome) => {
+    void recorder.write({ characters: [written], change: null, grave: null, ended: null }).then((outcome) => {
       session.saving = false;
       if (outcome === 'written') forget(session.player, written);
       if (outcome === 'stale') expel(session);
@@ -155,7 +178,8 @@ export function createGame({ map, tickMs, random, recorder }: GameOptions): Game
     const characters = involved.map(writeOf);
     for (const session of involved) session.savedTick = currentTick;
     const { id, ledger } = change;
-    void recorder.write({ characters, change: { id, ledger }, ended: null }).then((outcome) => {
+    const grave = change.grave && writeOfGrave(change.grave);
+    void recorder.write({ characters, change: { id, ledger }, grave, ended: null }).then((outcome) => {
       if (outcome === 'written') {
         involved.forEach(({ player }, index) => {
           forget(player, characters[index] as CharacterWrite);
@@ -173,7 +197,7 @@ export function createGame({ map, tickMs, random, recorder }: GameOptions): Game
         const session = sessionOf(player);
         if (!session) continue;
         if (outcome === 'stale') expel(session);
-        else if (!session.client) depart(session);
+        else if (!session.client && mayLeave(session)) depart(session);
       }
       for (const rejection of rejections) reject(rejection);
     }
@@ -189,19 +213,32 @@ export function createGame({ map, tickMs, random, recorder }: GameOptions): Game
     return sessions.get(characterIdOf(player.id));
   }
 
-  /** The person is gone; the character goes too, unless something of theirs is still changing hands (D3). */
+  /** The person is gone; the character goes too, as soon as nothing holds it. */
   function abandon(session: Session): void {
     session.client = null;
     session.intent = null;
+    session.abandonedTick = currentTick;
+    session.player.away = true;
     halt(session.player);
-    if (!session.player.change) depart(session);
+    if (mayLeave(session)) depart(session);
+  }
+
+  /**
+   * Not while something of theirs is changing hands (D3), nor to run from a fight or from a death. When the
+   * server is stopping nothing else will happen to them: a death still to be seen to is written as such.
+   */
+  function mayLeave({ player, abandonedTick }: Session): boolean {
+    if (player.change) return false;
+    if (whenDrained) return true;
+    if (isDead(player)) return false;
+    return !isInCombat(world, player) || currentTick - abandonedTick >= lingeringTicks;
   }
 
   function depart(session: Session): void {
     const { characterId, player, playSession } = session;
     remove(session);
-    const { x, y, stacks, xp } = snapshotOf(player);
-    const memory = { characterId, name: player.name, position: { x, y }, stacks, xp, ledger: player.ledger };
+    const { x, y, ...rest } = snapshotOf(player);
+    const memory = { ...rest, characterId, name: player.name, position: { x, y }, ledger: player.ledger };
     const departure = { memory, playSession, refusals: 0, retryTick: Number.POSITIVE_INFINITY };
     leaving.set(characterId, departure);
     writeDown(departure);
@@ -209,26 +246,28 @@ export function createGame({ map, tickMs, random, recorder }: GameOptions): Game
 
   function writeDown(departure: Departure): void {
     const { memory, playSession } = departure;
-    const { characterId, stacks, xp, ledger } = memory;
-    const snapshot = { ...(memory.position as Tile), stacks, xp };
+    const { characterId, stacks, xp, health, style, ledger } = memory;
+    const snapshot = { ...(memory.position as Tile), stacks, xp, health, style };
     departure.retryTick = Number.POSITIVE_INFINITY;
     const character = { characterId, snapshot, ledger: ledger ?? [] };
-    void recorder.write({ characters: [character], change: null, ended: playSession }).then((outcome) => {
-      const back = sessions.get(characterId);
-      if (outcome === 'written' && back) forget(back.player, character);
-      // They came back to a state that turned out to be wrong.
-      if (outcome === 'stale' && back) expel(back);
-      // Whoever came back, or left again since, carries on from this state with the same lines.
-      if (leaving.get(characterId) !== departure) return;
-      if (outcome === 'refused') {
-        departure.refusals += 1;
-        log('error', 'character.exit_refused', { character: characterId, times: departure.refusals });
-        if (!whenDrained) departure.retryTick = currentTick + saveEveryTicks;
-        else if (departure.refusals < LAST_ATTEMPTS) writeDown(departure);
-        else leaving.delete(characterId);
-      } else leaving.delete(characterId);
-      checkDrained();
-    });
+    void recorder
+      .write({ characters: [character], change: null, grave: null, ended: playSession })
+      .then((outcome) => {
+        const back = sessions.get(characterId);
+        if (outcome === 'written' && back) forget(back.player, character);
+        // They came back to a state that turned out to be wrong.
+        if (outcome === 'stale' && back) expel(back);
+        // Whoever came back, or left again since, carries on from this state with the same lines.
+        if (leaving.get(characterId) !== departure) return;
+        if (outcome === 'refused') {
+          departure.refusals += 1;
+          log('error', 'character.exit_refused', { character: characterId, times: departure.refusals });
+          if (!whenDrained) departure.retryTick = currentTick + saveEveryTicks;
+          else if (departure.refusals < LAST_ATTEMPTS) writeDown(departure);
+          else leaving.delete(characterId);
+        } else leaving.delete(characterId);
+        checkDrained();
+      });
   }
 
   /** What is in memory cannot be trusted, so it goes away without being written. */
@@ -270,6 +309,7 @@ export function createGame({ map, tickMs, random, recorder }: GameOptions): Game
     // First the handover: hanging up makes the old connection leave, which must no longer count.
     session.client = client;
     session.tab = tab;
+    session.player.away = false;
     previous?.replaced();
     session.intent = null;
     return seat(session, client);
@@ -282,6 +322,7 @@ export function createGame({ map, tickMs, random, recorder }: GameOptions): Game
         .filter((node) => canSee(viewer, node))
         .map(asSpent),
       ...[...world.players.values()].filter((other) => canSee(viewer, other)),
+      ...[...world.monsters.values()].filter((other) => other.returnsAt === null && canSee(viewer, other)),
       ...[...world.ground.values()].filter((item) => canSeeItem(world, viewer, item)),
     ];
   }
@@ -303,6 +344,9 @@ export function createGame({ map, tickMs, random, recorder }: GameOptions): Game
         window: player.window,
         skills: { ...player.xp },
         activity: viewActivity(player),
+        health: viewHealth(player),
+        style: player.style,
+        graves: viewGraves(player),
         ...(isAtBank(player) && { bank: view(player.bank) }),
       },
     });
@@ -323,9 +367,24 @@ export function createGame({ map, tickMs, random, recorder }: GameOptions): Game
       ...(player.news.has('window') && { window }),
       ...(player.news.has('skills') && { skills: { ...player.xp } }),
       ...(player.news.has('activity') && { activity: viewActivity(player) }),
+      ...(player.news.has('health') && { health: viewHealth(player) }),
+      ...(player.news.has('style') && { style: player.style }),
+      ...(player.news.has('graves') && { graves: viewGraves(player) }),
     };
     player.news.clear();
     return you;
+  }
+
+  function viewGraves({ id: owner }: Player): NonNullable<PrivateState['graves']> {
+    const own = [...world.graves.values()].filter((grave) => grave.owner === owner);
+    return own.map(({ id, x, y, expiresAt, contents }) => ({
+      id,
+      x,
+      y,
+      // The world counts its own ticks; people are told in those of the server.
+      expiresAt: currentTick + Math.max(0, expiresAt - world.now),
+      items: contents.slots.flatMap((stack) => (stack ? [{ ...stack }] : [])),
+    }));
   }
 
   /** What changed around `session` since the last tick, and nothing about anyone out of sight. */
@@ -333,6 +392,8 @@ export function createGame({ map, tickMs, random, recorder }: GameOptions): Game
     session: Session,
     moves: ReadonlyMap<string, ReadonlyArray<{ x: number; y: number }>>,
     changed: ReadonlySet<string>,
+    reborn: ReadonlySet<string>,
+    hits: readonly Hit[],
   ) {
     const visible = visibleTo(session.player);
     const known = session.seen;
@@ -341,7 +402,7 @@ export function createGame({ map, tickMs, random, recorder }: GameOptions): Game
     const look: NonNullable<TickMessage['look']> = [];
     for (const other of visible) {
       const steps = moves.get(other.id);
-      if (!known.has(other.id)) {
+      if (!known.has(other.id) || reborn.has(other.id)) {
         message.enter.push(toEntity(other));
         continue;
       }
@@ -350,6 +411,8 @@ export function createGame({ map, tickMs, random, recorder }: GameOptions): Game
     }
     for (const id of known) if (!session.seen.has(id)) message.leave.push(id);
     if (look.length > 0) message.look = look;
+    const seen = hits.filter(({ by, target }) => known.has(by) || known.has(target));
+    if (seen.length > 0) message.hits = seen;
     const you = news(session.player);
     if (you) message.you = you;
     return message;
@@ -368,16 +431,19 @@ export function createGame({ map, tickMs, random, recorder }: GameOptions): Game
     departed: (characterId) => leaving.get(characterId)?.memory ?? null,
     takeOver,
 
-    join(client, { characterId, name, position, stacks, xp, ledger = [], playSession }, tab) {
+    join(client, arrival, tab) {
+      const { characterId, name, position, ledger = [], playSession } = arrival;
       const present = takeOver(client, characterId, tab);
       if (present) return present;
-      const snapshot: Snapshot = { ...(position ?? birthTile(map, random)), stacks, xp };
+      const { stacks, xp, health, style } = arrival;
+      const snapshot = { ...(position ?? birthTile(map, random)), stacks, xp, health, style };
       const session: Session = {
         client,
         player: addPlayer(world, { id: playerIdOf(characterId), name }, snapshot),
         characterId,
         playSession,
         tab,
+        abandonedTick: 0,
         savedTick: currentTick,
         saving: false,
         intent: null,
@@ -398,7 +464,7 @@ export function createGame({ map, tickMs, random, recorder }: GameOptions): Game
       settleAll();
       const actions = new Map<string, Action & { seq: number }>();
       for (const { player, intent } of sessions.values()) if (intent) actions.set(player.id, intent);
-      const { moves, rejections, changes, postponed } = runTick(world, {
+      const { moves, rejections, changes, postponed, hits } = runTick(world, {
         actions,
         random,
         newId: randomUUID,
@@ -412,15 +478,23 @@ export function createGame({ map, tickMs, random, recorder }: GameOptions): Game
         if (look !== session.look) changed.add(session.player.id);
         session.look = look;
       }
+      const reborn = new Set<string>();
+      for (const player of world.players.values()) {
+        if (player.reborn) reborn.add(player.id);
+        player.reborn = false;
+      }
       for (const session of [...sessions.values()]) {
         const { client, intent, player } = session;
         if (client) {
-          const message = describe(session, moves, changed);
+          const message = describe(session, moves, changed, reborn, hits);
           if (intent && !postponed.has(player.id)) {
             message.ack = intent.seq;
             session.intent = null;
           }
           client.send(message);
+        } else if (mayLeave(session)) {
+          depart(session);
+          continue;
         }
         const due = currentTick - session.savedTick >= saveEveryTicks;
         if (due && !session.saving && !player.change) save(session);
@@ -432,6 +506,9 @@ export function createGame({ map, tickMs, random, recorder }: GameOptions): Game
       return new Promise((resolve) => {
         whenDrained = resolve;
         for (const departure of leaving.values()) if (departure.refusals > 0) writeDown(departure);
+        // Nothing goes on in the world any more, so there is no fight to wait for.
+        for (const session of [...sessions.values()])
+          if (!session.client && mayLeave(session)) depart(session);
         settleAll();
       });
     },
@@ -440,7 +517,7 @@ export function createGame({ map, tickMs, random, recorder }: GameOptions): Game
 
 type Spent = Extract<Entity, { kind: 'spent' }>;
 /** Whatever can be in sight. */
-type Thing = Player | GroundItem | Spent;
+type Thing = Player | Monster | GroundItem | Spent;
 
 function isPlayer(thing: Thing): thing is Player {
   return 'inventory' in thing;
@@ -450,7 +527,15 @@ function asSpent({ id, x, y }: ResourceNode): Spent {
   return { id: `n${id}`, kind: 'spent', x, y, node: id };
 }
 
+function isMonster(thing: Thing): thing is Monster {
+  return 'home' in thing;
+}
+
 function toEntity(thing: Thing): Entity {
+  if (isMonster(thing)) {
+    const { id, kind: monster, x, y, health } = thing;
+    return { id, kind: 'monster', x, y, monster, health };
+  }
   if (!isPlayer(thing) && 'kind' in thing) return thing;
   const { id, x, y } = thing;
   if (isPlayer(thing)) return { id, kind: 'player', x, y, name: thing.name, look: lookOf(thing) };
@@ -463,7 +548,15 @@ function lookOf(player: Player): Look {
     const item = player.equipment.slots[EQUIPMENT_SLOTS.indexOf(slot)]?.item;
     return item && items[item]?.model ? item : null;
   };
-  return { weapon: shown('weapon'), shield: shown('shield'), doing: workingAt(player) };
+  return {
+    weapon: shown('weapon'),
+    shield: shown('shield'),
+    doing: isDead(player) ? 'dead' : workingAt(player),
+  };
+}
+
+function viewHealth({ health, xp }: Player): { now: number; max: number } {
+  return { now: health, max: maxHealth(xp) };
 }
 
 function viewActivity({ activity }: Player): PrivateState['activity'] {
