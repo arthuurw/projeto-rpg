@@ -1,34 +1,27 @@
 import { createServer, type IncomingMessage, type ServerResponse } from 'node:http';
 import type { AddressInfo } from 'node:net';
 import type { Duplex } from 'node:stream';
-import {
-  type ClosingReason,
-  encode,
-  MAX_CLIENT_MESSAGE_BYTES,
-  PROTOCOL_VERSION,
-  parseClientMessage,
-  type ServerMessage,
-} from '@rpg/protocol';
+import { CONTENT_VERSION, worldMap } from '@rpg/content';
+import { type ClientMessage, MAX_CLIENT_MESSAGE_BYTES, PROTOCOL_VERSION } from '@rpg/protocol';
 import { type WebSocket, WebSocketServer } from 'ws';
 import type { Config } from './config.ts';
+import { CLOSE_GOING_AWAY, CLOSE_POLICY, type Connection, openConnection } from './connection.ts';
+import { createGame, type Seat } from './game.ts';
 import { log } from './log.ts';
 import { isAllowedOrigin } from './origin.ts';
 import { sendFile } from './static-files.ts';
 import { createTickLoop } from './tick-loop.ts';
+import { summarize } from './tick-stats.ts';
 
 export const TICK_MS = 600;
-const HELLO_TIMEOUT_MS = 5000;
 const STALLED_AFTER_MS = 3000;
 const HEARTBEAT_MS = 15_000;
-const CLOSE_GRACE_MS = 2000;
-/** A client this far behind is not reading; keeping it would only grow memory. */
-const MAX_BUFFERED_BYTES = 1024 * 1024;
-
-const CLOSE_GOING_AWAY = 1001;
-const CLOSE_POLICY = 1008;
+const TICKS_PER_REPORT = 60_000 / TICK_MS;
 
 const SECURITY_HEADERS = {
-  'content-security-policy': "default-src 'self'; frame-ancestors 'none'; base-uri 'none'; object-src 'none'",
+  // The model loader reads embedded textures through `blob:` addresses it creates itself.
+  'content-security-policy':
+    "default-src 'self'; img-src 'self' blob:; connect-src 'self' blob:; frame-ancestors 'none'; base-uri 'none'; object-src 'none'",
   'referrer-policy': 'same-origin',
   'x-content-type-options': 'nosniff',
 };
@@ -40,8 +33,9 @@ export interface GameServer {
 }
 
 export function createGameServer(config: Config): GameServer {
-  const players = new Set<WebSocket>();
-  const alive = new WeakSet<WebSocket>();
+  const game = createGame({ map: worldMap, tickMs: TICK_MS, random: Math.random });
+  const connections = new Set<Connection>();
+  let durations: number[] = [];
   let stopping = false;
 
   const http = createServer(
@@ -65,20 +59,21 @@ export function createGameServer(config: Config): GameServer {
       return () => clearTimeout(timer);
     },
     onTick: (tick) => {
-      for (const socket of players) send(socket, { type: 'tick', tick });
+      const start = performance.now();
+      game.tick(tick);
+      durations.push(performance.now() - start);
+      if (durations.length >= TICKS_PER_REPORT) report();
     },
   });
 
-  /** Drops connections whose other end vanished without closing, which TCP alone can take minutes to notice. */
+  function report(): void {
+    log('info', 'tick.stats', { players: game.playerCount, missed: loop.missed, ...summarize(durations) });
+    durations = [];
+  }
+
+  /** Finds connections whose other end vanished without closing, which TCP alone can take minutes to notice. */
   const heartbeat = setInterval(() => {
-    for (const socket of sockets.clients) {
-      if (!alive.has(socket)) {
-        socket.terminate();
-        continue;
-      }
-      alive.delete(socket);
-      socket.ping();
-    }
+    for (const connection of connections) connection.checkAlive();
   }, HEARTBEAT_MS);
   heartbeat.unref();
 
@@ -107,35 +102,37 @@ export function createGameServer(config: Config): GameServer {
   });
 
   function accept(socket: WebSocket): void {
-    alive.add(socket);
-    socket.on('pong', () => alive.add(socket));
-    // `ws` closes the socket by itself after an error, such as 1009 for a message over the limit.
-    socket.on('error', (error) => log('warn', 'ws.error', { message: error.message }));
-
-    const helloTimer = setTimeout(() => socket.close(CLOSE_POLICY), HELLO_TIMEOUT_MS);
-    socket.on('close', () => {
-      clearTimeout(helloTimer);
-      players.delete(socket);
+    let seat: Seat | null = null;
+    const connection = openConnection(socket, {
+      onMessage(message) {
+        if (seat) {
+          if (message.type === 'intent') seat.submit(message);
+          else connection.close(CLOSE_POLICY);
+        } else {
+          seat = admit(connection, message);
+        }
+      },
+      onClose() {
+        connections.delete(connection);
+        seat?.leave();
+      },
     });
-    socket.once('message', (data, isBinary) => {
-      clearTimeout(helloTimer);
-      const message = isBinary ? null : parseClientMessage(data.toString());
-      if (!message) return socket.close(CLOSE_POLICY);
-      if (message.protocol !== PROTOCOL_VERSION) return dismiss(socket, 'version_mismatch', CLOSE_POLICY);
-      send(socket, { type: 'welcome', tick: loop.tick, tickMs: TICK_MS });
-      players.add(socket);
-    });
+    connections.add(connection);
   }
 
-  function send(socket: WebSocket, message: ServerMessage): void {
-    if (socket.readyState !== socket.OPEN) return;
-    if (socket.bufferedAmount > MAX_BUFFERED_BYTES) socket.terminate();
-    else socket.send(encode(message));
-  }
-
-  function dismiss(socket: WebSocket, reason: ClosingReason, code: number): void {
-    send(socket, { type: 'closing', reason });
-    socket.close(code);
+  /** Puts the player in the world, or hangs up when the first message does not allow it. */
+  function admit(connection: Connection, message: ClientMessage): Seat | null {
+    if (message.type !== 'hello') {
+      connection.close(CLOSE_POLICY);
+    } else if (message.protocol !== PROTOCOL_VERSION || message.content !== CONTENT_VERSION) {
+      connection.close(CLOSE_POLICY, 'version_mismatch');
+    } else if (!message.tab) {
+      connection.close(CLOSE_POLICY);
+    } else {
+      const replaced = () => connection.close(CLOSE_POLICY, 'session_taken');
+      return game.join({ send: connection.send, replaced }, message.tab);
+    }
+    return null;
   }
 
   return {
@@ -154,16 +151,12 @@ export function createGameServer(config: Config): GameServer {
       stopping = true;
       loop.stop();
       clearInterval(heartbeat);
-      for (const socket of sockets.clients) dismiss(socket, 'maintenance', CLOSE_GOING_AWAY);
-      const kill = setTimeout(() => {
-        for (const socket of sockets.clients) socket.terminate();
-        http.closeAllConnections();
-      }, CLOSE_GRACE_MS);
+      report();
+      for (const connection of connections) connection.close(CLOSE_GOING_AWAY, 'maintenance');
       await new Promise<void>((resolve) => {
         http.close(() => resolve());
-        http.closeIdleConnections();
+        http.closeAllConnections();
       });
-      clearTimeout(kill);
     },
   };
 }

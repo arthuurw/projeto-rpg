@@ -1,0 +1,135 @@
+import { type Browser, type BrowserContext, expect, type Page, test } from '@playwright/test';
+import { type RunningServer, startServer } from '../tools/server-process.ts';
+
+interface Tile {
+  x: number;
+  y: number;
+}
+/** What the page exposes with `?debug`. */
+interface Debug {
+  screenOf(tile: Tile): Tile;
+  state: { selfId: string; self?: Tile; entities: Map<string, Tile> };
+}
+
+let server: RunningServer;
+let contexts: BrowserContext[] = [];
+let errors: string[] = [];
+test.beforeEach(async () => {
+  server = await startServer();
+});
+test.afterEach(async () => {
+  // Every open page keeps drawing, and here the processor does the graphics card's work.
+  await Promise.all(contexts.map((context) => context.close()));
+  contexts = [];
+  // A server that is away on purpose is the only thing worth complaining about in the console.
+  expect(errors.filter((text) => !text.includes('ERR_CONNECTION_REFUSED'))).toEqual([]);
+  errors = [];
+  await server.stop();
+});
+
+/** A separate person, with their own browser session. */
+async function join(browser: Browser): Promise<Page> {
+  const context = await browser.newContext({ locale: 'pt-BR', viewport: { width: 800, height: 600 } });
+  contexts.push(context);
+  const page = await context.newPage();
+  page.on('console', (message) => {
+    if (message.type() === 'error') errors.push(message.text());
+  });
+  page.on('pageerror', (error) => errors.push(error.message));
+  await page.goto(`${server.url}/?debug`);
+  await expect(page.getByText('Conectado', { exact: true })).toBeVisible({ timeout: 30_000 });
+  return page;
+}
+
+const selfTile = (page: Page) =>
+  page.evaluate(() => {
+    const { self } = (Reflect.get(window, 'rpg') as Debug).state;
+    return self ? { x: self.x, y: self.y } : null;
+  });
+
+async function clickTile(page: Page, tile: Tile): Promise<void> {
+  const { x, y } = await page.evaluate((t) => (Reflect.get(window, 'rpg') as Debug).screenOf(t), tile);
+  await page.mouse.click(x, y);
+}
+
+const tilesSeen = (page: Page) =>
+  page.evaluate(() =>
+    [...(Reflect.get(window, 'rpg') as Debug).state.entities].map(([id, { x, y }]) => ({ id, x, y })),
+  );
+
+test('two people walk the same world and see each other', async ({ browser }) => {
+  const ana = await join(browser);
+  const bia = await join(browser);
+  await expect(ana.locator('#region')).toHaveText('Porto Candeia');
+  await expect.poll(async () => (await tilesSeen(ana)).length).toBe(2);
+
+  await clickTile(ana, { x: 41, y: 49 });
+  await expect.poll(() => selfTile(ana), { timeout: 10_000 }).toEqual({ x: 41, y: 49 });
+  await expect
+    .poll(async () => (await tilesSeen(bia)).map(({ x, y }) => ({ x, y })))
+    .toContainEqual({ x: 41, y: 49 });
+
+  await bia.context().close();
+  await expect.poll(async () => (await tilesSeen(ana)).length).toBe(1);
+});
+
+test('a click on a building walks up to it', async ({ browser }) => {
+  const page = await join(browser);
+  await clickTile(page, { x: 45, y: 42 });
+  await expect.poll(() => selfTile(page), { timeout: 10_000 }).toMatchObject({ y: 44 });
+  await page.waitForTimeout(1500);
+  expect(await selfTile(page)).toMatchObject({ y: 44 });
+});
+
+test('the camera turns, zooms, and clicks still land on the right tile', async ({ browser }) => {
+  const page = await join(browser);
+  const mark = () => page.evaluate(() => (Reflect.get(window, 'rpg') as Debug).screenOf({ x: 45, y: 55 }));
+  const start = await mark();
+  await page.mouse.move(500, 300);
+  await page.mouse.down({ button: 'middle' });
+  await page.mouse.move(300, 300, { steps: 5 });
+  await page.mouse.up({ button: 'middle' });
+  await expect.poll(async () => Math.abs((await mark()).x - start.x)).toBeGreaterThan(50);
+  const dragged = await mark();
+  await page.mouse.wheel(0, 600);
+  await expect.poll(async () => Math.abs((await mark()).y - dragged.y)).toBeGreaterThan(5);
+  const zoomed = await mark();
+  await page.keyboard.down('ArrowRight');
+  await page.waitForTimeout(400);
+  await page.keyboard.up('ArrowRight');
+  await expect.poll(async () => Math.abs((await mark()).x - zoomed.x)).toBeGreaterThan(20);
+
+  await clickTile(page, { x: 48, y: 50 });
+  await expect.poll(() => selfTile(page), { timeout: 10_000 }).toEqual({ x: 48, y: 50 });
+});
+
+test('comes back to a clean world after the server restarts', async ({ browser }) => {
+  const page = await join(browser);
+  await server.stop();
+  await expect(page.getByText('Sem conexão. Tentando de novo…')).toBeVisible();
+  await expect(page.locator('#world')).toBeVisible();
+  server = await startServer({ port: server.port });
+  await expect(page.getByText('Conectado', { exact: true })).toBeVisible({ timeout: 15_000 });
+  expect(await tilesSeen(page)).toHaveLength(1);
+});
+
+test('the first load is light and the second reuses the models', async ({ browser }) => {
+  const context = await browser.newContext();
+  contexts.push(context);
+  const page = await context.newPage();
+  const client = await context.newCDPSession(page);
+  await client.send('Network.enable');
+  let bytes = 0;
+  client.on('Network.loadingFinished', ({ encodedDataLength }) => {
+    bytes += encodedDataLength;
+  });
+  await page.goto(server.url);
+  await expect(page.getByText('Conectado', { exact: true })).toBeVisible({ timeout: 30_000 });
+  expect(bytes).toBeGreaterThan(1_000_000);
+  expect(bytes).toBeLessThan(30 * 1024 * 1024);
+
+  bytes = 0;
+  await page.goto(server.url);
+  await expect(page.getByText('Conectado', { exact: true })).toBeVisible({ timeout: 30_000 });
+  expect(bytes).toBeLessThan(50_000);
+});

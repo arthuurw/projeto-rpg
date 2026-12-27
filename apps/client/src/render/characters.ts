@@ -1,0 +1,158 @@
+import * as THREE from 'three';
+import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
+import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
+import { clone } from 'three/addons/utils/SkeletonUtils.js';
+import barbarianUrl from '../assets/models/barbarian.glb?url';
+import knightUrl from '../assets/models/knight.glb?url';
+import mageUrl from '../assets/models/mage.glb?url';
+import motionsUrl from '../assets/models/motions.glb?url';
+import rogueUrl from '../assets/models/rogue.glb?url';
+
+/** The models are about 2.2 units tall; this makes a person fit a door and a tile. */
+const SCALE = 0.72;
+const FADE_SECONDS = 0.15;
+/** Turning speed, as the share of the remaining turn done per second. */
+const TURN_RATE = 14;
+
+export type Pose = 'Idle' | 'Running_A';
+
+export interface CharacterLibrary {
+  create(id: string): Character;
+}
+
+export async function loadCharacters(): Promise<CharacterLibrary> {
+  const loader = new GLTFLoader();
+  const [motions, ...models] = await Promise.all(
+    [motionsUrl, barbarianUrl, knightUrl, mageUrl, rogueUrl].map((url) => loader.loadAsync(url)),
+  );
+  if (!motions) throw new Error('no motions');
+  const clips = new Map(motions.animations.map((clip) => [clip.name, clip]));
+  const bodies = models.map(({ scene }) => mergeBody(scene));
+  return {
+    create(id) {
+      const body = bodies[hash(id) % bodies.length];
+      if (!body) throw new Error('no character models');
+      return new Character(clone(body), clips);
+    },
+  };
+}
+
+export class Character {
+  readonly object = new THREE.Group();
+  private readonly mixer: THREE.AnimationMixer;
+  private readonly clips: ReadonlyMap<string, THREE.AnimationClip>;
+  private action: THREE.AnimationAction | null = null;
+  private pose: Pose | null = null;
+
+  constructor(body: THREE.Object3D, clips: ReadonlyMap<string, THREE.AnimationClip>) {
+    body.scale.setScalar(SCALE);
+    this.object.add(body);
+    this.clips = clips;
+    this.mixer = new THREE.AnimationMixer(body);
+    this.play('Idle');
+  }
+
+  play(pose: Pose): void {
+    if (pose === this.pose) return;
+    const clip = this.clips.get(pose);
+    if (!clip) throw new Error(`no motion called ${pose}`);
+    const next = this.mixer.clipAction(clip).reset().play();
+    if (this.action) next.crossFadeFrom(this.action, FADE_SECONDS, false);
+    this.action = next;
+    this.pose = pose;
+  }
+
+  update(elapsedSeconds: number, heading: number): void {
+    const turn =
+      THREE.MathUtils.euclideanModulo(heading - this.object.rotation.y + Math.PI, Math.PI * 2) - Math.PI;
+    this.object.rotation.y += turn * Math.min(1, TURN_RATE * elapsedSeconds);
+    this.mixer.update(elapsedSeconds);
+  }
+
+  dispose(): void {
+    this.mixer.stopAllAction();
+    this.object.traverse((child) => {
+      if (child instanceof THREE.SkinnedMesh) child.skeleton.dispose();
+    });
+  }
+}
+
+/**
+ * Turns the dozen meshes of a character into one, so that each person costs a single draw call. Hats and
+ * capes hang from a bone instead of being skinned, so their vertices are tied to that bone here.
+ */
+function mergeBody(scene: THREE.Group): THREE.Group {
+  scene.updateMatrixWorld(true);
+  const skinned: THREE.SkinnedMesh[] = [];
+  const rigid: THREE.Mesh[] = [];
+  scene.traverse((child) => {
+    if (child instanceof THREE.SkinnedMesh) skinned.push(child);
+    else if (child instanceof THREE.Mesh) rigid.push(child);
+  });
+  const main = skinned[0];
+  if (!main) throw new Error('character without a body');
+  const { bones, boneInverses } = main.skeleton;
+
+  const parts = skinned.map((mesh) => {
+    if (mesh.skeleton.bones.some((bone, index) => bone !== bones[index]))
+      throw new Error('mismatched skeletons');
+    return cleanGeometry(mesh.geometry);
+  });
+  for (const mesh of rigid) {
+    let bone: THREE.Object3D | null = mesh;
+    const local = new THREE.Matrix4();
+    while (bone && !bones.includes(bone as THREE.Bone)) {
+      local.premultiply(bone.matrix);
+      bone = bone.parent;
+    }
+    const index = bones.indexOf(bone as THREE.Bone);
+    const inverse = boneInverses[index];
+    if (!inverse) throw new Error(`${mesh.name} hangs from no bone`);
+    const geometry = mesh.geometry.clone().applyMatrix4(local.premultiply(inverse.clone().invert()));
+    const vertices = geometry.getAttribute('position').count;
+    const indices = new Uint16Array(vertices * 4);
+    const weights = new Float32Array(vertices * 4);
+    for (let i = 0; i < vertices; i++) {
+      indices[i * 4] = index;
+      weights[i * 4] = 1;
+    }
+    geometry.setAttribute('skinIndex', new THREE.BufferAttribute(indices, 4));
+    geometry.setAttribute('skinWeight', new THREE.BufferAttribute(weights, 4));
+    parts.push(cleanGeometry(geometry));
+  }
+
+  const body = new THREE.SkinnedMesh(mergeGeometries(parts), main.material);
+  body.bind(main.skeleton, main.bindMatrix);
+  // The bounds of the resting pose do not follow the animation; the scene culls people by distance instead.
+  body.frustumCulled = false;
+  main.parent?.add(body);
+  for (const mesh of [...skinned, ...rigid]) mesh.removeFromParent();
+  return scene;
+}
+
+/** Same attributes in the same formats, which merging requires. */
+function cleanGeometry(geometry: THREE.BufferGeometry): THREE.BufferGeometry {
+  const clean = new THREE.BufferGeometry();
+  clean.setIndex(geometry.index);
+  for (const [name, ArrayType] of [
+    ['position', Float32Array],
+    ['normal', Float32Array],
+    ['uv', Float32Array],
+    ['skinIndex', Uint16Array],
+    ['skinWeight', Float32Array],
+  ] as const) {
+    const source = geometry.getAttribute(name);
+    const values = new ArrayType(source.count * source.itemSize);
+    for (let i = 0; i < source.count; i++) {
+      for (let j = 0; j < source.itemSize; j++) values[i * source.itemSize + j] = source.getComponent(i, j);
+    }
+    clean.setAttribute(name, new THREE.BufferAttribute(values, source.itemSize));
+  }
+  return clean;
+}
+
+function hash(text: string): number {
+  let value = 0;
+  for (const char of text) value = (value * 31 + char.charCodeAt(0)) >>> 0;
+  return value;
+}

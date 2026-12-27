@@ -1,0 +1,134 @@
+import { describe, expect, it } from 'vitest';
+import { buildMap, CONTENT_VERSION, contentTexts, type MapData, worldMap } from '../src/index.ts';
+
+const everywhere: MapData['regions'][number] = {
+  id: 'all',
+  danger: false,
+  polygon: [
+    [0, 0],
+    [5, 0],
+    [5, 5],
+    [0, 5],
+  ],
+};
+const base: MapData = {
+  size: 5,
+  fill: 'grass',
+  spawn: { x: 0, y: 0 },
+  regions: [everywhere],
+  shapes: [],
+  objects: [],
+};
+
+describe('building a map', () => {
+  it('paints shapes in order and blocks what cannot be walked', () => {
+    const map = buildMap({
+      ...base,
+      shapes: [
+        {
+          terrain: 'water',
+          polygon: [
+            [1, 1],
+            [4, 1],
+            [4, 4],
+            [1, 4],
+          ],
+        },
+        {
+          terrain: 'plank',
+          line: [
+            [0, 2.5],
+            [5, 2.5],
+          ],
+          width: 1,
+        },
+      ],
+    });
+    const rows = [0, 1, 2, 3, 4].map((y) =>
+      [0, 1, 2, 3, 4].map((x) => (map.isWalkable(x, y) ? '.' : '#')).join(''),
+    );
+    expect(rows).toEqual(['.....', '.###.', '.....', '.###.', '.....']);
+    expect(map.terrainAt(2, 2)).toBe('plank');
+  });
+
+  it('blocks the area of an object and nothing for a decoration', () => {
+    const object = { model: 'crate', rotation: 0, scale: 1 };
+    const map = buildMap({
+      ...base,
+      objects: [
+        { ...object, x: 1, y: 1, size: [2, 1] },
+        { ...object, x: 4, y: 4, size: [0, 0] },
+      ],
+    });
+    expect([map.isWalkable(1, 1), map.isWalkable(2, 1), map.isWalkable(3, 1), map.isWalkable(1, 2)]).toEqual([
+      false,
+      false,
+      true,
+      true,
+    ]);
+    expect(map.isWalkable(4, 4)).toBe(true);
+  });
+
+  it('is never walkable outside', () => {
+    const map = buildMap(base);
+    expect([map.isWalkable(-1, 0), map.isWalkable(0, 5), map.isWalkable(5, 0)]).toEqual([
+      false,
+      false,
+      false,
+    ]);
+  });
+
+  it('refuses an object that leaves the map', () => {
+    const objects = [{ model: 'crate', x: 4, y: 4, size: [2, 2] as [number, number], rotation: 0, scale: 1 }];
+    expect(() => buildMap({ ...base, objects })).toThrow('leaves the map');
+  });
+});
+
+describe('the world', () => {
+  it('lets everyone walk from the plaza to every named place', () => {
+    const { size, spawn } = worldMap;
+    const seen = new Set([spawn.y * size + spawn.x]);
+    for (const index of seen) {
+      const x = index % size;
+      const y = Math.floor(index / size);
+      for (const [dx, dy] of [
+        [1, 0],
+        [-1, 0],
+        [0, 1],
+        [0, -1],
+      ] as const) {
+        if (worldMap.isWalkable(x + dx, y + dy)) seen.add((y + dy) * size + x + dx);
+      }
+    }
+    const walkable = Array.from({ length: size * size }, (_, i) => i).filter((i) =>
+      worldMap.isWalkable(i % size, Math.floor(i / size)),
+    );
+    const stranded = walkable
+      .filter((index) => !seen.has(index))
+      .map((i) => [i % size, Math.floor(i / size)]);
+    expect(stranded).toEqual([]);
+    const reached = new Set([...seen].map((i) => worldMap.regionAt(i % size, Math.floor(i / size)).id));
+    expect([...reached].sort()).toEqual([
+      'cais_velho',
+      'charco_dos_naufragos',
+      'costa',
+      'farol',
+      'mina_da_encosta',
+      'porto_candeia',
+      'vazante',
+    ]);
+  });
+
+  it('has the same texts in both languages, one for each region', () => {
+    expect(Object.keys(contentTexts.en)).toEqual(Object.keys(contentTexts.pt));
+    for (let y = 0; y < worldMap.size; y++) {
+      for (let x = 0; x < worldMap.size; x++) {
+        expect(contentTexts.pt).toHaveProperty([`region.${worldMap.regionAt(x, y).id}`]);
+      }
+    }
+  });
+
+  it('identifies its version', () => {
+    expect(CONTENT_VERSION).toMatch(/^[0-9a-f]{16}$/);
+  });
+});

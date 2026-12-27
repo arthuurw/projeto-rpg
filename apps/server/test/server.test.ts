@@ -1,15 +1,32 @@
 import { spawn } from 'node:child_process';
+import { randomUUID } from 'node:crypto';
 import { mkdtemp, rm, writeFile } from 'node:fs/promises';
 import { connect as connectTcp } from 'node:net';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { encode, PROTOCOL_VERSION, parseServerMessage, type ServerMessage } from '@rpg/protocol';
+import { CONTENT_VERSION } from '@rpg/content';
+import {
+  type ClientMessage,
+  encode,
+  PROTOCOL_VERSION,
+  parseServerMessage,
+  type ServerMessage,
+  type TickMessage,
+} from '@rpg/protocol';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { WebSocket } from 'ws';
 import { createGameServer, type GameServer } from '../src/server.ts';
 
-const hello = encode({ type: 'hello', protocol: PROTOCOL_VERSION });
+function hello(changes: Partial<Extract<ClientMessage, { type: 'hello' }>> = {}): string {
+  return encode({
+    type: 'hello',
+    protocol: PROTOCOL_VERSION,
+    content: CONTENT_VERSION,
+    tab: randomUUID(),
+    ...changes,
+  });
+}
 
 let server: GameServer;
 let port: number;
@@ -48,10 +65,10 @@ function connect(onPort = port, origin: string | undefined = `http://127.0.0.1:$
   return { socket, messages, opened, closed };
 }
 
-async function enter(onPort = port) {
+async function enter(onPort = port, tab: string = randomUUID()) {
   const client = connect(onPort);
   await client.opened;
-  client.socket.send(hello);
+  client.socket.send(hello({ tab }));
   await vi.waitFor(() => expect(client.messages[0]?.type).toBe('welcome'));
   return client;
 }
@@ -61,9 +78,17 @@ describe('handshake', () => {
     const { messages, socket } = await enter();
     await vi.waitFor(() => expect(messages.length).toBeGreaterThanOrEqual(4), { timeout: 3000 });
     const [welcome, ...ticks] = messages;
-    expect(welcome).toEqual({ type: 'welcome', tick: expect.any(Number), tickMs: 600 });
+    expect(welcome).toEqual({
+      type: 'welcome',
+      tick: expect.any(Number),
+      tickMs: 600,
+      self: 'p1',
+      entities: [{ id: 'p1', kind: 'player', x: expect.any(Number), y: expect.any(Number) }],
+    });
     const first = welcome?.type === 'welcome' ? welcome.tick : Number.NaN;
-    expect(ticks).toEqual(ticks.map((_, i) => ({ type: 'tick', tick: first + 1 + i })));
+    expect(ticks).toEqual(
+      ticks.map((_, i) => ({ type: 'tick', tick: first + 1 + i, enter: [], move: [], leave: [] })),
+    );
     socket.close();
   });
 
@@ -79,7 +104,12 @@ describe('handshake', () => {
     ['text that is not JSON', 'hello'],
     ['JSON without type', '{}'],
     ['hello without version', '{"type":"hello"}'],
-    ['a binary frame', Buffer.from(hello)],
+    [
+      'hello without tab',
+      JSON.stringify({ type: 'hello', protocol: PROTOCOL_VERSION, content: CONTENT_VERSION }),
+    ],
+    ['an intent before hello', '{"type":"intent","seq":1,"action":"walk","target":{"x":1,"y":1}}'],
+    ['a binary frame', Buffer.from(hello())],
   ])('closes with 1008 on %s', async (_name, payload) => {
     const { messages, opened, closed, socket } = connect();
     await opened;
@@ -97,10 +127,13 @@ describe('handshake', () => {
     expect(messages).toEqual([]);
   }, 8000);
 
-  it('tells a client of another version why it was refused', async () => {
+  it.each([
+    ['another protocol', { protocol: PROTOCOL_VERSION + 1 }],
+    ['other content', { content: 'f00d' }],
+  ])('tells a client with %s why it was refused', async (_name, changes) => {
     const { messages, opened, closed, socket } = connect();
     await opened;
-    socket.send(encode({ type: 'hello', protocol: PROTOCOL_VERSION + 1 }));
+    socket.send(hello(changes));
     await closed;
     expect(messages).toEqual([{ type: 'closing', reason: 'version_mismatch' }]);
   });
@@ -198,6 +231,73 @@ describe('hostile connections', () => {
     } finally {
       vi.useRealTimers();
     }
+  });
+});
+
+describe('expulsion', () => {
+  /** Ignores the close, as a modified client would, and keeps sending. */
+  function stubborn(client: Awaited<ReturnType<typeof enter>>) {
+    client.socket.pause();
+    const flood = setInterval(() => client.socket.send(walk(2, 45, 60)), 20);
+    client.socket.once('close', () => clearInterval(flood));
+  }
+  const walk = (seq: number, x: number, y: number) =>
+    encode({ type: 'intent', seq, action: 'walk', target: { x, y } });
+
+  it('lets 60 messages in 3 s through and expels on the 61st', async () => {
+    const { closed, socket, messages } = await enter();
+    for (let seq = 1; seq < 60; seq++) socket.send(walk(seq, 45, 50));
+    await vi.waitFor(() => expect(messages.at(-1)).toMatchObject({ type: 'tick', ack: 59 }), {
+      timeout: 2000,
+    });
+    socket.send(walk(60, 45, 50));
+    expect(await closed).toBe(1008);
+  });
+
+  it.each([
+    ['breaks the protocol', '{"type":"intent"}'],
+    ['says hello twice', hello()],
+  ])(
+    'takes out at once a client that %s, even if it ignores the close',
+    async (_name, text) => {
+      const witness = await enter();
+      const rogue = await enter();
+      await vi.waitFor(() => expect(entered(witness.messages)).toEqual(['p2']), { timeout: 2000 });
+      rogue.socket.send(text);
+      stubborn(rogue);
+      const start = performance.now();
+      await vi.waitFor(() => expect(left(witness.messages)).toEqual(['p2']), { timeout: 1500 });
+      const seen = witness.messages.length;
+      await vi
+        .waitFor(() => expect(rogue.socket.readyState).toBe(rogue.socket.CLOSED), { timeout: 4000 })
+        .catch(() => {});
+      rogue.socket.resume();
+      await rogue.closed;
+      expect(performance.now() - start).toBeLessThan(5000);
+      expect(moved(witness.messages.slice(seen))).toEqual([]);
+    },
+    10_000,
+  );
+});
+
+const ticks = (messages: ServerMessage[]) => messages.filter((m): m is TickMessage => m.type === 'tick');
+const entered = (messages: ServerMessage[]) => ticks(messages).flatMap((m) => m.enter.map(({ id }) => id));
+const moved = (messages: ServerMessage[]) => ticks(messages).flatMap((m) => m.move.map(({ id }) => id));
+const left = (messages: ServerMessage[]) => ticks(messages).flatMap((m) => m.leave);
+
+describe('coming back', () => {
+  it('gives a tab its own player back when the old connection has not died yet', async () => {
+    const tab = randomUUID();
+    const witness = await enter();
+    const before = await enter(port, tab);
+    await vi.waitFor(() => expect(entered(witness.messages)).toEqual(['p2']), { timeout: 2000 });
+    const after = await enter(port, tab);
+    expect(after.messages[0]).toMatchObject({ self: 'p2' });
+    await before.closed;
+    expect(before.messages.at(-1)).toEqual({ type: 'closing', reason: 'session_taken' });
+    await vi.waitFor(() => expect(ticks(after.messages).length).toBeGreaterThan(1), { timeout: 3000 });
+    expect(entered(witness.messages)).toEqual(['p2']);
+    expect(left(witness.messages)).toEqual([]);
   });
 });
 

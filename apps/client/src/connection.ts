@@ -1,11 +1,20 @@
-import { encode, PROTOCOL_VERSION, parseServerMessage } from '@rpg/protocol';
+import { CONTENT_VERSION } from '@rpg/content';
+import {
+  type ClientMessage,
+  encode,
+  PROTOCOL_VERSION,
+  parseServerMessage,
+  type ServerMessage,
+} from '@rpg/protocol';
 
-export type ConnectionState =
-  | { status: 'connecting' }
-  | { status: 'online'; tick: number }
-  | { status: 'offline' }
-  /** This page is older or newer than the server; only a reload helps. */
-  | { status: 'outdated' };
+export type ConnectionStatus =
+  | 'connecting'
+  | 'online'
+  | 'offline'
+  /** This page and the server run different versions; only a reload helps. */
+  | 'outdated'
+  /** Another connection took this player over; reconnecting would start a tug of war. */
+  | 'taken';
 
 /** The part of the browser's `WebSocket` the connection uses. */
 export interface Socket {
@@ -18,7 +27,11 @@ export interface Socket {
 
 export interface ConnectionOptions {
   open: () => Socket;
-  onState: (state: ConnectionState) => void;
+  /** Identifies this page load to the server, so a dropped page gets its own player back. */
+  tab: string;
+  onStatus: (status: ConnectionStatus) => void;
+  /** Everything the server says about the world, starting with a `welcome` on every (re)connection. */
+  onMessage: (message: ServerMessage) => void;
 }
 
 /** Ticks come every 600 ms; this much silence means the connection died without saying so. */
@@ -28,56 +41,63 @@ export function retryDelayMs(failures: number): number {
   return Math.min(1000 * 2 ** (failures - 1), 10_000);
 }
 
-/** Keeps the page connected, retrying until it succeeds or the server says the page is outdated. */
-export function connect({ open, onState }: ConnectionOptions): void {
+/**
+ * Keeps the page connected, retrying until it succeeds or the server says there is no point. Returns
+ * a function that sends a message, dropping it while there is no connection.
+ */
+export function connect({
+  open,
+  tab,
+  onStatus,
+  onMessage,
+}: ConnectionOptions): (message: ClientMessage) => void {
   let failures = 0;
+  let current: Socket | null = null;
 
   function attempt(): void {
     const socket = open();
     let watchdog = setTimeout(lost, SILENCE_MS);
 
-    function release(): void {
+    function release(status: ConnectionStatus): void {
       clearTimeout(watchdog);
+      current = null;
       socket.onopen = null;
       socket.onmessage = null;
       socket.onclose = null;
       socket.close();
+      onStatus(status);
     }
 
     function lost(): void {
-      release();
+      release('offline');
       failures += 1;
-      onState({ status: 'offline' });
       setTimeout(attempt, retryDelayMs(failures));
     }
 
-    socket.onopen = () => socket.send(encode({ type: 'hello', protocol: PROTOCOL_VERSION }));
+    socket.onopen = () =>
+      socket.send(encode({ type: 'hello', protocol: PROTOCOL_VERSION, content: CONTENT_VERSION, tab }));
     socket.onclose = lost;
     socket.onmessage = ({ data }) => {
       clearTimeout(watchdog);
       watchdog = setTimeout(lost, SILENCE_MS);
       const message = typeof data === 'string' ? parseServerMessage(data) : null;
       if (!message) return;
-      switch (message.type) {
-        case 'welcome':
-          failures = 0;
-          onState({ status: 'online', tick: message.tick });
-          break;
-        case 'tick':
-          onState({ status: 'online', tick: message.tick });
-          break;
-        case 'closing':
-          if (message.reason === 'version_mismatch') {
-            release();
-            onState({ status: 'outdated' });
-          } else {
-            lost();
-          }
-          break;
+      if (message.type === 'closing') {
+        if (message.reason === 'version_mismatch') release('outdated');
+        else if (message.reason === 'session_taken') release('taken');
+        else lost();
+        return;
       }
+      if (message.type === 'welcome') {
+        failures = 0;
+        current = socket;
+        onStatus('online');
+      }
+      onMessage(message);
     };
   }
 
-  onState({ status: 'connecting' });
+  onStatus('connecting');
   attempt();
+  return (message) => current?.send(encode(message));
 }
