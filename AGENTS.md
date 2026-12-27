@@ -12,10 +12,10 @@ RPG multiplayer 3D low-poly no navegador, no gênero do Old School RuneScape, co
 1. **`/tlc-discover`**: responda você mesmo à entrevista, com evidência ou recomendação. O veredito é julgado no passo 3.
 2. **`/technical-design-doc-creator`**: abra o TDD com "Premissas para aprovação", uma linha por decisão tomada no lugar do dono. Rascunhos em `.design/`.
 3. **Aprovação**: apresente resumo e premissas, e pare até a resposta explícita do dono. É a única interação do ciclo.
-4. **Linear**: publique os documentos e crie uma issue por fatia.
-5. **`/tlc-spec-lean`**: construa fatia por fatia até a última, sem novas perguntas.
+4. **Linear**: publique os documentos e quebre o TDD em issues, na ordem de construção. Cada issue é uma fatia vertical completa: um resultado que alguém vê funcionando, da regra à tela e ao teste. Escreva só título e uma linha; critérios e detalhes nascem no `plan.md`.
+5. **`/tlc-spec-lean`**: construa issue por issue até a última, sem novas perguntas. Issues com o mesmo prefixo (`World:`, `Combat:`) dividem um `plan.md`, e cada uma é uma fatia dele.
 
-Fatia já aprovada, ou defeito contra o comportamento aprovado, entra direto no passo 5.
+Issue já aprovada, ou defeito contra o comportamento aprovado, entra direto no passo 5.
 
 A aprovação do TDD vale como aprovação do `plan.md` (copie as palavras do dono em `**Approved**`) e autoriza branch, push, pull request e merge em `main` com testes verdes e revisão encerrada. Decisão que faltar: tome a mais fácil de reverter e registre em `.specs/STATE.md`.
 
@@ -23,9 +23,9 @@ Mudar D1 a D8 ou ampliar o escopo exige novo ciclo. Pagar, publicar em produçã
 
 ## Ao iniciar uma sessão
 
-Comece sem esperar instrução, pelo primeiro que existir no Linear: issue em andamento; fatia aprovada com dependências prontas; documento à espera de aprovação (apresente e pare); próximo item do backlog (novo ciclo).
+Comece sem esperar instrução, pelo primeiro que existir no Linear: issue em andamento; próxima issue aprovada, pela ordem numérica; documento à espera de aprovação (apresente e pare); próximo item do backlog (novo ciclo).
 
-Atualize a issue ao começar e ao integrar cada fatia, com o link do pull request, e corrija o documento que a construção desmentir.
+Atualize cada issue ao começar e ao integrar, com o link do pull request, e corrija o documento que a construção desmentir.
 
 ## Guardas
 
