@@ -271,7 +271,7 @@ async function play(): Promise<void> {
   const stage = await Stage.load(canvas, worldMap, state);
   // Only then the server is called: it does not wait long for a page that opens a connection and says nothing.
   await stage.drawn();
-  if (leaving.signal.aborted) return;
+  if (leaving.signal.aborted) return stage.stop();
   const orders = start(stage, state);
   // Lets the browser tests click on a tile, cross the map and look at what the page knows.
   if (debugging) {

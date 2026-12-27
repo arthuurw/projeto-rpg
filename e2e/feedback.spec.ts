@@ -178,3 +178,30 @@ test('whoever stopped playing answers on a page of its own', async ({ page }) =>
   expect((await answers())[0]?.liked).toBe('A história da Quitéria.');
   expect((await client.query('SELECT FROM play_session')).rowCount).toBe(0);
 });
+
+test('leaving while the world is still being drawn for the first time stops the drawing', async ({
+  page,
+}) => {
+  await enterAsNewcomer(page, game.url);
+  await button(page, 'Dar opinião').click();
+  await liked(page).fill('O farol.');
+  await page.addInitScript(() => {
+    const { drawElements } = WebGL2RenderingContext.prototype;
+    Object.assign(window, { drawings: 0 });
+    WebGL2RenderingContext.prototype.drawElements = function (...how) {
+      const drawings = Reflect.get(window, 'drawings') + 1;
+      Object.assign(window, { drawings });
+      // Between the first drawing and the connection, faster than anybody could.
+      if (drawings === 1) document.getElementById('logout')?.click();
+      drawElements.apply(this, how);
+    };
+  });
+  await page.reload();
+  await expect(button(page, 'Enviar e sair')).toBeEnabled({ timeout: 30_000 });
+  const drawings = () => page.evaluate(() => Number(Reflect.get(window, 'drawings')));
+  const before = await drawings();
+  expect(before).toBeGreaterThan(0);
+  await liked(page).fill('O farol à noite.');
+  await page.waitForTimeout(1500);
+  expect(await drawings()).toBe(before);
+});
