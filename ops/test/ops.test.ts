@@ -30,6 +30,7 @@ let url: string;
 
 beforeAll(async () => {
   packages = await mkdtemp(join(tmpdir(), 'rpg-ops-packages-'));
+  await run('npm', ['run', 'build']);
   await assemble(FIRST, packages);
   await variant(SECOND);
 }, 120_000);
