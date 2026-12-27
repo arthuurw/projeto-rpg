@@ -9,7 +9,7 @@ import {
   type WrittenState,
   writeCharacters,
 } from './db/characters.ts';
-import { type LoadedGrave, markSeen, resumeGraves } from './db/graves.ts';
+import { extendGraves, type GraveWrite, type LoadedGrave, markSeen, resumeGraves } from './db/graves.ts';
 import { Refused, type Writer } from './db/writer.ts';
 import { log } from './log.ts';
 
@@ -25,6 +25,8 @@ export type WriteOutcome = 'written' | 'refused' | 'stale';
 /** Where the game has everything written down. */
 export interface Recorder {
   startPlaying(playSession: string, characterId: string): void;
+  /** After a time when nobody could open them. */
+  extendGraves(graves: ReadonlyArray<Pick<GraveWrite, 'id' | 'lastsMs'>>): void;
   /** Settles only when the fate of the write is known, however long that takes. */
   write(request: WriteRequest): Promise<WriteOutcome>;
   /** Whether what changes hands now can expect to be written down soon. */
@@ -56,6 +58,12 @@ export class Keeper implements Recorder {
   /** Once, before the world starts. */
   resumeGraves(): Promise<LoadedGrave[]> {
     return this.writer.enqueue(resumeGraves);
+  }
+
+  extendGraves(graves: ReadonlyArray<Pick<GraveWrite, 'id' | 'lastsMs'>>): void {
+    this.writer.enqueue(extendGraves(graves)).catch((error: unknown) => {
+      log('error', 'graves.not_extended', { graves: graves.length, message: String(error) });
+    });
   }
 
   /** To be called now and then: time without it counts as time stopped. */

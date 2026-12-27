@@ -16,7 +16,14 @@ test.afterEach(async () => {
 });
 
 /** Someone new whose character is put where the test needs it, instead of walking there. */
-async function someoneAt(browser: Browser, name: string, x: number, y: number, health: number | null = null) {
+async function someoneAt(
+  browser: Browser,
+  name: string,
+  x: number,
+  y: number,
+  health: number | null = null,
+  things = 5,
+) {
   const context = await browser.newContext({ viewport: { width: 1200, height: 760 } });
   contexts.push(context);
   const page = await context.newPage();
@@ -37,6 +44,8 @@ async function someoneAt(browser: Browser, name: string, x: number, y: number, h
     y,
     health,
   ]);
+  // Only the first ones are left to them; nothing here looks at the books.
+  await client.query('DELETE FROM item_stack WHERE position >= $1', [things]);
   await client.end();
   await page.goto(`${game.url}/?debug`);
   await expect(page.getByText('Conectado', { exact: true })).toBeVisible({ timeout: 30_000 });
@@ -103,6 +112,15 @@ test('falls, wakes up in town and goes back for the rest', async ({ browser }) =
   await expect(ana.locator('#graves li')).toHaveCount(0, { timeout: 60_000 });
   await expect(carried(ana, /./)).toHaveCount(5);
   await expect(carried(ana, 'Vintém (25)')).toBeVisible();
+});
+
+test('says so to whoever falls with nothing to lose', async ({ browser }) => {
+  const ana = await someoneAt(browser, 'Ana', 82, 50, 1, 1);
+  await expect(ana.locator('#toast')).toHaveText('Você caiu e acordou na cidade. Não perdeu nada.', {
+    timeout: 90_000,
+  });
+  await expect(ana.locator('#region')).toHaveText('Porto Candeia');
+  await expect(ana.locator('#graves li')).toHaveCount(0);
 });
 
 test('eats to get better, and only then', async ({ browser }) => {

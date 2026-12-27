@@ -25,6 +25,8 @@ export interface Grave extends Tile {
   readonly owner: string;
   expiresAt: number;
   readonly contents: Container;
+  /** Given back time that is not written down yet. */
+  extended: boolean;
   /** The change it is part of, until it is written down. */
   change: string | null;
 }
@@ -37,7 +39,7 @@ export function createGrave(
   stacks.forEach((stack, slot) => {
     contents.slots[slot] = { ...stack };
   });
-  return { ...at, contents, change: null };
+  return { ...at, contents, change: null, extended: false };
 }
 
 /** How many units of each space stay with whoever dies: the most valuable, those worn first among equals. */
@@ -84,7 +86,9 @@ function bury(world: World, player: Player, { newId, random, changes }: DeathCon
     keptUnits(places).flatMap((kept, place) => releaseAllBut(places[place] as Container, kept)),
   );
   if (lost.length === 0) {
-    revive(player);
+    // One tick on the ground, or nobody would know that they fell.
+    if (player.fallen) revive(player);
+    player.fallen = !player.fallen;
     return;
   }
   const id = newId();
@@ -177,6 +181,7 @@ export function expireGraves(
     // Nobody could open it now, so this time does not count.
     if (!canChange) {
       grave.expiresAt += 1;
+      grave.extended = true;
       world.players.get(grave.owner)?.news.add('graves');
       continue;
     }
@@ -215,7 +220,11 @@ export function settleGrave(world: World, grave: Grave, written: boolean): void 
     return;
   }
   if (outcome(grave.contents).every((stack) => stack === null)) world.graves.delete(grave.id);
-  else world.graves.set(grave.id, grave);
+  else {
+    // Its time starts now, as in the database: writing it down may have taken long.
+    if (!exists) grave.expiresAt = world.now + GRAVE_TICKS;
+    world.graves.set(grave.id, grave);
+  }
   world.players.get(grave.owner)?.news.add('graves');
 }
 

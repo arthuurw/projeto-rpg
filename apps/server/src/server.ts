@@ -3,7 +3,12 @@ import { createServer, type IncomingMessage, type ServerResponse } from 'node:ht
 import type { AddressInfo, Socket } from 'node:net';
 import type { Duplex } from 'node:stream';
 import { CONTENT_VERSION, worldMap } from '@rpg/content';
-import { type ClientMessage, MAX_CLIENT_MESSAGE_BYTES, MAX_SPEECH_LENGTH, PROTOCOL_VERSION } from '@rpg/protocol';
+import {
+  type ClientMessage,
+  MAX_CLIENT_MESSAGE_BYTES,
+  MAX_SPEECH_LENGTH,
+  PROTOCOL_VERSION,
+} from '@rpg/protocol';
 import { type WebSocket, WebSocketServer } from 'ws';
 import { type Auth, createAuth, sendJson } from './auth.ts';
 import { ChatLog, codeOf } from './chat-log.ts';
@@ -12,12 +17,7 @@ import { CLOSE_GOING_AWAY, CLOSE_POLICY, type Connection, openConnection } from 
 import { createStore, type Store } from './db/accounts.ts';
 import { closeAbandonedPlaySessions } from './db/characters.ts';
 import { connectDatabase, type Database } from './db/database.ts';
-import {
-  activeSanctions,
-  eraseOldMessages,
-  type Sanctions,
-  saveReport,
-} from './db/moderation.ts';
+import { activeSanctions, eraseOldMessages, type Sanctions, saveReport } from './db/moderation.ts';
 import { Writer } from './db/writer.ts';
 import { type Client, createGame, type Game, type Seat } from './game.ts';
 import { characterIdOf } from './ids.ts';
@@ -231,7 +231,7 @@ export function createGameServer(
         if (seat) {
           if (message.type === 'intent') seat.submit(message);
           else if (message.type === 'say') say(player, seat, message.text);
-          else if (message.type === 'report') takeReport(player, message);
+          else if (message.type === 'report') void takeReport(player, message);
           else connection.close(CLOSE_POLICY);
         } else if (arriving) {
           // Orders given before the world is on screen are dropped; a second `hello` is not a mistake a page makes.
@@ -257,45 +257,58 @@ export function createGameServer(
     });
     const player: Player = { connection, ...login };
     const { ban } = login.sanctions;
-    if (ban !== undefined) return connection.close(CLOSE_POLICY, 'banned', ban);
-    players.add(player);
+    if (ban !== undefined) connection.close(CLOSE_POLICY, 'banned', ban);
+    else players.add(player);
   }
 
-  function say({ connection, accountId, sanctions }: Player, seat: Seat, raw: string): void {
-    const refuse = (reason: 'muted' | 'too_fast' | 'chat_down', until?: number | null) =>
-      connection.send({ type: 'rejected', seq: 0, reason, ...(until !== undefined && { until }) });
+  function say(player: Player, seat: Seat, raw: string): void {
+    const { connection, accountId, sanctions } = player;
     const text = cleanText(raw);
     if (text === '' || text.length > MAX_SPEECH_LENGTH) return;
     const { mute } = sanctions;
-    if (mute !== undefined && (mute === null || mute > Date.now())) return refuse('muted', mute);
-    if (!chatLog.keepsUp) return refuse('chat_down');
-    if (!maySpeak(accountId, performance.now())) return refuse('too_fast');
+    const reason = isInForce(mute)
+      ? 'muted'
+      : !chatLog.keepsUp
+        ? 'chat_down'
+        : !maySpeak(accountId, performance.now())
+          ? 'too_fast'
+          : null;
+    if (reason) {
+      connection.send({
+        type: 'rejected',
+        seq: 0,
+        reason,
+        ...(reason === 'muted' && mute !== undefined && { until: mute }),
+      });
+      return;
+    }
     const place = seat.say(maskWords(text));
     const characterId = characterOf.get(accountId);
     // Kept as it was written, which is what a report has to show.
     if (place && characterId) chatLog.add({ characterId, ...place, text });
   }
 
-  function takeReport(
+  async function takeReport(
     { connection, accountId }: Player,
     { target, reason }: Extract<ClientMessage, { type: 'report' }>,
-  ): void {
-    const answer = (outcome: 'reported' | 'not_there' | 'too_fast' | 'not_saved') =>
-      connection.send({ type: 'rejected', seq: 0, reason: outcome });
+  ): Promise<void> {
+    const outcome = await writeReport(accountId, target, reason);
+    connection.send({ type: 'rejected', seq: 0, reason: outcome });
+  }
+
+  async function writeReport(accountId: string, target: string, reason: string) {
     const reporterId = characterOf.get(accountId);
-    const targetId = /^p\d+$/.test(target) ? characterIdOf(target) : null;
-    if (!reporterId || !targetId || targetId === reporterId) return answer('not_there');
-    if (!mayReport(accountId, performance.now())) return answer('too_fast');
-    saveReport(database, { reporterId, targetId, reason }).then(
-      (exists) => {
-        if (exists) log('info', 'player.reported', { reporter: reporterId, target: targetId, reason });
-        answer(exists ? 'reported' : 'not_there');
-      },
-      (error: unknown) => {
-        log('error', 'report.not_stored', { code: codeOf(error) });
-        answer('not_saved');
-      },
-    );
+    const targetId = /^p\d{1,18}$/.test(target) ? characterIdOf(target) : null;
+    if (!reporterId || !targetId || targetId === reporterId) return 'not_there';
+    if (!mayReport(accountId, performance.now())) return 'too_fast';
+    try {
+      if (!(await saveReport(database, { reporterId, targetId, reason }))) return 'not_there';
+    } catch (error) {
+      log('error', 'report.not_stored', { code: codeOf(error) });
+      return 'not_saved';
+    }
+    log('info', 'player.reported', { reporter: reporterId, target: targetId, reason });
+    return 'reported';
   }
 
   function eraseMessages(): void {
@@ -452,6 +465,11 @@ export function createGameServer(
     await database.close();
     return written;
   }
+}
+
+/** `undefined` for no sanction, `null` for one with no end. */
+function isInForce(until: number | null | undefined): boolean {
+  return until === null || (until !== undefined && until > Date.now());
 }
 
 function pathOf(request: IncomingMessage): string {

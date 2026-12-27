@@ -163,6 +163,17 @@ export function createGame({ map, tickMs, random, recorder, graves = [] }: GameO
     player.ledger = player.ledger.filter((line) => !written.has(line));
   }
 
+  /** The time given back while nothing could be written goes to the database as soon as it can. */
+  function writeExtensions(): void {
+    if (!recorder.keepsUp) return;
+    const extended = [...world.graves.values()].filter((grave) => grave.extended);
+    if (extended.length === 0) return;
+    for (const grave of extended) grave.extended = false;
+    recorder.extendGraves(
+      extended.map(({ id, expiresAt }) => ({ id, lastsMs: Math.max(0, expiresAt - world.now) * tickMs })),
+    );
+  }
+
   /** The grave as it will be if the change under way succeeds. */
   function writeOfGrave({ id, owner, x, y, expiresAt, contents }: Grave): GraveWrite {
     const stacks = outcomeOf(contents).flatMap((stack) => stack ?? []);
@@ -493,6 +504,7 @@ export function createGame({ map, tickMs, random, recorder, graves = [] }: GameO
         canChange: recorder.keepsUp,
       });
       for (const change of changes) write(change);
+      writeExtensions();
       for (const rejection of rejections) reject(rejection);
       const changed = new Set<string>();
       for (const session of sessions.values()) {

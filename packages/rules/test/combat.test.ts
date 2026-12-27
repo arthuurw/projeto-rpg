@@ -331,6 +331,9 @@ describe('dying', () => {
   it('leaves no grave when nothing is lost', () => {
     const { arena, ana, die } = doomed('1 bread', '1 bread');
     expect(die().changes).toEqual([]);
+    // Seen on the ground for a tick.
+    expect(ana.health).toBe(0);
+    expect(arena.reasonFor('ana', walk(0, 0))).toBe('dead');
     expect([ana.health, graves(arena).length, ana.reborn]).toEqual([10, 0, true]);
   });
 

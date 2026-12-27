@@ -3,6 +3,8 @@ import { type SpokenMessage, saveMessage } from './db/moderation.ts';
 import { log } from './log.ts';
 
 const RETRY_MS = 1000;
+/** SQLSTATE classes about what was sent, not about the state of the database. */
+const REFUSED = /^(22|23)/;
 /** Past this nothing else is heard: what cannot be kept could not be looked into either. */
 const MOST_WAITING_MS = 10_000;
 
@@ -43,7 +45,13 @@ export class ChatLog {
         this.queue.shift();
       } catch (error) {
         // Never the error itself: the database may quote what it was given.
-        log('error', 'chat.not_stored', { waiting: this.queue.length, code: codeOf(error) });
+        const code = codeOf(error);
+        log('error', 'chat.not_stored', { waiting: this.queue.length, code });
+        // It will never be taken, and must not silence everyone else.
+        if (REFUSED.test(code)) {
+          this.queue.shift();
+          continue;
+        }
         if (this.closed) return;
         await new Promise((resolve) => setTimeout(resolve, RETRY_MS));
       }

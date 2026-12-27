@@ -50,7 +50,11 @@ const ABOUT_EVERYONE: Record<string, (database: Queryable) => Promise<boolean>> 
 const single = ABOUT_SOMEONE[command];
 const general = ABOUT_EVERYONE[command];
 const run =
-  single && target ? (database: Queryable) => single(database, target) : name || values.account ? null : general;
+  single && target
+    ? (database: Queryable) => single(database, target)
+    : name || values.account
+      ? null
+      : general;
 const numbers = [values.days, values.hours].every((value) => value === undefined || Number(value) > 0);
 if (!run || extra.length > 0 || !numbers) {
   console.error(

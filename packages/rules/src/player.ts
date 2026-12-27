@@ -115,6 +115,8 @@ export interface Player extends Tile {
   exchangeEnd: ExchangeEnd | null;
   /** Who wants to trade with the player, until this tick. */
   asked: { by: string; name: string; until: number } | null;
+  /** Down, with nothing to lose; back up on the next tick. */
+  fallen: boolean;
   /** Where a death on its way to be written down ends. */
   rebirth: Tile | null;
   /** Not before this tick, after a death could not be written down. */
@@ -169,6 +171,7 @@ export function createPlayer(
     exchange: null,
     exchangeEnd: null,
     asked: null,
+    fallen: false,
     rebirth: null,
     retryDeathAt: 0,
     reborn: false,
