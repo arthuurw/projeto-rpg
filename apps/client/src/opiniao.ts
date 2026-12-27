@@ -1,7 +1,7 @@
 /** The page where whoever stopped playing says why, without going into the world. */
 import './style.css';
 import { fetchMe, showLogin } from './entry.ts';
-import { FeedbackForm, forgetDraft } from './feedback-form.ts';
+import { FeedbackForm, forgetDraft, hasDraft } from './feedback-form.ts';
 import { pickLanguage, translator } from './i18n.ts';
 
 const language = pickLanguage(navigator.language);
@@ -17,6 +17,7 @@ const links = element('page-links');
 const logout = element<HTMLButtonElement>('page-logout');
 logout.textContent = text('logout');
 logout.addEventListener('click', async () => {
+  if (hasDraft() && !confirm(text('feedback.discard'))) return;
   logout.disabled = true;
   await fetch('/auth/logout', { method: 'POST' }).catch(() => null);
   forgetDraft();
@@ -37,7 +38,7 @@ const feedback = new FeedbackForm({
 function askToLogIn(): void {
   form.hidden = true;
   links.hidden = true;
-  element('page-text').textContent = text('feedback.log_in');
+  element('page-text').textContent = text(hasDraft() ? 'feedback.log_in_again' : 'feedback.log_in');
   fetchMe().then(
     (me) => {
       if ('providers' in me) showLogin(me.providers, text, '/opiniao');

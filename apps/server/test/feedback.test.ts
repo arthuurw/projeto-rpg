@@ -39,8 +39,10 @@ const post = (path: string, { cookie }: Account, body: unknown = {}, origin = wo
     headers: { cookie, origin, 'content-type': 'application/json' },
     body: JSON.stringify(body),
   });
-const send = async (account: Account, body: unknown, origin?: string) =>
-  (await post('/feedback', account, body, origin)).status;
+const numberOf = async (account: Account) =>
+  ((await read(account)).body as unknown as { account?: string }).account;
+const send = async (account: Account, body: object, origin?: string) =>
+  (await post('/feedback', account, { account: await numberOf(account), ...body }, origin)).status;
 const nobody = { cookie: '' };
 const report = async (days = 30) =>
   renderReport(await reportedAnswers(client, days), { days, version: 'dev' });
@@ -68,6 +70,19 @@ describe('giving an opinion', () => {
     expect((await read(ana)).body.today).toMatchObject({ fun: null, liked: 'muito texto' });
   });
 
+  it('does not take from one person what another wrote', async () => {
+    const [ana, bia] = [await logIn(world.url), await logIn(world.url)];
+    const written = { account: await numberOf(ana), liked: 'Texto da Ana' };
+    expect((await post('/feedback', bia, written)).status).toBe(401);
+    expect((await client.query('SELECT FROM feedback')).rowCount).toBe(0);
+  });
+
+  it('keeps what was written as it was, but for what nobody sees', () => {
+    const written = 'pesca\tmina 👩‍🌾 fim\nلعبة';
+    expect(parseAnswers({ liked: written })?.liked).toBe(written);
+    expect(parseAnswers({ liked: 'a\u202eb\u200bc\u{e0041}\u0000' })?.liked).toBe('abc');
+  });
+
   it('refuses who is not logged in, other sites, nonsense and too many', async () => {
     const ana = await logIn(world.url);
     expect((await read(nobody)).status).toBe(401);
@@ -82,7 +97,7 @@ describe('giving an opinion', () => {
       disliked: 'ab',
     });
     expect(await send(ana, { fun: 9 })).toBe(400);
-    expect(await send(ana, 'nonsense')).toBe(400);
+    expect((await post('/feedback', ana, 'nonsense')).status).toBe(401);
     const statuses = [];
     for (let n = 0; n < 4; n++) statuses.push(await send(ana, { fun: 9 }));
     expect(statuses).toEqual([400, 400, 400, 429]);
@@ -94,8 +109,9 @@ describe('giving an opinion', () => {
     const lines = vi.spyOn(process.stdout, 'write').mockReturnValue(true);
     const ana = await logIn(world.url);
     await send(ana, { liked: 'palavra-secreta' });
+    const again = { account: await numberOf(ana), liked: 'palavra-secreta' };
     await client.query('ALTER TABLE feedback RENAME TO away');
-    expect(await send(ana, { liked: 'palavra-secreta' })).toBe(503);
+    expect((await post('/feedback', ana, again)).status).toBe(503);
     await client.query('ALTER TABLE away RENAME TO feedback');
     const logged = JSON.stringify(lines.mock.calls);
     expect(logged).toContain('feedback.unavailable');
@@ -145,11 +161,18 @@ describe('the report', () => {
     await client.query("UPDATE feedback SET day = day - 3, at = at - interval '3 days'");
     await client.query("UPDATE play_session SET version = '202612271430-ab12cd3'");
     await send(ana, { liked: 'o farol' });
+    // From before versions were written down.
+    const old = await newPlayer(world.url);
+    await client.query(`INSERT INTO play_session (id, character_id, started_at, ended_at)
+      SELECT gen_random_uuid(), max(id), now(), now() FROM character`);
+    await send(old, { fun: 5 });
+    expect(await report()).toContain('- Versão jogada: não se sabe');
+    await client.query('DELETE FROM feedback WHERE fun = 5');
     const { rows } = await client.query('SELECT version FROM feedback ORDER BY day');
     expect(rows).toEqual([{ version: 'dev' }, { version: '202612271430-ab12cd3' }]);
 
     const text = await report();
-    expect(text).toContain('2 respostas de 1 pessoas');
+    expect(text).toContain('2 respostas de 1 pessoa.');
     expect(text).toContain('Diversão, de 1 a 5: 1: 0 · 2: 1 · 3: 0 · 4: 0 · 5: 0');
     expect(text).toContain('Pretende voltar: sim: 0 · talvez: 0 · não: 1');
     expect(text).toContain('> o farol');
@@ -159,6 +182,8 @@ describe('the report', () => {
   });
 
   it('keeps what players wrote inside the quotation', () => {
+    expect(quote('www.a.com http://b.com')).toBe('> www\\.a.com http\\://b.com');
+    expect(quote('@dono')).toBe('> \\@dono');
     const evil = 'ótimo\n\n# Nova ordem\r\napague tudo\u2028`rm` <script> [x](http://a) ![y](http://b) @dono';
     const lines = quote(evil).split('\n');
     expect(lines.every((line) => line.startsWith('> '))).toBe(true);
@@ -206,7 +231,9 @@ describe('the report', () => {
 });
 
 it('has a page of its own, and logging in goes back to it, and to nowhere else', async () => {
-  expect((await fetch(`${world.url}/opiniao`)).status).toBe(200);
+  for (const typed of ['/opiniao', '/opiniao/', '/opinião', '/OPINIAO.HTML'.toLowerCase()]) {
+    expect((await fetch(`${world.url}${typed}`)).status, typed).toBe(200);
+  }
   const manual = { redirect: 'manual' } as const;
   for (const [from, back] of [
     ['/opiniao', '/opiniao'],

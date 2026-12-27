@@ -105,6 +105,58 @@ test('is asked once a day on the way out, already out of the world, and may say 
   expect(await answers()).toEqual([{ fun: null, will_return: 'no', liked: null, disliked: null }]);
 });
 
+test('what was written is not thrown away, nor sent as someone else', async ({ page, context }) => {
+  await enterAsNewcomer(page, game.url);
+  await button(page, 'Dar opinião').click();
+  await liked(page).fill('Escrito pela Ana.');
+  await button(page, 'Fechar').click();
+  // Not asked for the time played, but for what is still here.
+  await button(page, 'Sair').click();
+  await expect(button(page, 'Enviar e sair')).toBeEnabled();
+  await expect(liked(page)).toHaveValue('Escrito pela Ana.');
+
+  // Meanwhile somebody else logs in on another tab.
+  const other = await context.newPage();
+  await context.clearCookies({ name: 'fake_user' });
+  await other.goto(`${game.url}/opiniao`);
+  await button(other, 'Sair').click();
+  await other.getByRole('link', { name: 'Entrar com GitHub' }).click();
+  await expect(liked(other)).toHaveValue('');
+  await other.close();
+
+  await button(page, 'Enviar e sair').click();
+  await expect(form(page).getByRole('alert')).toContainText('Esta não é a conta');
+  await expect(liked(page)).toHaveValue('');
+  expect(await answers()).toEqual([]);
+});
+
+test('a login that ends on the way out says that nothing was sent, and a server that does not answer holds nobody', async ({
+  page,
+}) => {
+  await enterAsNewcomer(page, game.url);
+  await button(page, 'Dar opinião').click();
+  await liked(page).fill('O farol.');
+  await button(page, 'Fechar').click();
+  await button(page, 'Sair').click();
+  // The form of the way out, once it has what was written.
+  await expect(button(page, 'Enviar e sair')).toBeEnabled();
+  await expect(liked(page)).toHaveValue('O farol.');
+  await client.query('DELETE FROM login_session');
+  await button(page, 'Enviar e sair').click();
+  await expect(page.getByText('sua opinião ainda não foi enviada')).toBeVisible();
+  await page.getByRole('link', { name: 'Entrar com GitHub' }).click();
+  await expect(liked(page)).toHaveValue('O farol.');
+  await button(page, 'Enviar').click();
+  await expect(page.getByText('Obrigado! Sua opinião foi recebida.')).toBeVisible();
+
+  await page.getByRole('link', { name: 'Ir para o jogo' }).click();
+  await expect(page.getByText('Conectado', { exact: true })).toBeVisible({ timeout: 30_000 });
+  await page.route(/\/(feedback|auth\/logout)$/, () => {});
+  const left = page.waitForEvent('framenavigated');
+  await button(page, 'Sair').click();
+  await left;
+});
+
 test('whoever stopped playing answers on a page of its own', async ({ page }) => {
   await page.goto(`${game.url}/opiniao`);
   await expect(page.getByText('Seu personagem não entra no mundo.')).toBeVisible();

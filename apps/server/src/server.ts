@@ -81,6 +81,11 @@ export interface GameServer {
   stop(): Promise<boolean>;
 }
 
+/** Said aloud and typed by hand, it comes with an accent or a slash at the end. */
+function isOpinionPage(pathname: string): boolean {
+  return ['/opiniao', '/opiniao/', '/opini%c3%a3o', '/opini%c3%a3o/'].includes(pathname.toLowerCase());
+}
+
 export function createGameServer(
   config: Config,
   { onLockStolen = () => {}, lockWaitMs }: { onLockStolen?: () => void; lockWaitMs?: number } = {},
@@ -288,7 +293,7 @@ export function createGameServer(
         version: config.version,
       });
     }
-    const file = pathname === '/opiniao' ? '/opiniao.html' : pathname;
+    const file = isOpinionPage(pathname) ? '/opiniao.html' : pathname;
     const sent = await sendFile(config.staticDir, file, response, request.method === 'HEAD');
     if (!sent) sendJson(response, 404, { error: 'not_found' });
   }

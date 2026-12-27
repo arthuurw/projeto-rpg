@@ -165,15 +165,27 @@ button {
   text-align: center;
 }
 
-#logout {
+#actions {
   position: fixed;
   bottom: 0.75rem;
   left: 12rem;
+  display: flex;
+  gap: 0.6rem;
+}
+
+/* Whoever is leaving has nothing else to do here. */
+.left > :not(dialog, #notice) {
+  display: none;
+}
+
+#logout,
+#opinion {
   padding: 0.35rem 0.8rem;
   font-size: 0.8rem;
 }
 
-#logout[hidden] {
+#logout[hidden],
+#opinion[hidden] {
   display: none;
 }
 
@@ -893,18 +905,6 @@ meter::-moz-meter-bar {
 }
 
 #maintenance[hidden] {
-  display: none;
-}
-
-#opinion {
-  position: fixed;
-  bottom: 0.75rem;
-  left: 16.5rem;
-  padding: 0.35rem 0.8rem;
-  font-size: 0.8rem;
-}
-
-#opinion[hidden] {
   display: none;
 }
 

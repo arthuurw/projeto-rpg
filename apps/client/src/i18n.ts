@@ -28,7 +28,7 @@ const pt = {
   'feedback.liked': 'O que você mais gostou?',
   'feedback.disliked': 'O que mais atrapalhou ou cansou?',
   'feedback.about':
-    'Responda só o que quiser. Quem lê não vê seu nome nem sua conta, só o tempo aproximado de jogo; mas, com poucos jogadores, o que você escreve pode revelar quem é. A resposta fica guardada por 12 meses, ou até você pedir a exclusão da conta.',
+    'Responda só o que quiser. Quem lê não vê seu nome nem sua conta, só o tempo aproximado de jogo e se a versão que você jogou é a atual; mas, com poucos jogadores, o que você escreve pode revelar quem é. A resposta fica guardada por 12 meses, ou até você pedir a exclusão da conta.',
   'feedback.send': 'Enviar',
   'feedback.send_and_leave': 'Enviar e sair',
   'feedback.not_now': 'Agora não',
@@ -37,6 +37,11 @@ const pt = {
   'feedback.thanks': 'Obrigado! Sua opinião foi recebida.',
   'feedback.to_game': 'Ir para o jogo',
   'feedback.log_in': 'Entre com a mesma conta com que você jogou. Seu personagem não entra no mundo.',
+  'feedback.log_in_again':
+    'Seu login terminou, e sua opinião ainda não foi enviada. O que você escreveu está guardado nesta aba: entre de novo, com a mesma conta, e envie.',
+  'feedback.other_account':
+    'Esta não é a conta com que o texto de antes foi escrito. Ele não foi enviado, e continua guardado nesta aba para quando ela voltar.',
+  'feedback.discard': 'O que você escreveu não foi enviado e vai se perder. Sair mesmo assim?',
   'feedback.unread': 'Não foi possível saber se você já respondeu hoje. Tente de novo em instantes.',
   'feedback.failed': 'Não foi possível enviar. O que você escreveu continua aqui.',
   'feedback.too_many': 'Muitos envios seguidos. Espere um minuto e envie de novo.',
@@ -200,7 +205,7 @@ const en: Record<TextKey, string> = {
   'feedback.liked': 'What did you like the most?',
   'feedback.disliked': 'What got in the way or wore you out?',
   'feedback.about':
-    'Answer only what you want. Whoever reads it does not see your name or account, only roughly how long you played; but with few players, what you write may give you away. Answers are kept for 12 months, or until you ask for your account to be deleted.',
+    'Answer only what you want. Whoever reads it does not see your name or account, only roughly how long you played and whether it was the current version; but with few players, what you write may give you away. Answers are kept for 12 months, or until you ask for your account to be deleted.',
   'feedback.send': 'Send',
   'feedback.send_and_leave': 'Send and leave',
   'feedback.not_now': 'Not now',
@@ -209,6 +214,11 @@ const en: Record<TextKey, string> = {
   'feedback.thanks': 'Thank you! We got your feedback.',
   'feedback.to_game': 'Go to the game',
   'feedback.log_in': 'Log in with the account you played with. Your character does not enter the world.',
+  'feedback.log_in_again':
+    'Your login is over, and your feedback has not been sent yet. What you wrote is kept in this tab: log in again, with the same account, and send it.',
+  'feedback.other_account':
+    'This is not the account the earlier text was written with. It was not sent, and is kept in this tab for when that account is back.',
+  'feedback.discard': 'What you wrote was not sent and will be lost. Log out anyway?',
   'feedback.unread': 'We could not tell whether you have already answered today. Try again in a moment.',
   'feedback.failed': 'It could not be sent. What you wrote is still here.',
   'feedback.too_many': 'Too many tries in a row. Wait a minute and send it again.',

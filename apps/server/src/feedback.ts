@@ -36,7 +36,7 @@ interface FeedbackOptions {
 /** Answers what is about opinions; `false` when the path is something else. */
 export function createFeedback({ config, auth, store, database }: FeedbackOptions) {
   const limit = createRateLimit(SENDS_PER_MINUTE);
-  const { timeZone, version } = config;
+  const { timeZone } = config;
 
   async function answer(request: IncomingMessage, response: ServerResponse, pathname: string): Promise<void> {
     const allowed = METHODS[pathname] ?? [];
@@ -63,11 +63,13 @@ export function createFeedback({ config, auth, store, database }: FeedbackOption
       if (!limit(accountId)) return sendJson(response, 429, { error: 'too_many_requests' });
       const body = await readJsonBody(request, MAX_BODY_BYTES);
       const answers = parseAnswers(body);
-      const { basedOn = null } = (body ?? {}) as { basedOn?: unknown };
+      const { basedOn = null, account } = (body ?? {}) as { basedOn?: unknown; account?: unknown };
+      // Someone else logged in on another tab: what is in this one was not written by them.
+      if (account !== accountId) return sendJson(response, 401, { error: 'another_account' });
       if (!answers || (basedOn !== null && typeof basedOn !== 'string')) {
         return sendJson(response, 400, { error: 'invalid_answers' });
       }
-      const saved = await saveFeedback(database, accountId, answers, { timeZone, version, basedOn });
+      const saved = await saveFeedback(database, accountId, answers, { timeZone, basedOn });
       if (!saved) return sendJson(response, 409, { error: 'answered_elsewhere' });
     }
     response.writeHead(204).end();
@@ -106,6 +108,10 @@ export function parseAnswers(body: unknown): Answers | null {
   };
 }
 
+/** Control characters but tab and new line, marks of direction, and letters nobody sees. */
+const HIDDEN =
+  /(?![\n\t])[\p{Cc}\u061c\u200b\u200e\u200f\u202a-\u202e\u2060-\u206f\u2800\u3164\ufeff\u{e0000}-\u{e007f}]/gu;
+
 /** `null` for nothing written, `undefined` for something that cannot be taken. */
 function parseText(value: unknown): string | null | undefined {
   if (value === null) return null;
@@ -113,8 +119,8 @@ function parseText(value: unknown): string | null | undefined {
   const text = value
     .toWellFormed()
     .replace(/\r\n?/g, '\n')
-    // Nothing invisible, which could hide or reorder what the owner reads.
-    .replace(/[^\P{C}\n]/gu, '')
+    // Nothing that hides or reorders what the owner reads; what joins emoji together stays.
+    .replace(HIDDEN, '')
     .trim();
   if (text.length > MAX_ANSWER_LENGTH) return undefined;
   return text || null;

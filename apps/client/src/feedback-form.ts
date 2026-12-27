@@ -1,7 +1,7 @@
 import type { TextKey } from './i18n.ts';
 
 export const MAX_ANSWER_LENGTH = 1000;
-const DRAFT = 'feedback-draft';
+const DRAFT = 'feedback-draft:';
 const GRADES = ['1', '2', '3', '4', '5'];
 const RETURNS = ['yes', 'maybe', 'no'] as const;
 /** On the way out nobody waits longer than this to know whether there is something to ask. */
@@ -45,23 +45,38 @@ export function startingAnswers(
   };
 }
 
+const isSame = (one: Answers, other: Answers) =>
+  (['fun', 'willReturn', 'liked', 'disliked'] as const).every(
+    (question) => one[question] === other[question],
+  );
+
 function both(sent: string | null, written: string | null): string | null {
   if (!sent || !written) return sent ?? written;
   if (written.includes(sent)) return written;
   return sent.includes(written) ? sent : `${sent}\n\n${written}`;
 }
 
-function readDraft(): Draft | null {
+function readDraft(account: string): Draft | null {
   try {
-    return JSON.parse(sessionStorage.getItem(DRAFT) ?? 'null') as Draft | null;
+    return JSON.parse(sessionStorage.getItem(DRAFT + account) ?? 'null') as Draft | null;
   } catch {
     return null;
   }
 }
 
+const draftKeys = () => Object.keys(sessionStorage).filter((key) => key.startsWith(DRAFT));
+
+/** Whether somebody wrote something here that was not sent. */
+export function hasDraft(): boolean {
+  return draftKeys().some((key) => {
+    const { answers } = readDraft(key.slice(DRAFT.length)) ?? {};
+    return answers !== undefined && Object.values(answers).some((answer) => answer !== null);
+  });
+}
+
 /** To be called when somebody leaves on purpose: the next one here may be someone else. */
 export function forgetDraft(): void {
-  sessionStorage.removeItem(DRAFT);
+  for (const key of draftKeys()) sessionStorage.removeItem(key);
 }
 
 /** Whether to ask before leaving. Not knowing in time is a no. */
@@ -140,9 +155,14 @@ export class FeedbackForm {
       return;
     }
     this.mine = mine;
-    this.fill(startingAnswers(mine, readDraft()));
+    const draft = readDraft(mine.account);
+    // It had been taken, and only the answer to it was lost on the way.
+    if (problem === 'feedback.joined' && draft && mine.today && isSame(draft.answers, mine.today))
+      return this.sent();
+    this.fill(startingAnswers(mine, draft));
     this.busy(false);
     if (problem) this.say(problem);
+    else if (!draft && hasDraft()) this.say('feedback.other_account');
   }
 
   private async submit(): Promise<void> {
@@ -154,20 +174,25 @@ export class FeedbackForm {
     }
     this.keep();
     this.busy(true);
-    const basedOn = this.mine.today?.revision ?? null;
+    const { account, today } = this.mine;
+    const basedOn = today?.revision ?? null;
     const response = await fetch('/feedback', {
       method: 'POST',
       headers: { 'content-type': 'application/json' },
-      body: JSON.stringify({ ...answers, basedOn }),
+      body: JSON.stringify({ ...answers, basedOn, account }),
     }).catch(() => null);
     this.busy(false);
-    if (response?.status === 204) {
-      forgetDraft();
-      this.say(null);
-      this.options.onSent();
-    } else if (response?.status === 401) this.options.onSignedOut();
+    if (response?.status === 204) this.sent();
+    else if (response?.status === 401) this.options.onSignedOut();
     else if (response?.status === 409) await this.load('feedback.joined');
     else this.say(response?.status === 429 ? 'feedback.too_many' : 'feedback.failed');
+  }
+
+  private sent(): void {
+    if (this.mine) sessionStorage.removeItem(DRAFT + this.mine.account);
+    this.say(null);
+    // Closed meanwhile, there may be another form in its place.
+    if (this.options.form.isConnected) this.options.onSent();
   }
 
   /** `null` for no problem. A problem turns the button into another try. */
@@ -188,7 +213,7 @@ export class FeedbackForm {
     const { account, today } = this.mine;
     const draft: Draft = { account, basedOn: today?.revision ?? null, answers: this.answers() };
     try {
-      sessionStorage.setItem(DRAFT, JSON.stringify(draft));
+      sessionStorage.setItem(DRAFT + account, JSON.stringify(draft));
     } catch {
       // Without room for it, what was written is still in the form.
     }
@@ -236,9 +261,11 @@ export class FeedbackForm {
       input.name = name;
       input.value = value;
       let was = false;
-      row.addEventListener('pointerdown', () => {
-        was = input.checked;
-      });
+      for (const about of ['pointerdown', 'keydown']) {
+        row.addEventListener(about, () => {
+          was = input.checked;
+        });
+      }
       // Choosing the same again takes it back: no question has to be answered.
       input.addEventListener('click', () => {
         if (!was) return;

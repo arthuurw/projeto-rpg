@@ -5,7 +5,7 @@ import { monsterLevel } from '@rpg/rules';
 import { Chat } from './chat.ts';
 import { type ConnectionStatus, connect, type Socket } from './connection.ts';
 import { enterGame, fetchMe } from './entry.ts';
-import { declineOffer, FeedbackForm, forgetDraft, shouldOffer } from './feedback-form.ts';
+import { declineOffer, FeedbackForm, forgetDraft, hasDraft, shouldOffer } from './feedback-form.ts';
 import { contentText, pickLanguage, translator } from './i18n.ts';
 import { markFor } from './journal.ts';
 import { createMinimap } from './minimap.ts';
@@ -45,20 +45,22 @@ reload.textContent = text('reload');
 reload.addEventListener('click', () => location.reload());
 const logout = element<HTMLButtonElement>('logout');
 logout.textContent = text('logout');
+const LOGOUT_TIMEOUT_MS = 5000;
 /** Aborted when the person leaves the world. */
 const leaving = new AbortController();
 logout.addEventListener('click', async () => {
   // Out of the world first: whoever is answering questions is not looking after their character.
   leaving.abort();
-  showWorld(false);
-  element('entry').hidden = true;
+  document.body.classList.add('left');
   showStatus('leaving');
-  if (await shouldOffer()) openFeedback();
+  // Something written and not sent is never thrown away without asking.
+  if ((await shouldOffer()) || hasDraft()) openFeedback();
   else await logOut();
 });
 
 async function logOut(): Promise<void> {
-  await fetch('/auth/logout', { method: 'POST' }).catch(() => null);
+  const signal = AbortSignal.timeout(LOGOUT_TIMEOUT_MS);
+  await fetch('/auth/logout', { method: 'POST', signal }).catch(() => null);
   forgetDraft();
   // Reloading without having logged out would only show the world again.
   location.assign('/');
@@ -95,8 +97,8 @@ function openFeedback(): void {
       element('feedback-title').textContent = text('feedback.thanks');
       form.remove();
     },
-    // What was written stays in the tab, and comes back after logging in.
-    onSignedOut: () => location.reload(),
+    // That page says so, and has what was written waiting for whoever logs in again.
+    onSignedOut: () => location.assign('/opiniao'),
   });
   if (!dialog.open) dialog.showModal();
   void feedback.load();

@@ -5,6 +5,8 @@ type Queryable = Pick<Database, 'query'>;
 export const MAX_ANSWER_LENGTH = 1000;
 export const WILL_RETURN = ['yes', 'maybe', 'no'] as const;
 const KEPT_MONTHS = 12;
+/** Of who never played, or did before versions were written down. */
+export const UNKNOWN_VERSION = 'unknown';
 /** Played on the same day before being asked on the way out. */
 const OFFER_AFTER_MINUTES = 20;
 
@@ -56,18 +58,18 @@ export async function saveFeedback(
   database: Queryable,
   accountId: string,
   { fun, willReturn, liked, disliked }: Answers,
-  { timeZone, version, basedOn }: { timeZone: string; version: string; basedOn: string | null },
+  { timeZone, basedOn }: { timeZone: string; basedOn: string | null },
 ): Promise<boolean> {
   const { rowCount } = await database.query(
     `INSERT INTO feedback (account_id, day, fun, will_return, liked, disliked, version)
      SELECT id, ${today('$2')}, $3, $4, $5, $6, coalesce((
        SELECT p.version FROM play_session p JOIN character c ON c.id = p.character_id
        WHERE c.account_id = $1 ORDER BY p.started_at DESC LIMIT 1
-     ), $7) FROM account WHERE id = $1 AND provider <> 'deleted'
+     ), '${UNKNOWN_VERSION}') FROM account WHERE id = $1 AND provider <> 'deleted'
      ON CONFLICT (account_id, day) DO UPDATE SET fun = excluded.fun, will_return = excluded.will_return,
        liked = excluded.liked, disliked = excluded.disliked, version = excluded.version, at = now()
-     WHERE feedback.at::text IS NOT DISTINCT FROM $8`,
-    [accountId, timeZone, fun, willReturn, liked, disliked, version, basedOn],
+     WHERE feedback.at::text IS NOT DISTINCT FROM $7`,
+    [accountId, timeZone, fun, willReturn, liked, disliked, basedOn],
   );
   return rowCount === 1;
 }
