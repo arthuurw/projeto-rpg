@@ -223,7 +223,17 @@ describe('when the server is killed', () => {
         }
       });
       // Anywhere within a few ticks, so that some fall before, during and after a write.
-      await new Promise((resolve) => setTimeout(resolve, 1200 + Math.random() * 1500));
+      if (round < 7) await new Promise((resolve) => setTimeout(resolve, 1200 + Math.random() * 1500));
+      // And at the end surely after both have been written.
+      else {
+        await vi.waitFor(
+          async () => {
+            const written = (await reasons()).map(({ reason }) => reason);
+            expect(written).toEqual(expect.arrayContaining(['drop', 'pick_up']));
+          },
+          { timeout: 20_000, interval: 50 },
+        );
+      }
       await server.kill();
       going = false;
       for (const { socket } of people) socket.terminate();

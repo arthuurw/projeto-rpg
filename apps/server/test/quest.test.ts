@@ -70,7 +70,15 @@ it('gives the reward and the end of the quest together, or neither, when the ser
     await ana.order(quest);
     // Dropping something writes the whole character down at once.
     const dropping = ana.order({ action: 'drop', slot: round % 5 }).catch(() => {});
-    await new Promise((resolve) => setTimeout(resolve, 200 + Math.random() * 900));
+    if (round < 5) await new Promise((resolve) => setTimeout(resolve, 200 + Math.random() * 900));
+    // And at the end surely after it has been written.
+    else {
+      await vi.waitFor(
+        async () =>
+          expect(await database.query("SELECT FROM quest_progress WHERE step = 'done'")).toHaveLength(1),
+        { timeout: 20_000, interval: 50 },
+      );
+    }
     await server.kill();
     ana.socket.terminate();
     await dropping;

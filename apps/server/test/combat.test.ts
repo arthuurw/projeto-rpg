@@ -274,7 +274,15 @@ it('leaves each thing in one place when the server is killed around a death', as
         await person.order({ action: 'open_grave', target: grave?.id ?? 'none' }).catch(() => {});
       }
     });
-    await new Promise((resolve) => setTimeout(resolve, 300 + Math.random() * 2500));
+    // At any moment around the writes, and at the end surely after somebody has fetched their things.
+    if (round < 7) await new Promise((resolve) => setTimeout(resolve, 300 + Math.random() * 2500));
+    else {
+      await eventually(async () =>
+        expect(
+          await database.query("SELECT FROM value_ledger WHERE reason = 'reclaim' LIMIT 1"),
+        ).toHaveLength(1),
+      );
+    }
     await server.kill();
     going = false;
     for (const { socket } of people) socket.terminate();
