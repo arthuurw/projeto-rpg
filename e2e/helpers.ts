@@ -18,21 +18,37 @@ interface Tile {
   y: number;
 }
 
-/** Clicks on a tile of the world; the page has to be open with `?debug`. */
-export async function clickTile(page: Page, tile: Tile, above = 0): Promise<void> {
-  const find = (): Promise<Tile> =>
-    page.evaluate((t) => {
-      const { x, y } = Reflect.get(window, 'rpg').screenOf(t);
-      return { x: Math.round(x), y: Math.round(y) };
-    }, tile);
-  // The camera glides after the player, and a tile found on the way is somewhere else by the click.
+/**
+ * Where something is on the screen once the camera has stopped. By frames, and not by the clock: where the
+ * world is drawn at two of them per second, two looks in the same frame are always the same.
+ */
+export async function atRest(page: Page, find: () => Promise<Tile>): Promise<Tile> {
   let at = await find();
   await expect(async () => {
     const before = at;
-    await page.waitForTimeout(250);
+    await page.evaluate(
+      () =>
+        new Promise<void>((resolve) => {
+          let left = 3;
+          const next = () => (left-- > 0 ? requestAnimationFrame(next) : resolve());
+          next();
+        }),
+    );
     at = await find();
     expect(at).toEqual(before);
-  }).toPass({ timeout: 20_000 });
+  }).toPass({ timeout: 30_000 });
+  return at;
+}
+
+/** Clicks on a tile of the world; the page has to be open with `?debug`. */
+export async function clickTile(page: Page, tile: Tile, above = 0): Promise<void> {
+  // The camera glides after the player, and a tile found on the way is somewhere else by the click.
+  const at = await atRest(page, () =>
+    page.evaluate((t) => {
+      const { x, y } = Reflect.get(window, 'rpg').screenOf(t);
+      return { x: Math.round(x), y: Math.round(y) };
+    }, tile),
+  );
   await page.mouse.click(at.x, at.y - above);
 }
 
