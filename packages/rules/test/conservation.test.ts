@@ -109,6 +109,19 @@ it.each(Array.from({ length: 40 }, (_, seed) => seed))(
       records.write(player, lines);
     }
 
+    /** Those in a trade mostly get on with it; left to chance it would hardly ever be finished. */
+    const orderOf = (player: Player): Action => {
+      const { exchange, asked } = player;
+      if (asked && random() < 0.7) return { action: 'trade', target: asked.by };
+      if (!exchange || random() < 0.05) return order();
+      if (exchange.stage === 'offer' && random() < 0.5) {
+        const item = pick(['coin', 'bread', 'copper_ore', 'deck_knife', 'plank_shield', 'hammer']);
+        return { action: 'offer', item, quantity: pick([0, 1, 5, 1_000_000]) };
+      }
+      if (random() < 0.1) return { action: 'reopen_trade' };
+      return { action: 'confirm', revision: exchange.revision };
+    };
+
     const order = (): Action => {
       const slot = below(30);
       const quantity = pick([1, 5, 10, 1_000_000]);
@@ -132,6 +145,7 @@ it.each(Array.from({ length: 40 }, (_, seed) => seed))(
         () => ({ action: 'attack', target: pick([...arena.world.monsters.keys()]) }),
         () => ({ action: 'attack', target: pick([...arena.world.monsters.keys()]) }),
         () => ({ action: 'eat', slot: below(8) }),
+        () => ({ action: 'trade', target: pick(['ana', 'bia', 'cid']) }),
         () => ({ action: 'open_grave', target: pick([...arena.world.graves.keys(), 'none']) }),
         () => ({ action: 'open_grave', target: pick([...arena.world.graves.keys(), 'none']) }),
         () => ({
@@ -143,7 +157,9 @@ it.each(Array.from({ length: 40 }, (_, seed) => seed))(
     };
 
     for (let tick = 0; tick < 900; tick++) {
-      const orders = Object.fromEntries(players.filter(() => random() < 0.35).map(({ id }) => [id, order()]));
+      const orders = Object.fromEntries(
+        players.filter(() => random() < 0.35).map((player) => [player.id, orderOf(player)]),
+      );
       for (const change of arena.tick(orders).changes) {
         // One in five is never written down; the others at once, though the game hears of it later.
         const written = random() < 0.8;
@@ -182,5 +198,6 @@ it('went through every way things have of changing hands', () => {
     'reclaim',
     'sell',
     'starter',
+    'trade',
   ]);
 });

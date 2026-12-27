@@ -69,6 +69,7 @@ describe('handshake', () => {
         health: { now: 10, max: 10 },
         style: 'attack',
         graves: [],
+        asked: null,
       },
     });
     const first = welcome?.type === 'welcome' ? welcome.tick : Number.NaN;

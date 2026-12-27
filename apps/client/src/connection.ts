@@ -16,7 +16,9 @@ export type ConnectionStatus =
   /** Another connection took this player over; reconnecting would start a tug of war. */
   | 'taken'
   /** The login is over, or the account has no character: the page has to start again. */
-  | 'signed_out';
+  | 'signed_out'
+  /** Kept out by whoever runs the server. */
+  | 'banned';
 
 /** The part of the browser's `WebSocket` the connection uses. */
 export interface Socket {
@@ -31,7 +33,8 @@ export interface ConnectionOptions {
   open: () => Socket;
   /** Identifies this page load to the server, so a dropped page gets its own player back. */
   tab: string;
-  onStatus: (status: ConnectionStatus) => void;
+  /** `until` is when a ban ends; `null` for one with no end. */
+  onStatus: (status: ConnectionStatus, until?: number | null) => void;
   /** Everything the server says about the world, starting with a `welcome` on every (re)connection. */
   onMessage: (message: ServerMessage) => void;
 }
@@ -61,14 +64,15 @@ export function connect({
     const socket = open();
     let watchdog = setTimeout(lost, SILENCE_MS);
 
-    function release(status: ConnectionStatus): void {
+    function release(status: ConnectionStatus, until?: number | null): void {
       clearTimeout(watchdog);
       current = null;
       socket.onopen = null;
       socket.onmessage = null;
       socket.onclose = null;
       socket.close();
-      onStatus(status);
+      if (until === undefined) onStatus(status);
+      else onStatus(status, until);
     }
 
     function lost(): void {
@@ -97,6 +101,7 @@ export function connect({
         if (message.reason === 'version_mismatch') release('outdated');
         else if (message.reason === 'session_taken') release('taken');
         else if (message.reason === 'signed_out' || message.reason === 'no_character') release('signed_out');
+        else if (message.reason === 'banned') release('banned', message.until ?? null);
         else lost();
         return;
       }

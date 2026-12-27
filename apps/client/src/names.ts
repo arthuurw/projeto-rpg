@@ -1,7 +1,7 @@
 export interface Label {
   id: string;
   name: string;
-  kind: 'player' | 'item' | 'station' | 'node' | 'monster' | 'grave' | 'damage' | 'miss';
+  kind: 'player' | 'item' | 'station' | 'node' | 'monster' | 'grave' | 'damage' | 'miss' | 'speech';
   /** Share of health left, for a bar under the name. */
   health?: number | undefined;
   /** Where it goes on the page, in pixels. */

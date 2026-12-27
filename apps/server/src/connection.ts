@@ -24,7 +24,7 @@ export const CLOSE_POLICY = 1008;
 export interface Connection {
   send(message: ServerMessage): void;
   /** Stops listening at once, tells the client why when there is a `reason`, and hangs up. */
-  close(code: number, reason?: ClosingReason): void;
+  close(code: number, reason?: ClosingReason, until?: number | null): void;
   /** Hangs up when the client has not answered the previous call, or sent far too much since. */
   checkHealth(): void;
 }
@@ -66,9 +66,9 @@ export function openConnection(
     else socket.send(encode(message));
   }
 
-  function close(code: number, reason?: ClosingReason): void {
+  function close(code: number, reason?: ClosingReason, until?: number | null): void {
     if (!open) return;
-    if (reason) send({ type: 'closing', reason });
+    if (reason) send({ type: 'closing', reason, ...(until !== undefined && { until }) });
     end();
     socket.close(code);
     // `ws` alone would wait 30 s, still delivering messages, for a client that ignores the close.

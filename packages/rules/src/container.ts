@@ -116,6 +116,19 @@ export function expectUpTo(container: Container, stack: Stack, items: Items = ca
   return sum(places);
 }
 
+/**
+ * On its way to being like `after`, which was worked out on a copy: every space that differs is locked,
+ * and one that something leaves may be the one something else arrives in.
+ */
+export function become(container: Container, after: Container): void {
+  container.slots.forEach((present, slot) => {
+    const next = after.slots[slot] ?? null;
+    if (present?.item === next?.item && present?.quantity === next?.quantity) return;
+    if (present) container.leaving[slot] = true;
+    if (next) container.arriving[slot] = { ...next };
+  });
+}
+
 /** Marks everything as on its way out except `kept` units of each space, and returns what goes. */
 export function releaseAllBut(container: Container, kept: readonly number[]): Stack[] {
   return container.slots.flatMap((stack, slot) => {

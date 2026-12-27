@@ -11,6 +11,7 @@ import {
   canSeeItem,
   createGrave,
   createWorld,
+  endExchange,
   type Grave,
   type GroundItem,
   type Hit,
@@ -20,12 +21,14 @@ import {
   type LedgerLine,
   type Monster,
   maxHealth,
+  offered,
   outcome as outcomeOf,
   type Player,
   type Rejection,
   runTick,
   type Snapshot,
   settleChange,
+  sidesOf,
   snapshotOf,
   workingAt,
 } from '@rpg/rules';
@@ -47,6 +50,8 @@ export interface Client {
 export interface Seat {
   /** Keeps only the latest intent until the next tick. */
   submit(intent: Intent): void;
+  /** Lets everyone in sight hear it on the next tick. Returns where it was said, or `null` if nowhere. */
+  say(text: string): { x: number; y: number } | null;
   /** Takes the player out of the world, unless another connection has taken it over. */
   leave(): void;
 }
@@ -143,6 +148,8 @@ export function createGame({ map, tickMs, random, recorder, graves = [] }: GameO
   const settlements: Settlement[] = [];
   const lingeringTicks = Math.floor(MOST_LINGERING_MS / tickMs);
   const saveEveryTicks = Math.floor(SAVE_EVERY_MS / tickMs);
+  /** Since the last tick. */
+  let speeches: Array<{ speaker: Player; text: string }> = [];
   let currentTick = 0;
   let whenDrained: (() => void) | null = null;
 
@@ -186,6 +193,12 @@ export function createGame({ map, tickMs, random, recorder, graves = [] }: GameO
 
   function write(change: Change): void {
     const involved = change.players.flatMap((player) => sessionOf(player) ?? []);
+    // One side alone would be written down as if the other had given or received what it did not.
+    if (involved.length < change.players.length) {
+      log('error', 'change.incomplete', { change: change.id });
+      settlements.push({ change, outcome: 'refused' });
+      return;
+    }
     const characters = involved.map(writeOf);
     for (const session of involved) session.savedTick = currentTick;
     const { id, ledger } = change;
@@ -293,6 +306,8 @@ export function createGame({ map, tickMs, random, recorder, graves = [] }: GameO
   }
 
   function remove({ characterId, player }: Session): void {
+    // Whoever is no longer in the world has nothing to agree to.
+    endExchange(player, 'cancelled');
     sessions.delete(characterId);
     world.players.delete(player.id);
   }
@@ -306,6 +321,12 @@ export function createGame({ map, tickMs, random, recorder, graves = [] }: GameO
     return {
       submit(intent) {
         if (session.client === client) session.intent = intent;
+      },
+      say(text) {
+        const { player } = session;
+        if (session.client !== client || sessions.get(session.characterId) !== session) return null;
+        speeches.push({ speaker: player, text });
+        return { x: player.x, y: player.y };
       },
       leave() {
         if (session.client === client && sessions.get(session.characterId) === session) abandon(session);
@@ -321,6 +342,8 @@ export function createGame({ map, tickMs, random, recorder, graves = [] }: GameO
     session.client = client;
     session.tab = tab;
     session.player.away = false;
+    // Whoever opens another page has not seen what was agreed in the first.
+    endExchange(session.player, 'cancelled');
     previous?.replaced();
     session.intent = null;
     return seat(session, client);
@@ -358,6 +381,7 @@ export function createGame({ map, tickMs, random, recorder, graves = [] }: GameO
         health: viewHealth(player),
         style: player.style,
         graves: viewGraves(player),
+        asked: viewAsked(player),
         ...(isAtBank(player) && { bank: view(player.bank) }),
       },
     });
@@ -381,6 +405,8 @@ export function createGame({ map, tickMs, random, recorder, graves = [] }: GameO
       ...(player.news.has('health') && { health: viewHealth(player) }),
       ...(player.news.has('style') && { style: player.style }),
       ...(player.news.has('graves') && { graves: viewGraves(player) }),
+      ...(player.news.has('asked') && { asked: viewAsked(player) }),
+      ...(player.news.has('trade') && viewTrade(player)),
     };
     player.news.clear();
     return you;
@@ -424,6 +450,10 @@ export function createGame({ map, tickMs, random, recorder, graves = [] }: GameO
     if (look.length > 0) message.look = look;
     const seen = hits.filter(({ by, target }) => known.has(by) || known.has(target));
     if (seen.length > 0) message.hits = seen;
+    const heard = speeches.filter(({ speaker }) => canSee(session.player, speaker));
+    if (heard.length > 0) {
+      message.said = heard.map(({ speaker: { id, name }, text }) => ({ id, name, text }));
+    }
     const you = news(session.player);
     if (you) message.you = you;
     return message;
@@ -511,6 +541,7 @@ export function createGame({ map, tickMs, random, recorder, graves = [] }: GameO
         const due = currentTick - session.savedTick >= saveEveryTicks;
         if (due && !session.saving && !player.change) save(session);
       }
+      speeches = [];
       for (const departure of leaving.values()) if (currentTick >= departure.retryTick) writeDown(departure);
     },
 
@@ -564,6 +595,29 @@ function lookOf(player: Player): Look {
     weapon: shown('weapon'),
     shield: shown('shield'),
     doing: isDead(player) ? 'dead' : workingAt(player),
+  };
+}
+
+function viewAsked({ asked }: Player): PrivateState['asked'] {
+  return asked && { id: asked.by, name: asked.name };
+}
+
+function viewTrade(player: Player): Pick<PrivateState, 'trade'> {
+  const { exchange, exchangeEnd } = player;
+  if (!exchange) return exchangeEnd ? { trade: { state: exchangeEnd } } : {};
+  const [own, other] = sidesOf(exchange, player);
+  return {
+    trade: {
+      state: 'open',
+      with: other.player.name,
+      stage: exchange.stage,
+      revision: exchange.revision,
+      mine: offered(own),
+      theirs: offered(other),
+      confirmed: { mine: own.confirmed, theirs: other.confirmed },
+      changed: own.unseen,
+      noRoom: exchange.noRoom === null ? null : exchange.noRoom === player.id ? 'mine' : 'theirs',
+    },
   };
 }
 

@@ -277,7 +277,7 @@ button {
   z-index: 1;
   box-sizing: border-box;
   width: min(21rem, calc(100vw - 178px - 2.5rem));
-  max-height: calc(100vh - 5rem);
+  max-height: calc(100vh - 14rem);
   overflow-y: auto;
   padding: 0.5rem 0.75rem 0.75rem;
   background: rgb(20 32 43 / 95%);
@@ -616,7 +616,7 @@ meter::-moz-meter-bar {
 
 #graves {
   position: fixed;
-  bottom: 3.4rem;
+  bottom: 13.4rem;
   left: 0.75rem;
   margin: 0;
   padding: 0;
@@ -659,4 +659,170 @@ meter::-moz-meter-bar {
 
 #fallen[hidden] {
   display: none;
+}
+
+#chat {
+  position: fixed;
+  bottom: 3.2rem;
+  left: 0.75rem;
+  width: min(21rem, calc(100vw - 178px - 2.5rem));
+}
+
+#chat[hidden] {
+  display: none;
+}
+
+#chat-lines {
+  max-height: 7rem;
+  overflow-y: auto;
+  padding: 0 0.6rem;
+  border-radius: 0.5rem 0.5rem 0 0;
+  background: rgb(20 32 43 / 70%);
+  font-size: 0.8rem;
+}
+
+#chat-lines p {
+  margin: 0.25rem 0;
+  overflow-wrap: anywhere;
+}
+
+#chat-lines button {
+  padding: 0;
+  background: none;
+  color: #f2cc5b;
+  font: inherit;
+  font-weight: 600;
+}
+
+#chat-input {
+  box-sizing: border-box;
+  width: 100%;
+  padding: 0.4rem 0.6rem;
+  border: 1px solid #6c7f91;
+  border-radius: 0.4rem;
+  background: rgb(14 24 33 / 85%);
+  color: inherit;
+  font: inherit;
+  font-size: 0.8rem;
+}
+
+#names .speech {
+  max-width: 15rem;
+  padding: 0.25rem 0.6rem;
+  border-radius: 0.6rem;
+  background: rgb(232 226 212 / 92%);
+  color: #14202b;
+  font-weight: 500;
+  overflow-wrap: anywhere;
+  text-shadow: none;
+  white-space: normal;
+}
+
+#trade,
+#asked {
+  position: fixed;
+  z-index: 1;
+  border-radius: 0.5rem;
+  background: rgb(20 32 43 / 96%);
+}
+
+#trade {
+  top: 0.75rem;
+  left: 0.75rem;
+  box-sizing: border-box;
+  width: min(30rem, calc(100vw - 178px - 2.5rem));
+  padding: 0.6rem 0.9rem 0.9rem;
+}
+
+#trade[hidden],
+#asked[hidden] {
+  display: none;
+}
+
+#trade h2 {
+  margin: 0 0 0.4rem;
+  font-size: 1rem;
+}
+
+#trade h3 {
+  margin: 0;
+  font-size: 0.8rem;
+}
+
+#trade-sides {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 0.6rem;
+}
+
+#trade-sides section {
+  padding: 0.5rem;
+  border: 2px solid transparent;
+  border-radius: 0.4rem;
+  background: rgb(232 226 212 / 8%);
+}
+
+#trade-sides section.changed {
+  border-color: #ff8a70;
+}
+
+#trade-mine,
+#trade-theirs {
+  min-height: 9rem;
+  max-height: 14rem;
+  overflow-y: auto;
+}
+
+#trade-mine > *,
+#trade-theirs > * {
+  display: flex;
+  align-items: center;
+  gap: 0.4rem;
+  width: 100%;
+  padding: 0.15rem;
+  background: none;
+  color: inherit;
+  font-size: 0.8rem;
+  font-weight: 400;
+  text-align: left;
+}
+
+#trade-sides img {
+  width: 28px;
+  height: 28px;
+}
+
+#trade-sides p {
+  margin: 0.3rem 0 0;
+  color: #f2cc5b;
+  font-size: 0.75rem;
+}
+
+#trade-hint {
+  min-height: 1.2em;
+  margin: 0.6rem 0;
+  font-size: 0.85rem;
+}
+
+#trade-cancel,
+#trade-back,
+#asked-no {
+  background: rgb(232 226 212 / 18%);
+  color: inherit;
+}
+
+#trade button:disabled {
+  opacity: 0.4;
+}
+
+#asked {
+  top: 0.75rem;
+  left: 50%;
+  translate: -50% 0;
+  padding: 0.6rem 0.9rem;
+}
+
+#asked button {
+  margin-left: 0.5rem;
+  padding: 0.25rem 0.7rem;
 }

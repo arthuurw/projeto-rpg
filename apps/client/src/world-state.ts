@@ -19,6 +19,7 @@ export interface EntityState {
 export type Activity = NonNullable<PrivateState['activity']>;
 
 export type Hit = NonNullable<TickMessage['hits']>[number];
+export type Speech = NonNullable<TickMessage['said']>[number];
 export type Grave = NonNullable<PrivateState['graves']>[number];
 
 export type GroundItem = Extract<Entity, { kind: 'item' }>;
@@ -45,6 +46,11 @@ export class WorldState {
   /** What fighting trains. */
   style = '';
   graves: readonly Grave[] = [];
+  trade: PrivateState['trade'];
+  /** Who wants to trade with the player. */
+  asked: { id: string; name: string } | null = null;
+  /** Everything heard since the page was opened. */
+  readonly chat: Speech[] = [];
   /** Blows since someone last looked, for them to empty. */
   readonly hits: Hit[] = [];
   /** Experience earned since someone last looked, for them to empty. */
@@ -63,6 +69,7 @@ export class WorldState {
         this.entities.clear();
         this.ground.clear();
         this.spent.clear();
+        this.trade = undefined;
         this.selfId = message.self;
         this.tick = message.tick;
         this.tickMs = message.tickMs;
@@ -82,6 +89,7 @@ export class WorldState {
           if (entity) entity.health = { now: hit.health, max: hit.max };
           this.hits.push(hit);
         }
+        this.chat.push(...(message.said ?? []));
         for (const { id, steps } of message.move) {
           const entity = this.entities.get(id);
           const last = steps.at(-1);
@@ -112,7 +120,7 @@ export class WorldState {
   }
 
   private learn(you: PrivateState): void {
-    const { inventory, equipment, bank, window, skills, activity, health, style, graves } = you;
+    const { inventory, equipment, bank, window, skills, activity, health, style, graves, trade, asked } = you;
     if (inventory) this.inventory = inventory;
     if (equipment) this.equipment = equipment;
     if (bank) this.bank = bank;
@@ -122,6 +130,8 @@ export class WorldState {
     if (health) this.health = health;
     if (style) this.style = style;
     if (graves) this.graves = graves;
+    if (trade) this.trade = trade;
+    if (asked !== undefined) this.asked = asked;
     this.revision += 1;
   }
 

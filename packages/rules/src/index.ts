@@ -1,6 +1,14 @@
 export * from './combat.ts';
 export { type Container, outcome, type Stack } from './container.ts';
 export { createGrave, GRAVE_TICKS, type Grave, KEPT_UNITS } from './death.ts';
+export {
+  type Exchange,
+  type ExchangeEnd,
+  endExchange,
+  offered,
+  REQUEST_TICKS,
+  sidesOf,
+} from './exchange.ts';
 export * from './name.ts';
 export * from './player.ts';
 export * from './skills.ts';

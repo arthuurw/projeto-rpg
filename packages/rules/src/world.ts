@@ -2,6 +2,7 @@ import type { ResourceNode, Station, Tile, WorldMap } from '@rpg/content';
 import {
   chase,
   eat,
+  follow,
   type Hit,
   isDead,
   kindOf,
@@ -24,6 +25,16 @@ import {
   revive,
   settleGrave,
 } from './death.ts';
+import {
+  confirm,
+  decline,
+  endExchange,
+  expireRequests,
+  offer,
+  propose,
+  reopen,
+  settleExchange,
+} from './exchange.ts';
 import { createPathfinder, type FindPath } from './pathfinding.ts';
 import { createPlayer, type LedgerLine, PLACES, type Player, type Snapshot } from './player.ts';
 import { applyOwnAction, type OwnAction } from './trade.ts';
@@ -73,6 +84,11 @@ export type Action =
   | { action: 'style'; style: Style }
   | { action: 'eat'; slot: number }
   | { action: 'open_grave'; target: string }
+  | { action: 'trade'; target: string }
+  | { action: 'offer'; item: string; quantity: number }
+  | { action: 'confirm'; revision: number }
+  | { action: 'cancel_trade' }
+  | { action: 'reopen_trade' }
   | OwnAction;
 
 export const REJECTION_REASONS = [
@@ -98,6 +114,15 @@ export const REJECTION_REASONS = [
   'dead',
   'not_hurt',
   'cannot_eat',
+  /** The other is fighting, trading, or in no state to trade. */
+  'unavailable',
+  /** The backpack stays as it is until the trade is over. */
+  'trading',
+  'offer_changed',
+  /** In the last look nothing changes; one has to go back first. */
+  'offer_closed',
+  /** Not a refusal: the other was asked. */
+  'trade_asked',
   /** Not a refusal: what was in the oven went wrong. */
   'burnt',
   /** It could not be written down; everything is back where it was. */
@@ -194,6 +219,7 @@ export function halt(player: Player): void {
   player.path = [];
   player.goal = null;
   player.fight = null;
+  endExchange(player, 'cancelled');
   stopWorking(player);
   closeWindow(player);
 }
@@ -204,6 +230,7 @@ export function runTick(world: World, { actions, random, newId, canChange }: Tic
   for (const item of world.ground.values()) if (world.now >= item.expiresAt) world.ground.delete(item.id);
   for (const [node, returnsAt] of world.spent) if (world.now >= returnsAt) world.spent.delete(node);
   recover(world);
+  expireRequests(world);
   const result: TickResult = {
     moves: new Map(),
     rejections: [],
@@ -234,6 +261,11 @@ export function runTick(world: World, { actions, random, newId, canChange }: Tic
   }
   for (const player of order) {
     chase(world, player);
+    if (!follow(world, player)) {
+      refuse(player, player.goal?.seq ?? 0, 'not_there');
+      player.goal = null;
+      player.path = [];
+    }
     step(player, result.moves);
   }
   moveMonsters(world, result.moves, random);
@@ -261,6 +293,19 @@ export function runTick(world: World, { actions, random, newId, canChange }: Tic
   return result;
 }
 
+/** What cannot be done in the middle of a trade; the rest either leaves the backpack alone or ends it. */
+const TOUCHES_INVENTORY: ReadonlySet<Action['action']> = new Set([
+  'drop',
+  'eat',
+  'move',
+  'equip',
+  'unequip',
+  'deposit',
+  'withdraw',
+  'buy',
+  'sell',
+]);
+
 type ChangeContext = Pick<TickInput, 'newId' | 'canChange'> & { changes: Change[] };
 
 function act(
@@ -269,6 +314,7 @@ function act(
   action: Action & { seq: number },
   context: ChangeContext,
 ): RejectionReason | null {
+  if (player.exchange && TOUCHES_INVENTORY.has(action.action)) return 'trading';
   switch (action.action) {
     case 'walk': {
       const { x, y } = action.target;
@@ -330,6 +376,21 @@ function act(
       player.goal = { kind: 'open_grave', target: grave.id, seq: action.seq };
       return null;
     }
+    case 'trade': {
+      const other = world.players.get(action.target);
+      if (!other || other === player || !canSee(player, other)) return 'not_there';
+      halt(player);
+      player.goal = { kind: 'trade', target: other.id, seq: action.seq };
+      return null;
+    }
+    case 'offer':
+      return offer(player, action.item, action.quantity);
+    case 'confirm':
+      return confirm(player, action.revision, context);
+    case 'reopen_trade':
+      return reopen(player);
+    case 'cancel_trade':
+      return decline(player);
     case 'produce':
       return startProducing(world, player, action.recipe, action.quantity, action.seq);
     case 'close':
@@ -354,7 +415,7 @@ function step(player: Player, moves: TickResult['moves']): void {
 function hasArrived(world: World, player: Player): boolean {
   if (player.path.length === 0) return true;
   const { goal } = player;
-  if (!goal || goal.kind === 'pick_up' || goal.kind === 'open_grave') return false;
+  if (!goal || goal.kind === 'pick_up' || goal.kind === 'open_grave' || goal.kind === 'trade') return false;
   const place = goal.kind === 'use' ? stationOf(world, goal.target) : nodeOf(world, goal.target);
   return place !== null && isBeside(player, place);
 }
@@ -371,6 +432,10 @@ function arrive(world: World, player: Player, context: ChangeContext): Rejection
     player.news.add('window');
     if (station.kind === 'bank') player.news.add('bank');
     return null;
+  }
+  if (goal.kind === 'trade') {
+    player.goal = null;
+    return propose(world, player, goal.target);
   }
   if (goal.kind === 'gather') {
     player.goal = null;
@@ -475,6 +540,7 @@ export function settleChange(world: World, change: Change, written: boolean): Re
     for (const place of PLACES) settle(player[place], written);
     player.change = null;
     player.news.add('inventory').add('equipment');
+    settleExchange(player, written);
     if (player.rebirth) {
       if (written) revive(player);
       else delayDeath(world, player);

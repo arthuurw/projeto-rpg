@@ -3,19 +3,28 @@ import { createServer, type IncomingMessage, type ServerResponse } from 'node:ht
 import type { AddressInfo, Socket } from 'node:net';
 import type { Duplex } from 'node:stream';
 import { CONTENT_VERSION, worldMap } from '@rpg/content';
-import { type ClientMessage, MAX_CLIENT_MESSAGE_BYTES, PROTOCOL_VERSION } from '@rpg/protocol';
+import {
+  type ClientMessage,
+  MAX_CLIENT_MESSAGE_BYTES,
+  MAX_SPEECH_LENGTH,
+  PROTOCOL_VERSION,
+} from '@rpg/protocol';
 import { type WebSocket, WebSocketServer } from 'ws';
 import { type Auth, createAuth, sendJson } from './auth.ts';
+import { ChatLog, codeOf } from './chat-log.ts';
 import type { Config } from './config.ts';
 import { CLOSE_GOING_AWAY, CLOSE_POLICY, type Connection, openConnection } from './connection.ts';
 import { createStore, type Store } from './db/accounts.ts';
 import { closeAbandonedPlaySessions } from './db/characters.ts';
 import { connectDatabase, type Database } from './db/database.ts';
+import { activeSanctions, eraseOldMessages, type Sanctions, saveReport } from './db/moderation.ts';
 import { Writer } from './db/writer.ts';
 import { type Client, createGame, type Game, type Seat } from './game.ts';
+import { characterIdOf } from './ids.ts';
 import { Keeper } from './keeper.ts';
 import { log } from './log.ts';
 import { isAllowedOrigin } from './origin.ts';
+import { cleanText, createLimiter, maskWords } from './speech.ts';
 import { sendFile } from './static-files.ts';
 import { createTickLoop } from './tick-loop.ts';
 import { summarize } from './tick-stats.ts';
@@ -27,6 +36,7 @@ const STALLED_AFTER_MS = 3000;
 const HEARTBEAT_MS = 15_000;
 /** How often the database hears that the server is in operation. */
 const SEEN_EVERY_MS = 30_000;
+const ERASE_EVERY_MS = 6 * 3_600_000;
 const TICKS_PER_REPORT = 60_000 / TICK_MS;
 /** A write waiting this long means the database is away, whatever the connection says. */
 const WRITES_STALLED_AFTER_MS = 10_000;
@@ -47,6 +57,7 @@ interface Player {
   token: string;
   accountId: string;
   address: string;
+  sanctions: Sanctions;
 }
 
 export interface GameServer {
@@ -69,6 +80,10 @@ export function createGameServer(
   let store: Store;
   let writer: Writer;
   let keeper: Keeper;
+  const maySpeak = createLimiter(5, 10_000);
+  const mayReport = createLimiter(5, 600_000);
+  let chatLog: ChatLog;
+  let eraser: NodeJS.Timeout | undefined;
   /** Character of each account that has played since the server started. */
   const characterOf = new Map<string, string>();
   let game: Game;
@@ -119,6 +134,19 @@ export function createGameServer(
    * notice, and those whose login expired or was erased.
    */
   function checkConnections(): void {
+    activeSanctions(
+      database,
+      [...players].map(({ accountId }) => accountId),
+    ).then(
+      (found) => {
+        for (const player of players) {
+          player.sanctions = found.get(player.accountId) ?? {};
+          const { ban } = player.sanctions;
+          if (ban !== undefined) player.connection.close(CLOSE_POLICY, 'banned', ban);
+        }
+      },
+      () => {},
+    );
     for (const { connection, token } of players) {
       connection.checkHealth();
       store.account(token).then(
@@ -188,8 +216,9 @@ export function createGameServer(
     const token = auth.token(request);
     const accountId = token ? await store.account(token) : null;
     if (!token || !accountId) return refuseUpgrade(socket, '401 Unauthorized');
+    const sanctions = (await activeSanctions(database, [accountId])).get(accountId) ?? {};
     sockets.handleUpgrade(request, socket, head, (webSocket) =>
-      accept(webSocket, request.socket, { token, accountId, address }),
+      accept(webSocket, request.socket, { token, accountId, address, sanctions }),
     );
   }
 
@@ -201,10 +230,12 @@ export function createGameServer(
       onMessage(message) {
         if (seat) {
           if (message.type === 'intent') seat.submit(message);
+          else if (message.type === 'say') say(player, seat, message.text);
+          else if (message.type === 'report') void takeReport(player, message);
           else connection.close(CLOSE_POLICY);
         } else if (arriving) {
           // Orders given before the world is on screen are dropped; a second `hello` is not a mistake a page makes.
-          if (message.type !== 'intent') connection.close(CLOSE_POLICY);
+          if (message.type === 'hello') connection.close(CLOSE_POLICY);
         } else if (greets(connection, message)) {
           arriving = true;
           enter(connection, login.accountId, message, () => closed).then(
@@ -225,7 +256,66 @@ export function createGameServer(
       },
     });
     const player: Player = { connection, ...login };
-    players.add(player);
+    const { ban } = login.sanctions;
+    if (ban !== undefined) connection.close(CLOSE_POLICY, 'banned', ban);
+    else players.add(player);
+  }
+
+  function say(player: Player, seat: Seat, raw: string): void {
+    const { connection, accountId, sanctions } = player;
+    const text = cleanText(raw);
+    if (text === '' || text.length > MAX_SPEECH_LENGTH) return;
+    const { mute } = sanctions;
+    const reason = isInForce(mute)
+      ? 'muted'
+      : !chatLog.keepsUp
+        ? 'chat_down'
+        : !maySpeak(accountId, performance.now())
+          ? 'too_fast'
+          : null;
+    if (reason) {
+      connection.send({
+        type: 'rejected',
+        seq: 0,
+        reason,
+        ...(reason === 'muted' && mute !== undefined && { until: mute }),
+      });
+      return;
+    }
+    const place = seat.say(maskWords(text));
+    const characterId = characterOf.get(accountId);
+    // Kept as it was written, which is what a report has to show.
+    if (place && characterId) chatLog.add({ characterId, ...place, text, at: new Date() });
+  }
+
+  async function takeReport(
+    { connection, accountId }: Player,
+    { target, reason }: Extract<ClientMessage, { type: 'report' }>,
+  ): Promise<void> {
+    const outcome = await writeReport(accountId, target, reason);
+    connection.send({ type: 'rejected', seq: 0, reason: outcome });
+  }
+
+  async function writeReport(accountId: string, target: string, reason: string) {
+    const reporterId = characterOf.get(accountId);
+    const targetId = /^p\d{1,18}$/.test(target) ? characterIdOf(target) : null;
+    if (!reporterId || !targetId || targetId === reporterId) return 'not_there';
+    if (!mayReport(accountId, performance.now())) return 'too_fast';
+    try {
+      if (!(await saveReport(database, { reporterId, targetId, reason }))) return 'not_there';
+    } catch (error) {
+      log('error', 'report.not_stored', { code: codeOf(error) });
+      return 'not_saved';
+    }
+    log('info', 'player.reported', { reporter: reporterId, target: targetId, reason });
+    return 'reported';
+  }
+
+  function eraseMessages(): void {
+    eraseOldMessages(database).then(
+      (erased) => log('info', 'chat.erased', { messages: erased }),
+      (error: unknown) => log('error', 'chat.not_erased', { code: codeOf(error) }),
+    );
   }
 
   /** Whether the first message allows going on; hangs up otherwise. */
@@ -305,6 +395,7 @@ export function createGameServer(
       await writer.enqueue(closeAbandonedPlaySessions);
       database = connectDatabase(config.databaseUrl);
       store = createStore(database);
+      chatLog = new ChatLog(database);
       keeper = new Keeper(writer);
       const graves = await keeper.resumeGraves();
       seen = setInterval(() => void keeper.markSeen(), SEEN_EVERY_MS);
@@ -330,6 +421,9 @@ export function createGameServer(
       });
       publicUrl ||= `http://127.0.0.1:${port}`;
       loop.start();
+      eraseMessages();
+      eraser = setInterval(eraseMessages, ERASE_EVERY_MS);
+      eraser.unref();
       heartbeat = setInterval(checkConnections, HEARTBEAT_MS);
       heartbeat.unref();
       return port;
@@ -345,6 +439,7 @@ export function createGameServer(
     loop.stop();
     clearInterval(heartbeat);
     clearInterval(seen);
+    clearInterval(eraser);
     report();
     // Hanging up makes each character leave, and leaving writes it down.
     for (const { connection } of players) connection.close(CLOSE_GOING_AWAY, 'maintenance');
@@ -365,10 +460,16 @@ export function createGameServer(
     clearTimeout(timer);
     // Nothing is left to write unless it took too long already.
     const written = await writer.close(0);
+    await Promise.race([chatLog.close(), new Promise((resolve) => setTimeout(resolve, 1000))]);
     if (!written) log('error', 'save.lost_on_stop');
     await database.close();
     return written;
   }
+}
+
+/** `undefined` for no sanction, `null` for one with no end. */
+function isInForce(until: number | null | undefined): boolean {
+  return until === null || (until !== undefined && until > Date.now());
 }
 
 function pathOf(request: IncomingMessage): string {
