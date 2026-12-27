@@ -9,7 +9,14 @@ import {
   type WrittenState,
   writeCharacters,
 } from './db/characters.ts';
-import { extendGraves, type GraveWrite, type LoadedGrave, markSeen, resumeGraves } from './db/graves.ts';
+import {
+  extendGraves,
+  type GraveWrite,
+  type LoadedGrave,
+  markSeen,
+  markStopped,
+  resumeGraves,
+} from './db/graves.ts';
 import { Refused, type Writer } from './db/writer.ts';
 import { log } from './log.ts';
 
@@ -37,6 +44,8 @@ export interface Recorder {
 export class Keeper implements Recorder {
   private readonly writer: Writer;
   private readonly state: WrittenState = { versions: new Map(), recorded: new WeakSet() };
+
+  private failures = 0;
 
   constructor(writer: Writer) {
     this.writer = writer;
@@ -73,6 +82,18 @@ export class Keeper implements Recorder {
     });
   }
 
+  /** To be called when nothing else will be written, and nothing was lost. */
+  async markStopped(): Promise<void> {
+    await this.writer.enqueue(markStopped);
+  }
+
+  /** Writes given up on since the last time it was asked. */
+  takeFailures(): number {
+    const { failures } = this;
+    this.failures = 0;
+    return failures;
+  }
+
   /** Waits for every write asked for before, so it never brings back an older state. */
   load(accountId: string): Promise<LoadedCharacter | null> {
     return this.writer.enqueue({
@@ -95,6 +116,7 @@ export class Keeper implements Recorder {
       return 'written';
     } catch (error) {
       const characters = request.characters.map(({ characterId }) => characterId).join(', ');
+      this.failures += 1;
       log('error', 'write.refused', { characters, message: String(error) });
       return error instanceof Refused && error.reason === STALE ? 'stale' : 'refused';
     }

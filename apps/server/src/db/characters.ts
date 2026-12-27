@@ -177,6 +177,12 @@ export function writeCharacters(request: WriteRequest, { versions, recorded }: W
         await client.query('UPDATE play_session SET ended_at = now() WHERE id = $1 AND ended_at IS NULL', [
           ended,
         ]);
+        // Whoever had the account deleted while playing leaves no trace of when they did.
+        await client.query(
+          `DELETE FROM play_session s USING character c, account a
+           WHERE s.id = $1 AND c.id = s.character_id AND a.id = c.account_id AND a.provider = 'deleted'`,
+          [ended],
+        );
       }
       return true;
     },

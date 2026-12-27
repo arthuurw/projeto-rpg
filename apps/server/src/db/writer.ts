@@ -252,7 +252,7 @@ export class Writer {
       const applied = await migrate(client);
       if (applied.length > 0) log('info', 'database.migrated', { applied: applied.join(', ') });
       const { rows } = await client.query<{ epoch: string }>(
-        'UPDATE server_epoch SET epoch = epoch + 1 RETURNING epoch',
+        'UPDATE server_epoch SET epoch = epoch + 1, stopped_clean = false RETURNING epoch',
       );
       this.epoch = rows[0]?.epoch ?? null;
       return;

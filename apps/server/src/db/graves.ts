@@ -53,6 +53,14 @@ export function extendGraves(graves: ReadonlyArray<Pick<GraveWrite, 'id' | 'last
   };
 }
 
+/** The last thing a server writes, once everyone is written down. */
+export const markStopped: Job<null> = {
+  async run(client) {
+    await client.query('UPDATE server_epoch SET seen_at = now(), stopped_clean = true');
+    return null;
+  },
+};
+
 /** Says that the server is in operation now. Safe to repeat. */
 export const markSeen: Job<null> = {
   async run(client) {

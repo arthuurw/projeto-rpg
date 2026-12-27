@@ -34,9 +34,9 @@ Lista proposta pelo agente, a partir do `AGENTS.md`, de D2 e D8 e das seções 7
 
 | The plan relies on | Verified | Expires or changes |
 | --- | --- | --- |
-| Discord: `POST` no endereço do webhook com `content` de até 2.000 caracteres; `204` sem corpo; `allowed_mentions` com `parse` vazio impede menções | `discord/discord-api-docs`, `developers/resources/webhook.mdx`, lido em 2026-12-27 | limite de ritmo responde `429` com `Retry-After`; webhook apagado responde `404` |
-| `pg_dump -Fc` lê um retrato consistente e `pg_restore --exit-on-error` para no primeiro erro | ensaio local com PostgreSQL 16, nos testes desta entrega | a versão do `pg_dump` não pode ser menor que a do servidor |
-| `npm ci --omit=dev` monta as dependências só do servidor | ensaio local, nos testes desta entrega | - |
+| Discord: `POST` no endereço do webhook com `content` de até 2.000 caracteres; `204` sem corpo; `allowed_mentions` com `parse` vazio impede menções | doc - `discord/discord-api-docs`, `developers/resources/webhook.mdx`, lido em 2026-12-27 | limite de ritmo responde `429` com `Retry-After`; webhook apagado responde `404` |
+| `pg_dump -Fc` lê um retrato consistente e `pg_restore --exit-on-error` para no primeiro erro | test - PostgreSQL 16 real, em `ops/test` | a versão do `pg_dump` não pode ser menor que a do servidor |
+| `npm ci --omit=dev` monta as dependências só do servidor | test - pacote montado e posto no ar, em `ops/test` | - |
 
 ## Shape
 
@@ -57,6 +57,7 @@ sequenceDiagram
     participant S as apps/server
     participant B as PostgreSQL
     participant W as Discord
+    participant T as daily_stat
     O->>D: 1. publicar versao
     D->>B: 2. manutencao em 5 min
     S->>B: 3. le o aviso e mostra aos jogadores
@@ -69,6 +70,7 @@ sequenceDiagram
         D->>S: versao anterior de volta
         D-->>O: revertida, com o motivo
     end
+    S->>T: 4. numeros de cada minuto
     S->>W: 5. aviso, se algo sair do limite
 ```
 
@@ -87,13 +89,21 @@ erDiagram
     character ||--o{ play_session : "joga"
 ```
 
+```mermaid
+stateDiagram-v2
+    [*] --> Aceitando
+    Aceitando --> Espera : 429
+    Espera --> Aceitando : depois do Retry-After
+    Aceitando --> Apagado : 404, avisos so nos registros
+```
+
 New: `daily_stat`, `switch` e `maintenance`, sem relação com personagem: são números, chaves e uma hora. One-way constraints: dia + tipo + chave únicos em `daily_stat` (door 1).
 
 ## Surface
 
 | Route | In | Out | Status | Who |
 | --- | --- | --- | --- | --- |
-| `GET /health` | - | ganha `version` | `200`, `503` | público |
+| `GET /health` | - | ganha `version` | `200`, `503`; outro método `405` | qualquer um, sem dado sensível |
 | `GET /` na porta de operação | - | painel, atualizado a cada 10 s | `200`, `404`, `421` | quem tem acesso à máquina |
 | `WS /ws` | - | mensagem `maintenance` com a hora; `closing` ganha `closed`; `rejected` ganha `switched_off` | `101`, `401`, `403`, `429` | dono da sessão; sem sessão `401`, de outra origem `403` |
 

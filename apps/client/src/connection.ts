@@ -18,7 +18,9 @@ export type ConnectionStatus =
   /** The login is over, or the account has no character: the page has to start again. */
   | 'signed_out'
   /** Kept out by whoever runs the server. */
-  | 'banned';
+  | 'banned'
+  /** Nobody comes in for now. */
+  | 'closed';
 
 /** The part of the browser's `WebSocket` the connection uses. */
 export interface Socket {
@@ -102,6 +104,7 @@ export function connect({
         else if (message.reason === 'session_taken') release('taken');
         else if (message.reason === 'signed_out' || message.reason === 'no_character') release('signed_out');
         else if (message.reason === 'banned') release('banned', message.until ?? null);
+        else if (message.reason === 'closed') release('closed');
         else lost();
         return;
       }

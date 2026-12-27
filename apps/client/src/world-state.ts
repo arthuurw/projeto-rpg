@@ -57,6 +57,8 @@ export class WorldState {
   readonly hits: Hit[] = [];
   /** Experience earned since someone last looked, for them to empty. */
   readonly gains: Array<{ skill: string; before: number; after: number }> = [];
+  /** When the game is going to stop, in milliseconds since 1970. */
+  maintenanceAt: number | null = null;
   /** Grows whenever something only the player knows changes, so that panels know when to redraw. */
   revision = 0;
   tickMs = 600;
@@ -67,6 +69,9 @@ export class WorldState {
 
   apply(message: ServerMessage): void {
     switch (message.type) {
+      case 'maintenance':
+        this.maintenanceAt = message.at;
+        break;
       case 'welcome':
         this.entities.clear();
         this.ground.clear();

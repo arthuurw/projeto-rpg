@@ -1,0 +1,53 @@
+/**
+ * Copies the database, checks that the copy can be read back and sends it away.
+ *
+ *   node ops/backup.ts
+ *
+ * DATABASE_URL, BACKUP_DIR; BACKUP_RECIPIENT, an `age` public key; BACKUP_UPLOAD, a line that sends the
+ * file named by $FILE somewhere else, such as `rclone copy "$FILE" remote:rpg`.
+ */
+import { chmod, mkdir, readdir, rm, stat, writeFile } from 'node:fs/promises';
+import { join } from 'node:path';
+import { checkDump, dump } from './database.ts';
+import { isMain, main, Refusal, run, runLine, say, setting } from './lib.ts';
+
+export const KEEP_DAYS = 14;
+/** Holds the time of the last copy that went all the way; the server looks at it. */
+export const LAST_SUCCESS = 'last-success';
+
+/** Returns the readable copy, which stays on this machine; only the encrypted one leaves it. */
+export async function backUp(label: string): Promise<string> {
+  const { BACKUP_RECIPIENT: recipient, BACKUP_UPLOAD: upload } = process.env;
+  if (upload && !recipient) {
+    throw new Refusal('BACKUP_UPLOAD without BACKUP_RECIPIENT would send personal data in the open');
+  }
+  const folder = setting('BACKUP_DIR');
+  await mkdir(folder, { recursive: true, mode: 0o700 });
+  const file = join(folder, `${new Date().toISOString().replace(/[:.]/g, '-')}-${label}.dump`);
+  try {
+    await dump(setting('DATABASE_URL'), file);
+    await chmod(file, 0o600);
+    await checkDump(file);
+  } catch (error) {
+    await rm(file, { force: true });
+    throw error;
+  }
+  if (recipient) {
+    await run('age', ['--recipient', recipient, '--output', `${file}.age`, file]);
+    if (upload) await runLine(upload, { FILE: `${file}.age` });
+  }
+  await writeFile(join(folder, LAST_SUCCESS), new Date().toISOString());
+  await forgetOld(folder);
+  say(`backup: ${file}${upload ? ', sent' : ''}`);
+  return file;
+}
+
+async function forgetOld(folder: string): Promise<void> {
+  for (const name of await readdir(folder)) {
+    if (!/\.dump(\.age)?$/.test(name)) continue;
+    const { mtimeMs } = await stat(join(folder, name));
+    if (Date.now() - mtimeMs > KEEP_DAYS * 86_400_000) await rm(join(folder, name));
+  }
+}
+
+if (isMain(import.meta.url)) await main(async () => void (await backUp('scheduled')));

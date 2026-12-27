@@ -105,6 +105,9 @@ export async function deleteAccount(
        UPDATE account SET provider = 'deleted', provider_id = id::text WHERE id = $1
      ), signed_out AS (
        DELETE FROM login_session WHERE account_id = $1
+     ), unplayed AS (
+       DELETE FROM play_session USING character c
+       WHERE c.id = character_id AND c.account_id = $1 AND ended_at IS NOT NULL
      ), unsaid AS (
        DELETE FROM chat_message USING character c WHERE c.id = character_id AND c.account_id = $1
      )

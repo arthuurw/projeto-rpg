@@ -1,5 +1,5 @@
 import { randomUUID } from 'node:crypto';
-import { createServer, type IncomingMessage, type ServerResponse } from 'node:http';
+import { createServer, type IncomingMessage, type Server, type ServerResponse } from 'node:http';
 import type { AddressInfo, Socket } from 'node:net';
 import type { Duplex } from 'node:stream';
 import { CONTENT_VERSION, worldMap } from '@rpg/content';
@@ -9,21 +9,27 @@ import {
   MAX_SPEECH_LENGTH,
   PROTOCOL_VERSION,
 } from '@rpg/protocol';
+import pg from 'pg';
 import { type WebSocket, WebSocketServer } from 'ws';
+import { Alerts } from './alerts.ts';
 import { type Auth, createAuth, sendJson } from './auth.ts';
 import { ChatLog, codeOf } from './chat-log.ts';
 import type { Config } from './config.ts';
 import { CLOSE_GOING_AWAY, CLOSE_POLICY, type Connection, openConnection } from './connection.ts';
 import { createStore, type Store } from './db/accounts.ts';
-import { closeAbandonedPlaySessions } from './db/characters.ts';
+import { audit, closeAbandonedPlaySessions } from './db/characters.ts';
 import { connectDatabase, type Database } from './db/database.ts';
 import { activeSanctions, eraseOldMessages, type Sanctions, saveReport } from './db/moderation.ts';
+import { addToToday, gameNumbers, type Orders, readOrders, type Tally } from './db/operation.ts';
 import { Writer } from './db/writer.ts';
 import { type Client, createGame, type Game, type Seat } from './game.ts';
 import { characterIdOf } from './ids.ts';
 import { Keeper } from './keeper.ts';
 import { log } from './log.ts';
+import { Monitor, type Sample } from './monitor.ts';
 import { isAllowedOrigin } from './origin.ts';
+import { createPanel } from './panel.ts';
+import { backupAge, diskShare, memoryShare } from './resources.ts';
 import { cleanText, createLimiter, maskWords } from './speech.ts';
 import { sendFile } from './static-files.ts';
 import { createTickLoop } from './tick-loop.ts';
@@ -37,6 +43,10 @@ const HEARTBEAT_MS = 15_000;
 /** How often the database hears that the server is in operation. */
 const SEEN_EVERY_MS = 30_000;
 const ERASE_EVERY_MS = 6 * 3_600_000;
+const AUDIT_EVERY_MS = 24 * 3_600_000;
+/** After starting, so that it does not compete with everyone coming back. */
+const FIRST_AUDIT_MS = 30_000;
+const AUDIT_TIMEOUT_MS = 10 * 60_000;
 const TICKS_PER_REPORT = 60_000 / TICK_MS;
 /** A write waiting this long means the database is away, whatever the connection says. */
 const WRITES_STALLED_AFTER_MS = 10_000;
@@ -84,6 +94,17 @@ export function createGameServer(
   const mayReport = createLimiter(5, 600_000);
   let chatLog: ChatLog;
   let eraser: NodeJS.Timeout | undefined;
+  let auditor: NodeJS.Timeout | undefined;
+  let panel: Server | undefined;
+  const since = new Date();
+  const monitor = new Monitor();
+  const alerts = new Alerts(config.alertWebhook);
+  let sample: Sample | null = null;
+  let missedBefore = 0;
+  let auditDifferences: number | null = null;
+  /** Not written down yet, for the numbers of the day. */
+  let tallies: Tally[] = [];
+  let orders: Orders = { off: new Set(), maintenanceAt: null };
   /** Character of each account that has played since the server started. */
   const characterOf = new Map<string, string>();
   let game: Game;
@@ -122,8 +143,72 @@ export function createGameServer(
   });
 
   function report(): void {
-    log('info', 'tick.stats', { players: game.playerCount, missed: loop.missed, ...summarize(durations) });
+    const summary = summarize(durations);
+    log('info', 'tick.stats', { players: game.playerCount, missed: loop.missed, ...summary });
     durations = [];
+    void measure(summary.p95Ms).catch((error: unknown) => {
+      log('error', 'measure.failed', { message: String(error) });
+    });
+  }
+
+  /** What the last minute was like, for whoever runs the game. */
+  async function measure(tickP95Ms: number): Promise<void> {
+    const missedTicks = loop.missed - missedBefore;
+    missedBefore = loop.missed;
+    sample = {
+      tickP95Ms,
+      missedTicks,
+      writeWaitMs: writer.waitMs,
+      writeFailures: keeper.takeFailures(),
+      players: game.playerCount,
+      memory: memoryShare(),
+      disk: await diskShare(),
+      backupAgeMs: await backupAge(config.backupDir),
+      auditDifferences,
+    };
+    for (const alert of monitor.check(sample, Date.now())) alerts.send(alert);
+    await writeNumbers();
+  }
+
+  async function writeNumbers(): Promise<void> {
+    const writing = [...tallies, ...game.takeTallies()];
+    tallies = [];
+    try {
+      await addToToday(database, config.timeZone, writing, game.playerCount);
+    } catch (error) {
+      // For the next minute.
+      tallies.push(...writing);
+      log('error', 'numbers.not_written', { code: codeOf(error) });
+    }
+  }
+
+  /** On a connection of its own: it reads everything there is, and may take minutes. */
+  async function auditLedger(): Promise<void> {
+    const client = new pg.Client({
+      connectionString: config.databaseUrl,
+      application_name: 'rpg-audit',
+      statement_timeout: AUDIT_TIMEOUT_MS,
+    });
+    client.on('error', () => {});
+    try {
+      await client.connect();
+      auditDifferences = (await audit(client)).length;
+      log(auditDifferences === 0 ? 'info' : 'error', 'ledger.audited', { differences: auditDifferences });
+    } catch (error) {
+      log('error', 'ledger.not_audited', { code: codeOf(error) });
+    } finally {
+      await client.end().catch(() => {});
+    }
+  }
+
+  async function followOrders(): Promise<void> {
+    const { maintenanceAt } = orders;
+    orders = await readOrders(database);
+    if (orders.maintenanceAt === maintenanceAt) return;
+    log('info', 'maintenance.planned', { at: orders.maintenanceAt });
+    for (const { connection } of players) {
+      connection.send({ type: 'maintenance', at: orders.maintenanceAt });
+    }
   }
 
   let heartbeat: NodeJS.Timeout | undefined;
@@ -134,6 +219,8 @@ export function createGameServer(
    * notice, and those whose login expired or was erased.
    */
   function checkConnections(): void {
+    // Without the database everything stays as it was.
+    followOrders().catch(() => {});
     activeSanctions(
       database,
       [...players].map(({ accountId }) => accountId),
@@ -173,7 +260,11 @@ export function createGameServer(
     if (pathname === '/health') {
       const ok = loop.sinceLastTick() <= STALLED_AFTER_MS && canWrite() && (await database.answers());
       response.setHeader('cache-control', 'no-store');
-      return sendJson(response, ok ? 200 : 503, { status: ok ? 'ok' : 'stalled', tick: loop.tick });
+      return sendJson(response, ok ? 200 : 503, {
+        status: ok ? 'ok' : 'stalled',
+        tick: loop.tick,
+        version: config.version,
+      });
     }
     const sent = await sendFile(config.staticDir, pathname, response, request.method === 'HEAD');
     if (!sent) sendJson(response, 404, { error: 'not_found' });
@@ -241,6 +332,9 @@ export function createGameServer(
           enter(connection, login.accountId, message, () => closed).then(
             (taken) => {
               seat = taken;
+              if (taken && orders.maintenanceAt !== null) {
+                connection.send({ type: 'maintenance', at: orders.maintenanceAt });
+              }
             },
             (error: unknown) => {
               log('error', 'ws.enter_failed', { message: String(error) });
@@ -351,6 +445,10 @@ export function createGameServer(
       // Someone still in the world, or whose exit is still being written, is newer here than there.
       const remembered = known ? game.departed(known) : null;
       const isPresent = known !== undefined && game.isPresent(known);
+      if (!isPresent && orders.off.has('entrance')) {
+        connection.close(CLOSE_POLICY, 'closed');
+        return null;
+      }
       // Nobody enters while this process cannot write down what they do.
       if (!isPresent && !remembered && !canWrite()) throw new Error('the database is not available');
       const character = isPresent || remembered ? null : await keeper.load(accountId);
@@ -400,7 +498,15 @@ export function createGameServer(
       const graves = await keeper.resumeGraves();
       seen = setInterval(() => void keeper.markSeen(), SEEN_EVERY_MS);
       seen.unref();
-      game = createGame({ map: worldMap, tickMs: TICK_MS, random: Math.random, recorder: keeper, graves });
+      orders = await readOrders(database);
+      game = createGame({
+        map: worldMap,
+        tickMs: TICK_MS,
+        random: Math.random,
+        recorder: keeper,
+        tradesOff: () => orders.off.has('trades'),
+        graves,
+      });
       auth = createAuth({
         config,
         store,
@@ -421,6 +527,13 @@ export function createGameServer(
       });
       publicUrl ||= `http://127.0.0.1:${port}`;
       loop.start();
+      auditor = setTimeout(function again() {
+        void auditLedger();
+        auditor = setTimeout(again, AUDIT_EVERY_MS);
+        auditor.unref();
+      }, FIRST_AUDIT_MS);
+      auditor.unref();
+      if (config.opsPort !== null) await openPanel(config.opsPort);
       eraseMessages();
       eraser = setInterval(eraseMessages, ERASE_EVERY_MS);
       eraser.unref();
@@ -434,12 +547,32 @@ export function createGameServer(
     },
   };
 
+  async function openPanel(port: number): Promise<void> {
+    const state = () => ({
+      version: config.version,
+      since,
+      tick: loop.tick,
+      connections: players.size,
+      sample,
+      off: [...orders.off],
+    });
+    const created = createPanel(state, () => gameNumbers(database, config.timeZone));
+    panel = created;
+    await new Promise<void>((resolve, reject) => {
+      created.once('error', reject);
+      created.listen(port, '127.0.0.1', resolve);
+    });
+  }
+
   async function stop(): Promise<boolean> {
     stopping = true;
     loop.stop();
     clearInterval(heartbeat);
     clearInterval(seen);
     clearInterval(eraser);
+    clearTimeout(auditor);
+    panel?.close();
+    panel?.closeAllConnections();
     report();
     // Hanging up makes each character leave, and leaving writes it down.
     for (const { connection } of players) connection.close(CLOSE_GOING_AWAY, 'maintenance');
@@ -454,7 +587,10 @@ export function createGameServer(
     // Without the database there is nothing to wait for: the next start counts from the last time it was seen.
     const farewell = async () => {
       await game.drained();
-      if (writer.connected) await keeper.markSeen();
+      if (!writer.connected) return;
+      await writeNumbers();
+      if (game.lostSomething) await keeper.markSeen();
+      else await keeper.markStopped();
     };
     await Promise.race([farewell(), tooLong]);
     clearTimeout(timer);

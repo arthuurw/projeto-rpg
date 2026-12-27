@@ -121,6 +121,8 @@ export const REJECTION_REASONS = [
   /** The backpack stays as it is until the trade is over. */
   'trading',
   'offer_changed',
+  /** Turned off for now by whoever runs the server. */
+  'switched_off',
   /** In the last look nothing changes; one has to go back first. */
   'offer_closed',
   /** Not a refusal: the other was asked. */

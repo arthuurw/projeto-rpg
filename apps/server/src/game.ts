@@ -34,6 +34,7 @@ import {
 } from '@rpg/rules';
 import type { CharacterWrite } from './db/characters.ts';
 import type { GraveWrite, LoadedGrave } from './db/graves.ts';
+import type { Tally } from './db/operation.ts';
 import { characterIdOf, playerIdOf } from './ids.ts';
 import type { Recorder, WriteOutcome } from './keeper.ts';
 import { log } from './log.ts';
@@ -70,6 +71,10 @@ export interface Arrival extends Omit<Snapshot, 'x' | 'y'> {
 
 export interface Game {
   readonly playerCount: number;
+  /** Whether something of somebody could not be written down on stopping. */
+  readonly lostSomething: boolean;
+  /** What happened since the last time it was asked, for the numbers of the day. */
+  takeTallies(): Tally[];
   isPresent(characterId: string): boolean;
   /** Tab holding the character, when somebody is playing it. */
   holder(characterId: string): string | null;
@@ -121,9 +126,14 @@ export interface GameOptions {
   tickMs: number;
   random: () => number;
   recorder: Recorder;
+  /** Whether trading is turned off for now. */
+  tradesOff?: () => boolean;
   /** What was left behind before the server started. */
   graves?: readonly LoadedGrave[];
 }
+
+/** What moves a trade forward; leaving one is always possible. */
+const TRADING: ReadonlySet<Intent['action']> = new Set(['trade', 'offer', 'confirm']);
 
 /** When stopping there is no later, so a refused exit is tried again this many times on the spot. */
 const LAST_ATTEMPTS = 3;
@@ -134,7 +144,14 @@ const MOST_LINGERING_MS = 60_000;
 /** A crash loses at most this much. */
 const SAVE_EVERY_MS = 30_000;
 
-export function createGame({ map, tickMs, random, recorder, graves = [] }: GameOptions): Game {
+export function createGame({
+  map,
+  tickMs,
+  random,
+  recorder,
+  tradesOff = () => false,
+  graves = [],
+}: GameOptions): Game {
   const world = createWorld(map);
   for (const { id, characterId, x, y, lastsMs, stacks } of graves) {
     const expiresAt = Math.ceil(lastsMs / tickMs);
@@ -150,6 +167,10 @@ export function createGame({ map, tickMs, random, recorder, graves = [] }: GameO
   const saveEveryTicks = Math.floor(SAVE_EVERY_MS / tickMs);
   /** Since the last tick. */
   let speeches: Array<{ speaker: Player; text: string }> = [];
+  /** Deaths by monster, and ticks at each skill. */
+  const deaths = new Map<string, number>();
+  const skillTicks = new Map<string, number>();
+  let lostSomething = false;
   let currentTick = 0;
   let whenDrained: (() => void) | null = null;
 
@@ -288,7 +309,10 @@ export function createGame({ map, tickMs, random, recorder, graves = [] }: GameO
           log('error', 'character.exit_refused', { character: characterId, times: departure.refusals });
           if (!whenDrained) departure.retryTick = currentTick + saveEveryTicks;
           else if (departure.refusals < LAST_ATTEMPTS) writeDown(departure);
-          else leaving.delete(characterId);
+          else {
+            lostSomething = true;
+            leaving.delete(characterId);
+          }
         } else leaving.delete(characterId);
         checkDrained();
       });
@@ -303,6 +327,17 @@ export function createGame({ map, tickMs, random, recorder, graves = [] }: GameO
     session.client = null;
     client?.expelled();
     checkDrained();
+  }
+
+  function count({ hits }: { hits: readonly Hit[] }): void {
+    for (const { by, health } of hits) {
+      const monster = world.monsters.get(by);
+      if (monster && health === 0) deaths.set(monster.kind, (deaths.get(monster.kind) ?? 0) + 1);
+    }
+    for (const { client, player } of sessions.values()) {
+      const skill = workingAt(player) ?? (isInCombat(world, player) ? player.style : null);
+      if (client && skill) skillTicks.set(skill, (skillTicks.get(skill) ?? 0) + 1);
+    }
   }
 
   function remove({ characterId, player }: Session): void {
@@ -465,6 +500,22 @@ export function createGame({ map, tickMs, random, recorder, graves = [] }: GameO
     get playerCount() {
       return sessions.size;
     },
+    get lostSomething() {
+      return lostSomething;
+    },
+    takeTallies() {
+      const seconds = [...skillTicks].map(
+        ([key, ticks]): Tally => ({
+          kind: 'skill_seconds',
+          key,
+          value: Math.round((ticks * tickMs) / 1000),
+        }),
+      );
+      const fallen = [...deaths].map(([key, value]): Tally => ({ kind: 'death', key, value }));
+      skillTicks.clear();
+      deaths.clear();
+      return [...seconds, ...fallen];
+    },
 
     isPresent: (characterId) => sessions.has(characterId),
     holder(characterId) {
@@ -506,7 +557,12 @@ export function createGame({ map, tickMs, random, recorder, graves = [] }: GameO
       currentTick = tick;
       settleAll();
       const actions = new Map<string, Action & { seq: number }>();
-      for (const { player, intent } of sessions.values()) if (intent) actions.set(player.id, intent);
+      for (const { player, intent, client } of sessions.values()) {
+        if (!intent) continue;
+        if (tradesOff() && TRADING.has(intent.action)) {
+          client?.send({ type: 'rejected', seq: intent.seq, reason: 'switched_off' });
+        } else actions.set(player.id, intent);
+      }
       const { moves, rejections, changes, postponed, hits } = runTick(world, {
         actions,
         random,
@@ -514,6 +570,7 @@ export function createGame({ map, tickMs, random, recorder, graves = [] }: GameO
         canChange: recorder.keepsUp,
       });
       for (const change of changes) write(change);
+      count({ hits });
       writeExtensions();
       for (const rejection of rejections) reject(rejection);
       const changed = new Set<string>();
