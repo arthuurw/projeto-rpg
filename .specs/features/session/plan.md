@@ -2,7 +2,7 @@
 
 **Approved**: plano não apresentado ao dono. A construção se apoia no `AGENTS.md`, que estende a aprovação do TDD (seção 16, 2026-12-26) ao `plan.md`
 **Settled mid-build:** none
-**Review:** not sent yet
+**Review:** sent at 6f66b97
 **Fix pass:** not made yet
 **Break the plan:** round 1 - critical: 2 - atrás do proxy todos teriam o mesmo endereço (14); queda do banco matava o processo e perdia o que não fora gravado (20); high: 4 - fantasma ao fechar durante o carregamento (27), nome de conta excluída ocupável e segundo gravador (26, door 2), nomes quase iguais por letras parecidas (8), falta do aviso sobre o outro provedor (1, 10)
 
