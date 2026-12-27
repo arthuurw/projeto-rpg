@@ -60,12 +60,13 @@ test('two people walk the same world and see each other', async ({ browser }) =>
   await expect(ana.locator('#region')).toHaveText('Porto Candeia');
   await expect.poll(async () => (await tilesSeen(ana)).length).toBe(2);
 
-  // Away from Quitéria, who would take the click to herself.
-  await clickTile(ana, { x: 47, y: 51 });
-  await expect.poll(() => selfTile(ana), { timeout: 10_000 }).toEqual({ x: 47, y: 51 });
-  await expect
-    .poll(async () => (await tilesSeen(bia)).map(({ x, y }) => ({ x, y })))
-    .toContainEqual({ x: 47, y: 51 });
+  // Three steps from where she was born, so that no panel, nor Quitéria, is in front of it.
+  const born = await selfTile(ana);
+  if (!born) throw new Error('not in the world');
+  const target = { x: born.x > 45 ? born.x - 3 : born.x + 3, y: born.y };
+  await clickTile(ana, target);
+  await expect.poll(() => selfTile(ana), { timeout: 10_000 }).toEqual(target);
+  await expect.poll(async () => (await tilesSeen(bia)).map(({ x, y }) => ({ x, y }))).toContainEqual(target);
 
   await bia.context().close();
   await expect.poll(async () => (await tilesSeen(ana)).length).toBe(1);
