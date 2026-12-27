@@ -41,6 +41,8 @@ Atualize cada issue ao começar e ao integrar, com o link do pull request, e cor
 
 **Uma sessão por issue.** Outras sessões, inclusive agendadas, só enxergam o que está no GitHub e no Linear. Antes de construir, comente na issue que começou, com a hora UTC, e envie a branch; depois, faça push a cada fatia. Issue com atividade nas últimas 3 horas, sem comentário de encerramento, é de outra sessão. Antes de integrar, rode `git fetch` e veja se `main` já traz o mesmo trabalho.
 
+**Branch validada sai.** Branch está validada quando o pull request dela foi integrado e o CI de `main` ficou verde com ela. Apague-a então no GitHub e na cópia local, e faça o mesmo com as validadas que sessões anteriores deixaram. Só entram as listadas por `git branch -r --merged origin/main`, fora `main` e as que têm pull request aberto; as demais ainda guardam trabalho.
+
 **Disjuntor.** Ao parar, comente na issue o encerramento e diga se houve **avanço**: fatia nova enviada, ou teste que falhava e passou. No terceiro encerramento seguido sem avanço na mesma issue, abra `OPE-22` (status Todo), comente nela a issue, o erro exato e o que já foi tentado, e pare. Só o dono fecha `OPE-22`.
 
 **Lição aprendida vira texto.** Registre-a quando acontecer, no lugar que evita a repetição: regra de trabalho, aqui, em pull request do dono (ver Guardas); decisão técnica, em `.specs/STATE.md`; regra do jogo ou arquitetura, no Design Doc ou no TDD; comportamento só do agendamento, no resumo final, porque só o dono edita a tarefa agendada.
