@@ -161,7 +161,7 @@ function showMaintenance({ maintenanceAt }: WorldState): void {
   const notice = element('maintenance');
   notice.hidden = maintenanceAt === null;
   if (maintenanceAt === null) return;
-  const seconds = Math.max(0, Math.ceil((maintenanceAt - Date.now()) / 1000));
+  const seconds = Math.max(0, Math.ceil((maintenanceAt - performance.now()) / 1000));
   const left = `${Math.floor(seconds / 60)}:${String(seconds % 60).padStart(2, '0')}`;
   setText(notice, `${text('maintenance')} ${left}`);
 }

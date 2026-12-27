@@ -7,6 +7,14 @@ import { Refusal, runLine, setting, sleep } from './lib.ts';
 export const stopService = () => runLine(setting('RPG_STOP'));
 export const startService = () => runLine(setting('RPG_START'));
 
+/** Whether the game is well, and is this version. */
+export async function answersAs(version: string): Promise<boolean> {
+  return waitForVersion(version, 1).then(
+    () => true,
+    () => false,
+  );
+}
+
 /** Waits for the game to answer as this version. */
 export async function waitForVersion(version: string, timeoutMs = 60_000): Promise<void> {
   const url = setting('HEALTH_URL');

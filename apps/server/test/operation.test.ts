@@ -26,15 +26,15 @@ describe('orders', () => {
     await world.dispose();
   });
   const maintenance = (messages: ServerMessage[]) =>
-    messages.flatMap((message) => (message.type === 'maintenance' ? [message.at] : []));
+    messages.flatMap((message) => (message.type === 'maintenance' ? [message.inMs] : []));
 
   it('a planned stop is told to who is in, to who comes in later, and called off', async () => {
     const ana = await play(world.url, await newPlayer(world.url));
     await planMaintenance(client, 5);
     await vi.waitFor(() => expect(maintenance(ana.messages)).toHaveLength(1), 20_000);
-    expect((maintenance(ana.messages)[0] ?? 0) - Date.now()).toBeGreaterThan(4 * 60_000);
+    expect(maintenance(ana.messages)[0]).toBeGreaterThan(4 * 60_000);
     const bia = await play(world.url, await newPlayer(world.url));
-    await vi.waitFor(() => expect(maintenance(bia.messages)).toEqual(maintenance(ana.messages)));
+    await vi.waitFor(() => expect(maintenance(bia.messages)).toHaveLength(1));
     await planMaintenance(client, null);
     await vi.waitFor(() => expect(maintenance(ana.messages).at(-1)).toBeNull(), 20_000);
   }, 60_000);
@@ -168,6 +168,40 @@ describe('numbers', () => {
     const { secondWeek, seventhDay } = await gameNumbers(client, ZONE);
     expect(secondWeek).toEqual({ accounts: 3, playedOnThreeDays: 1 });
     expect(seventhDay).toEqual({ accounts: 3, returned: 1 });
+  });
+
+  it('do not change on the day someone new asks to be forgotten, and count them when their time comes', async () => {
+    await person('Ana', 2, 0, 1);
+    await person('Bia', 2, 0, 1, 2);
+    const before = await gameNumbers(client, ZONE);
+    expect(before.secondWeek.accounts).toBe(0);
+    await deleteAccount(client as never, { name: 'Ana' });
+    expect(await gameNumbers(client, ZONE)).toEqual(before);
+    // Five days go by.
+    await client.query("UPDATE daily_stat SET day = day - 5 WHERE kind = 'gone'");
+    await client.query(
+      "UPDATE play_session SET started_at = started_at - interval '5 days', ended_at = ended_at - interval '5 days'",
+    );
+    const { secondWeek, seventhDay } = await gameNumbers(client, ZONE);
+    expect([secondWeek.accounts, seventhDay.accounts]).toEqual([2, 0]);
+  });
+
+  it('go on counting who played today and then asked to be forgotten', async () => {
+    const today = async () => (await gameNumbers(client, ZONE)).days[0]?.active;
+    const plays = async (name: string) => {
+      await person(name, 0, 0);
+      await client.query(
+        "UPDATE play_session SET started_at = now() - interval '1 minute', ended_at = now() WHERE ended_at > now() - interval '1 day'",
+      );
+    };
+    await plays('Ana');
+    await plays('Bia');
+    await addToToday(client, ZONE, [], 2);
+    expect(await today()).toBe(2);
+    await deleteAccount(client as never, { name: 'Ana' });
+    await plays('Caio');
+    await addToToday(client, ZONE, [], 2);
+    expect(await today()).toBe(3);
   });
 
   it('do not change when someone who came back asks to be forgotten', async () => {

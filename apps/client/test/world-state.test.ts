@@ -46,7 +46,11 @@ it('replaces the whole world on a new welcome', () => {
     entities: [player('p1', 1, 1), player('p2', 2, 2)],
     you: {},
   });
+  state.apply({ type: 'maintenance', inMs: 60_000 });
+  expect(state.maintenanceAt).toBeGreaterThan(performance.now() + 50_000);
   state.apply({ type: 'welcome', tick: 1, tickMs: 600, self: 'p9', entities: [player('p9', 7, 7)], you: {} });
+  // The one that was announced is over: the server says so again when it is not.
+  expect(state.maintenanceAt).toBeNull();
   expect([...state.entities.keys()]).toEqual(['p9']);
   expect(state.self).toMatchObject({ x: 7, y: 7 });
 });

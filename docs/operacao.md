@@ -32,6 +32,9 @@ sudo -u postgres createdb --owner rpg rpg_rehearsal
 `chave.txt` em dois lugares seus, como um gerenciador de senhas e um pendrive. Na máquina vai só a linha
 `public key`, em `BACKUP_RECIPIENT`. **Sem essa chave, nenhuma cópia enviada abre, e não há como recuperá-la.**
 
+**Envio das cópias.** Configure o armazenamento com `sudo rclone config`, como root, que é quem envia. O nome que você
+der ao destino entra em `BACKUP_UPLOAD` e `BACKUP_PRUNE`. Confira com `sudo rclone lsd <destino>:`.
+
 **Configuração.** Copie `ops/rpg.env.example` para `/etc/rpg/rpg.env`, preencha e proteja com
 `sudo chmod 600 /etc/rpg/rpg.env`. Troque os segredos a cada 90 dias, ou na hora em que suspeitar de algum.
 
@@ -72,7 +75,10 @@ sudo systemctl start rpg-backup.timer rpg-backup.service
 
 O comando avisa os jogadores 5 minutos antes (`--notice`), para o jogo, copia o banco, troca a versão e confere
 `/health`. Se algo falhar, a versão anterior volta sozinha. O banco só volta junto se a versão nova parou no meio
-de uma migração; se ela chegou a entrar no ar, o que as pessoas fizeram fica.
+de uma migração; se ela chegou a entrar no ar, o que as pessoas fizeram fica. A versão nova tem 60 s para responder,
+migrações incluídas.
+
+Ctrl+C durante a contagem desiste da publicação e tira o aviso da tela. Depois que o jogo para, ela vai até o fim.
 
 | Situação                                           | Comando, com `sudo node --env-file=/etc/rpg/rpg.env /opt/rpg/current/` na frente |
 | -------------------------------------------------- | -------------------------------------------------------------------------------- |
@@ -91,7 +97,7 @@ sudo node --env-file=/etc/rpg/rpg.env /opt/rpg/current/ops/rehearse.ts
 Ensaie também, **no seu computador**, uma cópia baixada do armazenamento, que é o caso de perder a máquina:
 
 ```bash
-REHEARSAL_DATABASE_URL=postgres://... node ops/rehearse.ts copia.dump.age --identity chave.txt
+REHEARSAL_DATABASE_URL=postgres://.../banco_vazio node ops/rehearse.ts copia.dump.age --identity chave.txt
 ```
 
 **Restaurar** apaga tudo que aconteceu depois da cópia. É o último recurso, e só com comunicação aos jogadores:
@@ -103,8 +109,8 @@ sudo systemctl start rpg
 ```
 
 Antes de apagar, o comando guarda uma cópia do que havia. Exclusões de conta e punições dadas depois da cópia são
-refeitas, todos entram de novo com login, e a entrada fica fechada até você abri-la. Em banco vazio, como em uma
-máquina nova, não há de onde refazê-las: repita-as à mão.
+refeitas, todos entram de novo com login, e a entrada fica fechada até você abri-la. Quem foi banido depois da
+cópia continua banido, mesmo que a conta tenha nascido depois dela. Em banco vazio, como em uma máquina nova, não há de onde refazê-las: repita-as à mão.
 
 ## 5. Acompanhar
 
@@ -116,7 +122,7 @@ ssh -L 3001:localhost:3001 maquina
 
 | Aviso             | O que fazer                                                                                |
 | ----------------- | ------------------------------------------------------------------------------------------ |
-| `ledger`          | feche a entrada e as trocas, rode `operator audit` e investigue antes de qualquer reversão |
+| `ledger` | feche a entrada e as trocas, rode `operator audit` e investigue antes de qualquer reversão; o servidor confere de novo a cada hora |
 | `writes`, `queue` | veja o banco: `systemctl status postgresql` e o disco                                      |
 | `tick`, `missed`  | veja o que mais usa a máquina; se começou com uma versão nova, volte à anterior            |
 | `players`         | confira `/health` e a rede; pode ser queda do provedor                                     |

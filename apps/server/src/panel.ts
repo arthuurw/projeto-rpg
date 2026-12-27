@@ -52,7 +52,7 @@ function render(state: PanelState, game: GameNumbers): string {
 table{border-collapse:collapse;margin:.5rem 0 1.5rem}td,th{padding:.25rem .8rem;border-bottom:1px solid #33475a;text-align:right}
 td:first-child,th:first-child{text-align:left}h2{margin-top:2rem;font-size:1.1rem;color:#f2b544}</style>
 <h1>Projeto RPG</h1>
-<p>Versão ${plain(state.version)}, no ar desde ${state.since.toISOString()}. ${state.off.length > 0 ? `<b>Desligado: ${plain(state.off.join(', '))}</b>` : ''}</p>
+<p>Versão ${plain(state.version)}, no ar desde ${state.since.toISOString()}. ${state.off.length > 0 ? `<b>Desligado: ${plain(state.off.map((name) => (name === 'entrance' ? 'entrada' : 'trocas')).join(', '))}</b>` : ''}</p>
 <h2>Agora</h2>
 ${table(
   ['Medida', 'Valor'],
@@ -66,7 +66,7 @@ ${table(
     ['Memória', share(sample?.memory)],
     ['Disco', share(sample?.disk)],
     ['Último backup', hours(sample?.backupAgeMs)],
-    ['Diferenças no livro-razão', sample?.auditDifferences ?? 'ainda não conferido'],
+    ['Diferenças no livro-razão', sample?.audit ? sample.audit.lines : 'ainda não conferido'],
   ],
 )}
 <h2>Retorno</h2>

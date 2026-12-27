@@ -163,11 +163,20 @@ describe('putting a version in operation', () => {
 
   it('does not go on when the version in operation did not write everyone down', async () => {
     await deploy(packaged(FIRST), now);
-    await service('kill');
+    const stop = process.env.RPG_STOP;
+    vi.stubEnv('RPG_STOP', stop?.replace(/stop$/, 'kill'));
     await expect(deploy(packaged(SECOND), now)).rejects.toThrow('did not write everyone down');
     expect(await health()).toMatchObject({ status: 'ok', version: FIRST });
-    // It has stopped well since, so now it can.
+    vi.stubEnv('RPG_STOP', stop);
     await deploy(packaged(SECOND), now);
+    expect(await health()).toMatchObject({ version: SECOND });
+  }, 60_000);
+
+  it('cures a version that fell by itself', async () => {
+    await deploy(packaged(FIRST), now);
+    await service('kill');
+    // Told nobody, and did not wait to: there is nobody there.
+    await deploy(packaged(SECOND), { noticeMinutes: 5, untested: true });
     expect(await health()).toMatchObject({ version: SECOND });
   }, 60_000);
 
@@ -215,11 +224,37 @@ describe('putting a version in operation', () => {
     await writeFile(join(home, '.deploying'), FIRST);
     await run('ln', ['-sfn', 'releases/gone', join(home, 'current')]);
     await expect(deploy(packaged(SECOND), now)).rejects.toThrow('--recover');
+    await expect(rollBack()).rejects.toThrow();
     await recover();
     expect(await health()).toMatchObject({ status: 'ok', version: FIRST });
     expect(await sql('SELECT at FROM maintenance')).toEqual([{ at: null }]);
     await deploy(packaged(SECOND), now);
     expect(await names()).toEqual(['Ana']);
+  }, 60_000);
+
+  it('picks up after the first one was cut short', async () => {
+    const releases = join(home, 'releases');
+    await run('tar', ['-xzf', packaged(FIRST), '-C', releases]);
+    await run('ln', ['-sfn', `releases/${FIRST}`, join(home, 'current')]);
+    await writeFile(join(home, '.deploying'), '');
+    await expect(deploy(packaged(FIRST), now)).rejects.toThrow('--recover');
+    await recover();
+    await deploy(packaged(FIRST), now);
+    expect(await health()).toMatchObject({ version: FIRST });
+  }, 60_000);
+
+  it('can be given up on while the players are being told', async () => {
+    await deploy(packaged(FIRST), now);
+    const deploying = deploy(packaged(SECOND), { noticeMinutes: 5, untested: true });
+    const refused = expect(deploying).rejects.toThrow('called off');
+    await vi.waitFor(async () =>
+      expect((await sql<{ at: Date }>('SELECT at FROM maintenance'))[0]?.at).toBeTruthy(),
+    );
+    process.emit('SIGINT');
+    await refused;
+    expect(await health()).toMatchObject({ version: FIRST });
+    expect(await sql('SELECT at FROM maintenance')).toEqual([{ at: null }]);
+    await deploy(packaged(SECOND), now);
   }, 60_000);
 
   it('takes only what was tried with bots, byte for byte', async () => {
@@ -333,6 +368,60 @@ describe('copies of the database', () => {
     expect(await names()).toEqual(['Ana', 'Bia']);
   }, 60_000);
 
+  it('bring back every letter as it was, and do not erase themselves for being old', async () => {
+    await people('Ana');
+    // Enough for the output of the programs to come in many pieces.
+    await sql(`INSERT INTO chat_message (character_id, x, y, text)
+      SELECT 1, 1, 1, 'ação não é maçã ' || n FROM generate_series(1, 60000) AS n`);
+    const file = await backUp('x');
+    const old = new Date(Date.now() - 15 * 86_400_000);
+    await utimes(file, old, old);
+    await service('stop');
+    await restore(file, { replace: new URL(database.url).pathname.slice(1) });
+    expect(await sql("SELECT count(*)::int FROM chat_message WHERE text = 'ação não é maçã ' || id")).toEqual(
+      [{ count: 60_000 }],
+    );
+  }, 60_000);
+
+  it('do not let back in someone banned since, even with an account from after them', async () => {
+    await people('Ana');
+    const file = await backUp('x');
+    const villain = await logIn(url, 'vilao');
+    expect((await createCharacter(url, villain, 'Vilao')).status).toBe(201);
+    await sql(
+      `INSERT INTO sanction (account_id, kind) SELECT account_id, 'ban' FROM character WHERE name = 'Vilao'`,
+    );
+    await service('stop');
+    await restore(file, { replace: new URL(database.url).pathname.slice(1) });
+    expect(await names()).toEqual(['Ana']);
+    expect(
+      await sql('SELECT provider, provider_id, kind FROM sanction JOIN account a ON a.id = account_id'),
+    ).toEqual([{ provider: 'github', provider_id: expect.any(String), kind: 'ban' }]);
+  }, 60_000);
+
+  it('from before this version are brought up to it', async () => {
+    await people('Ana');
+    await sql(
+      "DROP TABLE daily_stat, switch, maintenance; DELETE FROM migration WHERE name = '007-operation.sql'",
+    );
+    await sql('ALTER TABLE server_epoch DROP COLUMN stopped_clean');
+    const file = await backUp('x');
+    await service('kill');
+    vi.stubEnv('DATABASE_URL', spare.url);
+    await restore(file, {});
+    expect(await sql("SELECT off FROM switch WHERE name = 'entrance'", spare.url)).toEqual([{ off: true }]);
+  }, 60_000);
+
+  it('can be made to undo what comes next with nothing outside answering', async () => {
+    await people('Ana');
+    vi.stubEnv('BACKUP_RECIPIENT', 'age1nonsense');
+    vi.stubEnv('BACKUP_UPLOAD', 'false');
+    await expect(backUp('x')).rejects.toThrow();
+    const file = await backUp('y', { urgent: true });
+    expect((await stat(file)).size).toBeGreaterThan(0);
+    await expect(stat(join(home, 'backups/last-success'))).rejects.toThrow();
+  }, 60_000);
+
   it('do not bring back someone who left', async () => {
     await people('Ana', 'Bia');
     const file = await backUp('x');
@@ -375,6 +464,11 @@ describe('copies of the database', () => {
     expect(await names()).toEqual(['Ana']);
     vi.stubEnv('REHEARSAL_DATABASE_URL', database.url);
     await expect(rehearse()).rejects.toThrow('same name');
+
+    // Never used to rehearse, and with something in it: it could be anybody's.
+    vi.stubEnv('DATABASE_URL', '');
+    await expect(rehearse()).rejects.toThrow('never used to rehearse');
+    vi.stubEnv('DATABASE_URL', database.url);
 
     // One that does not add up has to be found now, not on the day it is needed.
     vi.stubEnv('REHEARSAL_DATABASE_URL', spare.url);

@@ -14,6 +14,8 @@ export async function migrate(client: ClientBase, folder: URL = FOLDER): Promise
   for (const name of pending) {
     const sql = await readFile(new URL(name, folder), 'utf8');
     await client.query('BEGIN');
+    // What changes a whole table may take longer than anything done while playing.
+    await client.query('SET LOCAL statement_timeout = 0');
     try {
       await client.query(sql);
       await client.query('INSERT INTO migration (name) VALUES ($1)', [name]);

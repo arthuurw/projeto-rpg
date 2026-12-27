@@ -10,12 +10,13 @@
  */
 import { readFile, rm, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
+import { setTimeout as sleep } from 'node:timers/promises';
 import { parseArgs } from 'node:util';
 import { backUp } from './backup.ts';
 import { epochOf, load, migrations, stoppedCleanly, withoutServer } from './database.ts';
-import { isMain, main, Refusal, say, setting, sleep, withDatabase, withLock } from './lib.ts';
+import { isMain, main, Refusal, say, setting, withDatabase, withLock } from './lib.ts';
 import { digestOf, passFor, Releases } from './releases.ts';
-import { startService, stopService, waitForVersion } from './service.ts';
+import { answersAs, startService, stopService, waitForVersion } from './service.ts';
 
 interface DeployOptions {
   noticeMinutes?: number;
@@ -35,27 +36,28 @@ export async function deploy(file: string, { noticeMinutes = 5, untested = false
 
   await withLock(releases.home, async () => {
     const marker = markerIn(releases.home);
-    if (await readFile(marker, 'utf8').catch(() => null)) {
+    if ((await readFile(marker, 'utf8').catch(() => null)) !== null) {
       throw new Refusal('another deploy was cut short; run it with --recover first');
     }
     const version = await releases.unpack(file);
     const before = await releases.pointedBy('current');
     if (version === before) throw new Refusal(`${version} is already in operation`);
-    ignoreHangUp();
+    // Closing the terminal does not stop it.
+    process.on('SIGHUP', () => {});
     await writeFile(marker, before ?? '');
-    try {
-      if (before) await replace(releases, databaseUrl, { before, version, noticeMinutes });
-      else await startFirst(releases, version);
-    } finally {
-      await rm(marker, { force: true });
-    }
+    // Taken away only when the game is known to be as it should: the new version, or the one before.
+    const settle = () => rm(marker, { force: true });
+    if (before) await replace(releases, databaseUrl, { before, version, noticeMinutes, settle });
+    else await startFirst(releases, version, settle);
+    await settle();
     await releases.forgetOld();
     say(`${version} is in operation`);
   });
 }
 
 /** With nothing to go back to, one that does not work is left stopped, with whatever the database has. */
-async function startFirst(releases: Releases, version: string): Promise<void> {
+async function startFirst(releases: Releases, version: string, settle: () => Promise<void>): Promise<void> {
+  ignoreSignals();
   await releases.point('current', version);
   try {
     await startService();
@@ -63,32 +65,53 @@ async function startFirst(releases: Releases, version: string): Promise<void> {
   } catch (error) {
     await stopService().catch(() => {});
     await rm(join(releases.home, 'current'), { force: true });
+    await settle();
     throw error;
   }
+}
+
+interface Replacement {
+  before: string;
+  version: string;
+  noticeMinutes: number;
+  settle: () => Promise<void>;
 }
 
 async function replace(
   releases: Releases,
   databaseUrl: string,
-  { before, version, noticeMinutes }: { before: string; version: string; noticeMinutes: number },
+  { before, version, noticeMinutes, settle }: Replacement,
 ): Promise<void> {
-  let copy: string;
-  let applied: string[];
-  let epoch: number;
+  // One that is failing has nobody to tell and may have nothing left to write: it must not hold back its cure.
+  const wasWell = await answersAs(before);
+  if (wasWell) {
+    try {
+      await giveNotice(databaseUrl, noticeMinutes);
+    } catch (error) {
+      await callOff(databaseUrl).catch(() => {});
+      await settle();
+      throw error;
+    }
+  } else say(`${before} is not well: going on without telling anybody`);
+  ignoreSignals();
+
+  let state: Undo;
   try {
-    await giveNotice(databaseUrl, noticeMinutes);
     say(`stopping ${before}`);
     await stopService();
-    if (!(await stoppedCleanly(databaseUrl))) {
+    if (wasWell && !(await stoppedCleanly(databaseUrl))) {
       throw new Refusal(`${before} did not write everyone down when it stopped`);
     }
     await callOff(databaseUrl);
-    copy = await backUp(`before-${version}`);
-    applied = await migrations(databaseUrl);
-    epoch = await epochOf(databaseUrl);
+    state = {
+      copy: await backUp(`before-${version}`, { urgent: true }),
+      applied: (await migrations(databaseUrl)).length,
+      epoch: await epochOf(databaseUrl),
+    };
   } catch (error) {
-    await callOff(databaseUrl);
-    await bringBack(before);
+    await callOff(databaseUrl).catch(() => {});
+    await bringBack(before, wasWell);
+    await settle();
     throw error;
   }
 
@@ -100,12 +123,20 @@ async function replace(
   } catch (error) {
     say(`${version} did not work, going back to ${before}`);
     await stopService().catch(() => {});
-    await undoMigrations(databaseUrl, { copy, applied, epoch });
+    await undoMigrations(databaseUrl, state);
     await releases.point('current', before);
-    await bringBack(before);
+    await bringBack(before, wasWell);
+    await settle();
     throw error;
   }
   await releases.point('previous', before);
+}
+
+interface Undo {
+  copy: string;
+  /** How many migrations the database had. */
+  applied: number;
+  epoch: number;
 }
 
 /**
@@ -113,18 +144,16 @@ async function replace(
  * played since the copy. Once it did, what people have done is worth more, and what the migrations added
  * does not get in the way of the version before.
  */
-async function undoMigrations(
-  databaseUrl: string,
-  { copy, applied, epoch }: { copy: string; applied: string[]; epoch: number },
-): Promise<void> {
-  const changed = (await migrations(databaseUrl)).length !== applied.length;
+async function undoMigrations(databaseUrl: string, { copy, applied, epoch }: Undo): Promise<void> {
+  const changed = (await migrations(databaseUrl)).length !== applied;
   if (!changed || (await epochOf(databaseUrl)) !== epoch) return;
   await withoutServer(databaseUrl, () => load(databaseUrl, copy));
   say(`the database is as it was in ${copy}`);
 }
 
-async function bringBack(version: string): Promise<void> {
+async function bringBack(version: string, wasWell = true): Promise<void> {
   await startService();
+  if (!wasWell) return say(`${version} was started again, and is as it was`);
   await waitForVersion(version);
   say(`${version} is back in operation`);
 }
@@ -136,21 +165,30 @@ async function requirePass(file: string): Promise<void> {
   }
 }
 
-/** Closing the terminal half way through must not leave the game stopped. */
-function ignoreHangUp(): void {
-  for (const signal of ['SIGHUP', 'SIGINT', 'SIGTERM'] as const) {
+/** From here on, stopping half way would leave the game stopped. */
+function ignoreSignals(): void {
+  for (const signal of ['SIGINT', 'SIGTERM'] as const) {
     process.on(signal, () => say('in the middle of a deploy: it goes on to the end'));
   }
 }
 
-/** Tells the players, and waits until it is time. */
+/** Tells the players, and waits until it is time. Until then there is still time to give up. */
 async function giveNotice(databaseUrl: string, minutes: number): Promise<void> {
   if (minutes === 0) return;
   await withDatabase(databaseUrl, (client) =>
     client.query("UPDATE maintenance SET at = now() + $1::double precision * interval '1 minute'", [minutes]),
   );
-  say(`players told: stopping in ${minutes} min`);
-  await sleep(minutes * 60_000);
+  say(`players told: stopping in ${minutes} min; Ctrl+C calls it off`);
+  const controller = new AbortController();
+  const giveUp = () => controller.abort();
+  for (const signal of ['SIGINT', 'SIGTERM'] as const) process.once(signal, giveUp);
+  try {
+    await sleep(minutes * 60_000, undefined, { signal: controller.signal });
+  } catch {
+    throw new Refusal('called off; the game goes on as it was');
+  } finally {
+    for (const signal of ['SIGINT', 'SIGTERM'] as const) process.off(signal, giveUp);
+  }
 }
 
 async function callOff(databaseUrl: string): Promise<void> {
@@ -163,7 +201,11 @@ export async function rollBack(): Promise<void> {
   await withLock(releases.home, async () => {
     const [current, previous] = [await releases.pointedBy('current'), await releases.pointedBy('previous')];
     if (!current || !previous) throw new Refusal('there is no version to go back to');
-    ignoreHangUp();
+    if ((await readFile(markerIn(releases.home), 'utf8').catch(() => null)) !== null) {
+      throw new Refusal('a deploy was cut short; run it with --recover first');
+    }
+    process.on('SIGHUP', () => {});
+    ignoreSignals();
     say(`stopping ${current}`);
     await stopService();
     await releases.point('current', previous);
@@ -180,7 +222,8 @@ export async function recover(): Promise<void> {
     const marker = markerIn(releases.home);
     const before = await readFile(marker, 'utf8').catch(() => null);
     if (before === null) throw new Refusal('no deploy was cut short');
-    ignoreHangUp();
+    process.on('SIGHUP', () => {});
+    ignoreSignals();
     await stopService().catch(() => {});
     if (before) {
       await callOff(databaseUrl);

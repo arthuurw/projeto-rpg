@@ -21,7 +21,7 @@ export function returns(which: string, timeZone: '$1' | '$2'): string {
      ), since AS (
        SELECT who, day, day - min(day) OVER (PARTITION BY who) AS nth FROM played
      ), people AS (
-       SELECT who, min(day) AS first,
+       SELECT who, min(day) AS first, max(day) AS last,
          count(*) FILTER (WHERE nth BETWEEN 7 AND 13) AS second_week,
          bool_or(nth = 7) AS seventh
        FROM since GROUP BY who
@@ -74,6 +74,26 @@ export async function addToToday(
   playersNow: number,
 ): Promise<void> {
   await database.query(
+    `WITH today AS (SELECT (now() AT TIME ZONE $1)::date AS day), counted AS (
+       SELECT day, 'peak_players' AS kind, $2::bigint AS value FROM today
+       UNION ALL
+       SELECT day, 'new_accounts', (SELECT count(*) FROM account WHERE (created_at AT TIME ZONE $1)::date = day)
+       FROM today
+       UNION ALL
+       SELECT day, 'active_accounts', (
+         SELECT count(DISTINCT character_id) FROM play_session
+           JOIN character c ON c.id = character_id JOIN account a ON a.id = c.account_id
+         WHERE coalesce(ended_at, now()) >= day::timestamp AT TIME ZONE $1 AND a.provider <> 'deleted'
+       ) + coalesce((
+         SELECT value FROM daily_stat gone WHERE gone.day = today.day AND kind = 'gone_active'
+       ), 0) FROM today
+     )
+     INSERT INTO daily_stat (day, kind, value) SELECT day, kind, value FROM counted
+     ON CONFLICT (day, kind, key) DO UPDATE SET value = greatest(daily_stat.value, excluded.value)`,
+    [timeZone, playersNow],
+  );
+  // Last, because it is the one that may not be repeated.
+  await database.query(
     `WITH today AS (SELECT (now() AT TIME ZONE $1)::date AS day)
      INSERT INTO daily_stat (day, kind, key, value)
      SELECT day, added.kind, added.key, added.value
@@ -85,22 +105,6 @@ export async function addToToday(
       tallies.map(({ key }) => key),
       tallies.map(({ value }) => value),
     ],
-  );
-  await database.query(
-    `WITH today AS (SELECT (now() AT TIME ZONE $1)::date AS day), counted AS (
-       SELECT day, 'peak_players' AS kind, $2::bigint AS value FROM today
-       UNION ALL
-       SELECT day, 'new_accounts', (SELECT count(*) FROM account WHERE (created_at AT TIME ZONE $1)::date = day)
-       FROM today
-       UNION ALL
-       SELECT day, 'active_accounts', (
-         SELECT count(DISTINCT character_id) FROM play_session
-         WHERE coalesce(ended_at, now()) >= day::timestamp AT TIME ZONE $1
-       ) FROM today
-     )
-     INSERT INTO daily_stat (day, kind, value) SELECT day, kind, value FROM counted
-     ON CONFLICT (day, kind, key) DO UPDATE SET value = greatest(daily_stat.value, excluded.value)`,
-    [timeZone, playersNow],
   );
 }
 
@@ -149,10 +153,12 @@ export async function gameNumbers(database: Queryable, timeZone: string): Promis
   const [deaths, skills] = [await totals('death'), await totals('skill_seconds')];
   const { rows } = await database.query<Record<'second' | 'three' | 'seventh' | 'returned', string>>(
     `WITH ${returns("provider <> 'deleted'", '$1')}, gone AS (
-       SELECT coalesce(sum(value) FILTER (WHERE key = 'accounts'), 0) AS accounts,
+       -- Kept under the first day of their second week, so that they count from when they would have.
+       SELECT coalesce(sum(value) FILTER (WHERE key = 'accounts' AND s.day <= today.day), 0) AS accounts,
          coalesce(sum(value) FILTER (WHERE key = 'three_days'), 0) AS three_days,
-         coalesce(sum(value) FILTER (WHERE key = 'seventh_day'), 0) AS seventh_day
-       FROM daily_stat WHERE kind = 'gone'
+         coalesce(sum(value) FILTER (WHERE key = 'accounts' AND s.day < today.day), 0) AS seventh_accounts,
+         coalesce(sum(value) FILTER (WHERE key = 'seventh_day' AND s.day < today.day), 0) AS seventh_day
+       FROM daily_stat s, today WHERE kind = 'gone'
      ), staying AS (
        SELECT count(*) FILTER (WHERE day - first >= 7) AS second,
          count(*) FILTER (WHERE second_week >= 3) AS three,
@@ -161,7 +167,7 @@ export async function gameNumbers(database: Queryable, timeZone: string): Promis
        FROM people, today
      )
      SELECT second + accounts AS second, three + three_days AS three,
-       seventh + accounts AS seventh, returned + seventh_day AS returned
+       seventh + seventh_accounts AS seventh, returned + seventh_day AS returned
      FROM staying, gone`,
     [timeZone],
   );

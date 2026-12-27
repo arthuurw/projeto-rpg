@@ -105,9 +105,10 @@ export async function deleteAccount(
     `WITH ${returns("provider <> 'deleted' AND account.id = $1", '$2')}, counted AS (
        -- Whether they came back still counts, with nothing left that says who it was.
        INSERT INTO daily_stat (day, kind, key, value)
-       SELECT today.day, 'gone', part.key, part.value FROM people, today, LATERAL (VALUES
-         ('accounts', 1), ('three_days', (second_week >= 3)::int), ('seventh_day', seventh::int)
-       ) AS part (key, value)
+       SELECT part.day, part.kind, part.key, part.value FROM people, today, LATERAL (VALUES
+         (first + 7, 'gone', 'accounts', 1), (first + 7, 'gone', 'three_days', (second_week >= 3)::int),
+         (first + 7, 'gone', 'seventh_day', seventh::int), (today.day, 'gone_active', '', (last = today.day)::int)
+       ) AS part (day, kind, key, value) WHERE part.value > 0
        ON CONFLICT (day, kind, key) DO UPDATE SET value = daily_stat.value + excluded.value
      ), erased AS (
        UPDATE account SET provider = 'deleted', provider_id = id::text WHERE id = $1

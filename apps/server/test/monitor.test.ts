@@ -5,6 +5,7 @@ import { Alerts, post } from '../src/alerts.ts';
 import { Monitor, type Sample } from '../src/monitor.ts';
 
 const HOUR = 3_600_000;
+const MINUTE = 60_000;
 const fine: Sample = {
   tickP95Ms: 5,
   missedTicks: 0,
@@ -14,7 +15,7 @@ const fine: Sample = {
   memory: 0.5,
   disk: 0.5,
   backupAgeMs: HOUR,
-  auditDifferences: 0,
+  audit: { lines: 0, items: 0 },
 };
 afterEach(() => vi.restoreAllMocks());
 
@@ -23,7 +24,7 @@ describe('limits', () => {
     ['missed', { missedTicks: 11 }, { missedTicks: 10 }, 'critical'],
     ['queue', { writeWaitMs: 10_001 }, { writeWaitMs: 10_000 }, 'high'],
     ['writes', { writeFailures: 1 }, { writeFailures: 0 }, 'critical'],
-    ['ledger', { auditDifferences: 1 }, { auditDifferences: null }, 'critical'],
+    ['ledger', { audit: { lines: 1, items: 3 } }, { audit: null }, 'critical'],
     ['memory', { memory: 0.81 }, { memory: 0.8 }, 'medium'],
     ['disk', { disk: 0.81 }, { disk: null }, 'medium'],
     ['backup', { backupAgeMs: 8 * HOUR + 1 }, { backupAgeMs: 8 * HOUR }, 'high'],
@@ -62,8 +63,13 @@ describe('limits', () => {
     expect(told(full, 0)).toEqual(['disco em 90% (limite 80)']);
     expect(told(full, HOUR - 1)).toEqual([]);
     expect(told(full, HOUR)).toEqual(['disco em 90% (limite 80)']);
-    expect(told(fine, HOUR + 1)).toEqual(['de volta ao normal']);
-    expect(told(fine, HOUR + 2)).toEqual([]);
+    // Coming and going around the limit is still the same problem.
+    expect(told(fine, HOUR + MINUTE)).toEqual([]);
+    expect(told(full, HOUR + 2 * MINUTE)).toEqual([]);
+    expect(told(fine, HOUR + 3 * MINUTE)).toEqual([]);
+    expect(told(fine, HOUR + 7 * MINUTE)).toEqual([]);
+    expect(told(fine, HOUR + 8 * MINUTE)).toEqual(['de volta ao normal']);
+    expect(told(fine, HOUR + 9 * MINUTE)).toEqual([]);
   });
 
   it('does not say that lost writes are back to normal', () => {

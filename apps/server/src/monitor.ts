@@ -20,13 +20,14 @@ export interface Sample {
   disk: number | null;
   /** Since the last good copy; `null` when this machine makes none. */
   backupAgeMs: number | null;
-  /** Lines of the ledger that do not match; `null` before the first check. */
-  auditDifferences: number | null;
+  /** Where the ledger does not match, and how many items are about; `null` before the first check. */
+  audit: { lines: number; items: number } | null;
 }
 
 const HOUR_MS = 3_600_000;
 const REPEAT_MS = HOUR_MS;
 const SLOW_TICK_MINUTES = 5;
+const CALM_MS = 5 * 60_000;
 /** Fewer than this leaving at once says nothing. */
 const CROWD = 10;
 
@@ -35,6 +36,8 @@ export class Monitor {
   private readonly history: Sample[] = [];
   /** By limit, when it was last told. */
   private readonly told = new Map<string, number>();
+  /** By limit, since when it has been fine again. */
+  private readonly fineSince = new Map<string, number>();
 
   /** Takes the measures of a minute and returns what somebody should be told. */
   check(sample: Sample, now: number): Alert[] {
@@ -45,6 +48,7 @@ export class Monitor {
       ({ id }) => now - (this.told.get(id) ?? Number.NEGATIVE_INFINITY) >= REPEAT_MS,
     );
     for (const { id } of alerts) this.told.set(id, now);
+    for (const { id } of broken) this.fineSince.delete(id);
     for (const id of this.told.keys()) {
       // Something that happens at one moment has nothing to come back from.
       if (
@@ -52,6 +56,11 @@ export class Monitor {
         (MOMENTS.has(id) && now - (this.told.get(id) ?? 0) < REPEAT_MS)
       )
         continue;
+      // Around the limit it comes and goes: only what stays fine is over.
+      const since = this.fineSince.get(id) ?? now;
+      this.fineSince.set(id, since);
+      if (!MOMENTS.has(id) && now - since < CALM_MS) continue;
+      this.fineSince.delete(id);
       this.told.delete(id);
       if (!MOMENTS.has(id)) alerts.push({ id, severity: 'medium', message: 'de volta ao normal' });
     }
@@ -71,11 +80,11 @@ export class Monitor {
     }
     if (sample.writeFailures > 0)
       add('writes', 'critical', `${sample.writeFailures} gravações recusadas em 1 min`);
-    if (sample.auditDifferences) {
+    if (sample.audit?.lines) {
       add(
         'ledger',
         'critical',
-        `o livro-razão não confere em ${sample.auditDifferences} linhas: feche a entrada e as trocas (operator close) e investigue antes de reverter`,
+        `o livro-razão não confere em ${sample.audit.lines} linhas, com ${sample.audit.items} itens de diferença: feche a entrada e as trocas (operator close) e investigue antes de reverter`,
       );
     }
     const before = this.history.at(-2)?.players ?? 0;

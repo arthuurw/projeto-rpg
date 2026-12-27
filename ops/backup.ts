@@ -16,8 +16,12 @@ export const KEEP_DAYS = 14;
 /** Holds the time of the last copy that left this machine; the server looks at it, and complains if it is old. */
 export const LAST_SUCCESS = 'last-success';
 
-/** Returns the readable copy, which stays on this machine; only the encrypted one leaves it. */
-export async function backUp(label: string): Promise<string> {
+/**
+ * Returns the readable copy, which stays on this machine; only the encrypted one leaves it. An `urgent` one
+ * is made to be able to undo what comes next: it does not depend on anything outside, nor erases others,
+ * since one of them may be about to be used.
+ */
+export async function backUp(label: string, { urgent = false } = {}): Promise<string> {
   const { BACKUP_RECIPIENT: recipient, BACKUP_UPLOAD: upload } = process.env;
   if (upload && !recipient) {
     throw new Refusal('BACKUP_UPLOAD without BACKUP_RECIPIENT would send personal data in the open');
@@ -35,17 +39,23 @@ export async function backUp(label: string): Promise<string> {
     await rm(file, { force: true });
     throw error;
   }
-  if (recipient) {
-    await run('age', ['--recipient', recipient, '--output', `${file}.age`, file]);
+  let sent = false;
+  try {
+    if (recipient) await run('age', ['--recipient', recipient, '--output', `${file}.age`, file]);
+    if (upload) {
+      await runLine(upload, { FILE: `${file}.age` });
+      sent = true;
+      await writeFile(join(folder, LAST_SUCCESS), new Date().toISOString());
+      await chmod(join(folder, LAST_SUCCESS), 0o644);
+    }
+  } catch (error) {
+    if (!urgent) throw error;
+    say(`the copy could not be sent, and goes on only on this machine: ${(error as Error).message}`);
   }
-  if (upload) {
-    await runLine(upload, { FILE: `${file}.age` });
-    if (process.env.BACKUP_PRUNE) await runLine(process.env.BACKUP_PRUNE);
-    await writeFile(join(folder, LAST_SUCCESS), new Date().toISOString());
-    await chmod(join(folder, LAST_SUCCESS), 0o644);
-  }
+  say(`backup: ${file}${sent ? ', sent' : ', only on this machine'}`);
+  if (urgent) return file;
   await forgetOld(folder);
-  say(`backup: ${file}${upload ? ', sent' : ', only on this machine'}`);
+  if (sent && process.env.BACKUP_PRUNE) await runLine(process.env.BACKUP_PRUNE);
   return file;
 }
 
