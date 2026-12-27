@@ -116,14 +116,24 @@ describe('handshake', () => {
   });
 });
 
-/** Sends a raw upgrade request, for what a well-behaved WebSocket client would never do. */
+/** A raw upgrade request, for what a well-behaved WebSocket client would never do. */
+function upgradeRequest(origin: string, path = '/ws') {
+  return [
+    `GET ${path} HTTP/1.1`,
+    `Host: 127.0.0.1:${port}`,
+    `Origin: ${origin}`,
+    'Connection: Upgrade',
+    'Upgrade: websocket',
+    'Sec-WebSocket-Version: 13',
+    `Sec-WebSocket-Key: ${Buffer.alloc(16).toString('base64')}`,
+    '\r\n',
+  ].join('\r\n');
+}
+
 function rawUpgrade(origin: string) {
   const socket = connectTcp(port, '127.0.0.1');
   socket.on('error', () => {});
-  socket.write(
-    `GET /ws HTTP/1.1\r\nHost: 127.0.0.1:${port}\r\nOrigin: ${origin}\r\nConnection: Upgrade\r\nUpgrade: websocket\r\n` +
-      'Sec-WebSocket-Version: 13\r\nSec-WebSocket-Key: dGhlIHNhbXBsZSBub25jZQ==\r\n\r\n',
-  );
+  socket.write(upgradeRequest(origin));
   return socket;
 }
 
@@ -137,6 +147,22 @@ describe('hostile connections', () => {
       }),
     );
     (await enter()).socket.close();
+  });
+
+  it('hangs up on a refused connection whose peer never closes', async () => {
+    const socket = connectTcp({ port, host: '127.0.0.1', allowHalfOpen: true });
+    socket.on('error', () => {});
+    let answer = '';
+    socket.on('data', (chunk) => {
+      answer += chunk;
+    });
+    socket.write(upgradeRequest('https://evil.example'));
+    await new Promise((resolve) => socket.once('end', resolve));
+    expect(answer).toContain('403');
+    const start = performance.now();
+    await server.stop();
+    expect(performance.now() - start).toBeLessThan(1000);
+    socket.destroy();
   });
 
   it('closes only the connection that sends an invalid frame', async () => {
@@ -203,6 +229,13 @@ describe('http', () => {
     const response = await get('/health');
     expect(response.status).toBe(200);
     expect(await response.json()).toEqual({ status: 'ok', tick: expect.any(Number) });
+  });
+
+  it('answers requests that offer an upgrade they do not need', async () => {
+    const socket = connectTcp(port, '127.0.0.1');
+    socket.write(upgradeRequest(`http://127.0.0.1:${port}`, '/health'));
+    expect(String(await new Promise((resolve) => socket.once('data', resolve)))).toContain('200 OK');
+    socket.destroy();
   });
 
   it('reports 503 when ticks stopped more than 3 s ago', async () => {

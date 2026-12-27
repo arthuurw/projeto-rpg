@@ -3,7 +3,7 @@
 **Approved**: plano não apresentado ao dono. A construção se apoia no `AGENTS.md`, que estende a aprovação do TDD (seção 16, 2026-12-26) ao `plan.md`
 **Settled mid-build:** none
 **Review:** sent at 6c6e1cf
-**Fix pass:**
+**Fix pass:** done - recusa de conexão passa a destruir o socket; `/health` responde a quem oferece upgrade; a chave de exemplo da RFC 6455 foi liberada na varredura de segredos
 **Break the plan:** round 1 - critical: 0 - high: 3, todas viraram critério: tratador de erro em toda conexão (14), arquivos fora do cliente (15), conexão que morre calada (16, 17)
 
 ## Problem
@@ -32,7 +32,7 @@ Lista proposta pelo agente; o dono não foi perguntado.
 
 | Behavior relied on | Verified by | Evidence |
 | --- | --- | --- |
-| o Node 22.18+ executa TypeScript apagável sem opção de linha de comando | test | `npm run e2e` sobe o servidor com `node src/main.ts` |
+| o Node 22.21+ executa TypeScript apagável sem opção de linha de comando | test | `npm run e2e` sobe o servidor com `node src/main.ts` |
 | o navegador envia `Origin` no pedido de WebSocket e o script da página não pode alterá-lo | doc | https://developer.mozilla.org/en-US/docs/Web/HTTP/Reference/Headers/Origin |
 | `ws` encerra com 1009 a mensagem acima de `maxPayload` e também emite `error`, que derruba o processo se ninguém escutar | test | `apps/server/test/server.test.ts` |
 | o navegador não avisa quando a rede some sem fechar a conexão | sandbox | 2026-12-27: Chromium por um proxy que emudeceu; após 90 s, `readyState` ainda era 1 e não houve `close` |

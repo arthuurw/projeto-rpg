@@ -44,13 +44,17 @@ export function createGameServer(config: Config): GameServer {
   const alive = new WeakSet<WebSocket>();
   let stopping = false;
 
-  const http = createServer((request, response) => {
-    handleRequest(request, response).catch((error: unknown) => {
-      log('error', 'http.failed', { message: String(error) });
-      if (response.headersSent) response.destroy();
-      else sendJson(response, 500, { error: 'internal' });
-    });
-  });
+  const http = createServer(
+    // Any other request may offer an upgrade, as HTTP clients do for h2c, and still deserves its answer.
+    { shouldUpgradeCallback: (request) => pathOf(request) === '/ws' },
+    (request, response) => {
+      handleRequest(request, response).catch((error: unknown) => {
+        log('error', 'http.failed', { message: String(error) });
+        if (response.headersSent) response.destroy();
+        else sendJson(response, 500, { error: 'internal' });
+      });
+    },
+  );
   const sockets = new WebSocketServer({ noServer: true, maxPayload: MAX_CLIENT_MESSAGE_BYTES });
 
   const loop = createTickLoop({
@@ -84,7 +88,7 @@ export function createGameServer(config: Config): GameServer {
       response.setHeader('allow', 'GET, HEAD');
       return sendJson(response, 405, { error: 'method_not_allowed' });
     }
-    const pathname = (request.url ?? '/').split('?', 1)[0] ?? '/';
+    const pathname = pathOf(request);
     if (pathname === '/health') {
       const ok = loop.sinceLastTick() <= STALLED_AFTER_MS;
       response.setHeader('cache-control', 'no-store');
@@ -95,8 +99,6 @@ export function createGameServer(config: Config): GameServer {
   }
 
   http.on('upgrade', (request: IncomingMessage, socket: Duplex, head: Buffer) => {
-    const pathname = (request.url ?? '').split('?', 1)[0];
-    if (pathname !== '/ws') return refuseUpgrade(socket, '404 Not Found');
     if (stopping) return refuseUpgrade(socket, '503 Service Unavailable');
     if (!isAllowedOrigin(request.headers.origin, request.headers.host, config.allowedOrigins)) {
       return refuseUpgrade(socket, '403 Forbidden');
@@ -166,6 +168,10 @@ export function createGameServer(config: Config): GameServer {
   };
 }
 
+function pathOf(request: IncomingMessage): string {
+  return (request.url ?? '/').split('?', 1)[0] ?? '/';
+}
+
 function sendJson(response: ServerResponse, status: number, body: unknown): void {
   response.writeHead(status, { 'content-type': 'application/json; charset=utf-8' });
   response.end(JSON.stringify(body));
@@ -173,5 +179,7 @@ function sendJson(response: ServerResponse, status: number, body: unknown): void
 
 function refuseUpgrade(socket: Duplex, status: string): void {
   socket.on('error', () => {});
+  // The peer may never close its side, and nothing else tracks this socket: it would outlive the server.
+  socket.once('finish', () => socket.destroy());
   socket.end(`HTTP/1.1 ${status}\r\nConnection: close\r\nContent-Length: 0\r\n\r\n`);
 }

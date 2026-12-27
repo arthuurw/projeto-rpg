@@ -4,7 +4,7 @@ RPG multiplayer 3D low-poly no navegador, com conteúdo original. "Projeto RPG" 
 
 ## Rodar
 
-Precisa do Node.js 22.18 ou mais novo.
+Precisa do Node.js 22.21 ou mais novo.
 
 ```bash
 npm install
