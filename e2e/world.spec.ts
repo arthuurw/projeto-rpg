@@ -105,9 +105,14 @@ test('the camera turns, zooms, and clicks still land on the right tile', async (
   await page.waitForTimeout(500);
   const zoomed = await mark();
   await page.keyboard.down('ArrowRight');
-  await page.waitForTimeout(400);
+  await expect
+    .poll(async () => {
+      const { x, y } = await mark();
+      return Math.hypot(x - zoomed.x, y - zoomed.y);
+    })
+    .toBeGreaterThan(30);
   await page.keyboard.up('ArrowRight');
-  await expect.poll(async () => Math.abs((await mark()).x - zoomed.x)).toBeGreaterThan(20);
+  await page.waitForTimeout(500);
 
   await clickTile(page, { x: 48, y: 50 });
   await expect.poll(() => selfTile(page), { timeout: 10_000 }).toEqual({ x: 48, y: 50 });
