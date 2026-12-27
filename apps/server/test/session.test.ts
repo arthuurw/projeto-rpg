@@ -368,12 +368,24 @@ describe('leaving and coming back', () => {
     world = await startWorld();
     const account = await newPlayer(world.url);
     await walkAndLeave(account, 41, 49);
+    // Taking the lock back is a matter of milliseconds, too short to be seen from outside. Somebody next in
+    // line for it keeps the server without it for as long as the test needs.
     const admin = await database();
-    await admin.query(
-      "SELECT pg_terminate_backend(pid) FROM pg_locks WHERE locktype = 'advisory' AND database = (SELECT oid FROM pg_database WHERE datname = current_database())",
+    const rival = await database();
+    const lock =
+      "FROM pg_locks WHERE locktype = 'advisory' AND database = (SELECT oid FROM pg_database WHERE datname = current_database())";
+    const { rows: held } = await admin.query(`SELECT pid, objid::bigint AS key ${lock} AND granted`);
+    expect(held).toHaveLength(1);
+    const taken = rival.query('SELECT pg_advisory_lock($1)', [held[0].key]);
+    await vi.waitFor(async () =>
+      expect((await admin.query(`SELECT ${lock} AND NOT granted`)).rowCount).toBe(1),
     );
+    await admin.query('SELECT pg_terminate_backend($1)', [held[0].pid]);
+    await taken;
+
     const health = async () => (await fetch(`${world.url}/health`)).status;
     await vi.waitFor(async () => expect(await health()).toBe(503), { timeout: 2000, interval: 20 });
+    await rival.query('SELECT pg_advisory_unlock($1)', [held[0].key]);
     await vi.waitFor(async () => expect(await health()).toBe(200), { timeout: 5000 });
     expect(welcomeOf((await play(world.url, account)).messages)).toMatchObject({ x: 41, y: 49 });
   }, 20_000);
