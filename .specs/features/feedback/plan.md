@@ -2,7 +2,7 @@
 
 **Approved**: plano não apresentado ao dono. A construção se apoia no `AGENTS.md`, que estende a aprovação do TDD ao `plan.md`; a fatia foi pedida pelo dono em 2026-12-27, com as palavras registradas no Design Doc
 **Settled mid-build:** none
-**Review:**
+**Review:** sent at a784345
 **Fix pass:**
 **Break the plan:** round 1 - critical: 1 - high: 6 - formulário que não leu a resposta do dia a apagava: só envia depois de ler, e o envio diz em qual resposta se baseou (3, 4); rascunho passava ao próximo no mesmo computador: preso à conta e apagado ao sair (7); "Sair" deixava o personagem parado e exposto: sai do mundo antes de oferecer (5); restaurar cópia sem a tabela desfazia exclusões: migra antes, corrigido em Operation (11); opinião sobrevivia à exclusão feita por versão antiga: a limpeza a apaga e o relatório a ignora (11); nome da versão traz data: o relatório diz só se é a atual (9, 12); comentário posterior tirava a nota do resumo: vale a última de cada pergunta (9)
 
