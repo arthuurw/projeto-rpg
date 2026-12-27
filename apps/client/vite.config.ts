@@ -1,13 +1,15 @@
 import { defineConfig } from 'vite';
 
-const server = 'http://127.0.0.1:3000';
+// The server has to see the address people typed: logging in from any other one sends them back to it. Given
+// only a target, Vite would replace it.
+const server = { target: 'http://127.0.0.1:3000', changeOrigin: false };
 
 export default defineConfig({
   // Small pictures would become `data:` addresses, which the page's security policy refuses.
   build: { assetsInlineLimit: 0 },
   server: {
     proxy: {
-      '/ws': { target: server, ws: true },
+      '/ws': { ...server, ws: true },
       '/health': server,
       '/auth': server,
       '/me': server,
