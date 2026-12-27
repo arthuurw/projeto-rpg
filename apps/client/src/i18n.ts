@@ -37,6 +37,8 @@ const pt = {
   'journal.empty': 'Nenhuma missão aceita. Procure alguém com ! sobre a cabeça.',
   'journal.broke':
     'Sem vinténs para a ferramenta? Colha algas na areia, perto do Cais Velho, a oeste: não pedem nada, e o Armazém do Cais compra.',
+  'journal.unknown_step':
+    'Esta etapa pertence a outra versão do jogo. Seu progresso está guardado; tente de novo mais tarde.',
   'quest.accept': 'Pode contar comigo',
   'quest.hand_over': 'Aqui está',
   'skill.missing': 'faltam',
@@ -130,7 +132,7 @@ const pt = {
   'refused.out_of_map': 'Não dá para ir até lá.',
   'refused.empty_slot': 'Não há nada nesse espaço.',
   'refused.cannot_equip': 'Isso não é de vestir.',
-  'refused.inventory_full': 'Sua mochila está cheia.',
+  'refused.inventory_full': 'Não cabe na mochila. Libere espaço: guarde algo no banco ou largue no chão.',
   'refused.bank_full': 'Não há mais espaço no banco.',
   'refused.not_enough_coins': 'Você não tem vinténs suficientes.',
   'refused.not_sold': 'A loja não negocia isso.',
@@ -180,6 +182,8 @@ const en: Record<TextKey, string> = {
   'journal.empty': 'No quest accepted. Look for someone with ! over their head.',
   'journal.broke':
     'No vintems for the tool? Gather seaweed on the sand by the Old Wharf, to the west: it takes nothing, and the Wharf Store buys it.',
+  'journal.unknown_step':
+    'This step belongs to another version of the game. Your progress is safe; try again later.',
   'quest.accept': 'You can count on me',
   'quest.hand_over': 'Here it is',
   'skill.missing': 'to go:',
@@ -273,7 +277,8 @@ const en: Record<TextKey, string> = {
   'refused.out_of_map': 'You cannot go there.',
   'refused.empty_slot': 'There is nothing in that space.',
   'refused.cannot_equip': 'That is not something to wear.',
-  'refused.inventory_full': 'Your backpack is full.',
+  'refused.inventory_full':
+    'It does not fit in your backpack. Make room: leave something at the bank or drop it.',
   'refused.bank_full': 'There is no more room in the bank.',
   'refused.not_enough_coins': 'You do not have enough vintems.',
   'refused.not_sold': 'The store does not deal in that.',
