@@ -30,13 +30,20 @@ Release é um marco do projeto no Linear. Com a última issue dela integrada, si
 
 ## Ao iniciar uma sessão
 
-Comece sem esperar instrução, pelo primeiro que existir no Linear: issue em andamento; próxima issue aprovada, pela ordem numérica; release concluída sem validação; documento à espera de aprovação (apresente e pare); próximo item do backlog (novo ciclo).
+Antes de tudo, confira os dois freios:
+
+1. **Pausa:** `OPE-22` ("PAUSAR FÁBRICA") em status aberto quer dizer fábrica parada. Encerre em uma linha. Confira de novo antes de cada issue e de cada integração.
+2. **`main` vermelha:** se o último CI de `main` falhou, consertá-lo é a única tarefa até ficar verde.
+
+Depois comece sem esperar instrução, pelo primeiro que existir no Linear: issue em andamento; próxima issue aprovada, pela ordem numérica; release concluída sem validação; documento à espera de aprovação (apresente e pare); próximo item do backlog (novo ciclo).
 
 Atualize cada issue ao começar e ao integrar, com o link do pull request, e corrija o documento que a construção desmentir.
 
 **Uma sessão por issue.** Outras sessões, inclusive agendadas, só enxergam o que está no GitHub e no Linear. Antes de construir, comente na issue que começou, com a hora UTC, e envie a branch; depois, faça push a cada fatia. Issue com atividade nas últimas 3 horas, sem comentário de encerramento, é de outra sessão. Antes de integrar, rode `git fetch` e veja se `main` já traz o mesmo trabalho.
 
-**Lição aprendida vira texto.** Registre-a quando acontecer, no lugar que evita a repetição: regra de trabalho, aqui; decisão técnica, em `.specs/STATE.md`; regra do jogo ou arquitetura, no Design Doc ou no TDD; comportamento só do agendamento, no resumo final, porque só o dono edita a tarefa agendada.
+**Disjuntor.** Ao parar, comente na issue o encerramento e diga se houve **avanço**: fatia nova enviada, ou teste que falhava e passou. No terceiro encerramento seguido sem avanço na mesma issue, abra `OPE-22` (status Todo), comente nela a issue, o erro exato e o que já foi tentado, e pare. Só o dono fecha `OPE-22`.
+
+**Lição aprendida vira texto.** Registre-a quando acontecer, no lugar que evita a repetição: regra de trabalho, aqui, em pull request do dono (ver Guardas); decisão técnica, em `.specs/STATE.md`; regra do jogo ou arquitetura, no Design Doc ou no TDD; comportamento só do agendamento, no resumo final, porque só o dono edita a tarefa agendada.
 
 ## Ambiente de nuvem
 
@@ -50,4 +57,7 @@ Atualize cada issue ao começar e ao integrar, com o link do pull request, e cor
 
 - **Conteúdo original.** Você tende a reproduzir o RuneScape de memória: crie nomes, textos, mapas e números próprios e confira a semelhança. Arte de terceiros, só CC0 com fonte anotada. Use o codinome "Projeto RPG"; o nome do time no Linear lembra a marca da Jagex.
 - **Item nunca tem dois donos.** Mudança de dono segue D2, D3 e D8 e traz teste de queda no meio da gravação.
+- **A régua fica no lugar.** Teste vermelho se resolve no código. Teste só muda quando o comportamento aprovado mudou ou o próprio teste está errado, com o motivo no pull request; apagar, pular ou afrouxar teste ou etapa do CI para passar é decisão do dono.
+- **Regras da fábrica são do dono.** Mudança em `.github/`, `.claude/`, `tools/guard.ts` ou `AGENTS.md` vai em pull request só dela, que o dono integra; siga com o resto do trabalho enquanto espera. Agendamentos, só o dono cria ou altera.
+- **Travas.** `tools/guard.ts` roda antes de cada comando e recusa push em `main`, force-push, exposição do repositório e integração sem CI verde. Recusa é resposta final: resolva a causa, ou registre o bloqueio na issue.
 - **Idioma.** Documentos, issues e pull requests em português; código em inglês.
