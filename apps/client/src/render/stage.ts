@@ -6,6 +6,7 @@ import { type Character, type CharacterLibrary, loadCharacters, poseFor } from '
 import { GroundItems } from './ground-items.ts';
 import { Orbit } from './orbit.ts';
 import { loadScenery } from './scenery.ts';
+import { Sharpness } from './sharpness.ts';
 import { createTerrain, type TerrainView } from './terrain.ts';
 import { Workplaces } from './workplaces.ts';
 
@@ -45,6 +46,7 @@ export class Stage {
   private readonly scene = new THREE.Scene();
   private readonly camera = new THREE.PerspectiveCamera(45, 1, 0.5, 120);
   private readonly orbit: Orbit;
+  private readonly sharpness = new Sharpness();
   private readonly characters = new Map<string, Character>();
   private readonly focus = new THREE.Vector3();
   private focusedId = '';
@@ -80,7 +82,7 @@ export class Stage {
     this.terrain = terrain;
     this.library = library;
     this.renderer = new THREE.WebGLRenderer({ canvas, antialias: true });
-    this.renderer.setPixelRatio(Math.min(window.devicePixelRatio, 1.5));
+    this.applySharpness();
     this.orbit = new Orbit(canvas);
 
     this.scene.background = new THREE.Color(SKY);
@@ -230,6 +232,10 @@ export class Stage {
     return this.map.contains(tile.x, tile.y) ? { kind: 'tile', tile } : null;
   }
 
+  private applySharpness(): void {
+    this.renderer.setPixelRatio(Math.min(window.devicePixelRatio, 1.5) * this.sharpness.share);
+  }
+
   private resize(): void {
     const { clientWidth, clientHeight } = this.renderer.domElement;
     if (clientWidth === 0 || clientHeight === 0) return;
@@ -243,6 +249,7 @@ export class Stage {
     const elapsed = Math.min((now - this.lastFrame) / 1000, MAX_FRAME_SECONDS);
     if (now > this.lastFrame) this.info.fps += (1000 / (now - this.lastFrame) - this.info.fps) * 0.05;
     this.lastFrame = now;
+    if (this.sharpness.frame(now)) this.applySharpness();
 
     this.updateCharacters(elapsed);
     this.followSelf(elapsed);
