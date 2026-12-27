@@ -14,7 +14,8 @@ concurrency:
 
 jobs:
   check:
-    runs-on: ubuntu-latest
+    # The last one that has the PostgreSQL 16 programs, which have to be of the version of the server.
+    runs-on: ubuntu-24.04
     timeout-minutes: 15
     services:
       postgres:
