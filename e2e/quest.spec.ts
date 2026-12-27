@@ -1,7 +1,7 @@
 import { expect, type Page, test } from '@playwright/test';
 import pg from 'pg';
 import { type Game, startGame } from '../tools/game-server.ts';
-import { clickTile, enterAsNewcomer } from './helpers.ts';
+import { clickTile, enterAsNewcomer, walk } from './helpers.ts';
 
 let game: Game;
 test.beforeEach(async () => {
@@ -35,6 +35,8 @@ const carrying = (item: string) =>
   `INSERT INTO item_stack (character_id, place, position, item, quantity) VALUES (1, 'inventory', 20, '${item}', 1)`;
 
 async function talk(page: Page): Promise<void> {
+  // From where some are born, the panel of the conversation nearby is in front of her.
+  await walk(page, { x: 44, y: 48 });
   await clickTile(page, { x: 42, y: 50 }, 15);
   await expect(page.locator('#counter-title')).toHaveText('Quitéria, a faroleira', { timeout: 15_000 });
 }
