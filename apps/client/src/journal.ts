@@ -27,6 +27,12 @@ export function isStepDone(id: string, state: Known): boolean {
   return step !== null && amountDone(id, step, state) >= step.count;
 }
 
+/** Whether this version can tell what the quest is waiting for. */
+export function isKnownStep(id: string, state: Pick<Known, 'quests'>): boolean {
+  const progress = state.quests.find(({ quest }) => quest === id);
+  return !progress || progress.step === QUEST_DONE || stepOf(id, state) !== null;
+}
+
 function amountDone(id: string, step: QuestStep, { quests: accepted, inventory }: Known): number {
   if (step.kind === 'deliver') return countOf(inventory, step.item);
   return accepted.find(({ quest }) => quest === id)?.count ?? 0;
@@ -42,7 +48,10 @@ export function markFor(station: string, state: Known): '!' | '?' | null {
   return null;
 }
 
-/** The quests this version knows; the others stay out of sight. */
+/**
+ * The quests this version knows; the others stay out of sight. A step it does not know, left by a later
+ * version, is told as it is: hiding it would look like the quest was lost.
+ */
 export function journal(
   state: Known,
   text: (key: TextKey) => string,
@@ -52,7 +61,10 @@ export function journal(
     if (!quests[id]) return [];
     const step = stepOf(id, state);
     const done = stepId === QUEST_DONE;
-    if (!step && !done) return [];
+    if (!step && !done) {
+      const instruction = text('journal.unknown_step');
+      return { id, title: contentText(`quest.${id}`), instruction, needs: [], hint: null, done };
+    }
     return {
       id,
       title: contentText(`quest.${id}`),

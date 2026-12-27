@@ -74,7 +74,28 @@ test('the last lamp, from the first word to the hood', async ({ page }) => {
   await page.locator('#journal-tab').click();
   await expect(page.locator('#journal')).toContainText('Grumete Afogado: 0/3');
 
-  await meanwhile(page, "UPDATE quest_progress SET count = 3 WHERE step = 'courage'");
+  const filler = `INSERT INTO item_stack (character_id, place, position, item, quantity)
+    SELECT 1, 'inventory', free, 'copper_ore', 1 FROM generate_series(0, 27) AS free
+    WHERE free NOT IN (SELECT position FROM item_stack WHERE character_id = 1 AND place = 'inventory')`;
+  await meanwhile(page, "UPDATE quest_progress SET count = 3 WHERE step = 'courage'", filler);
+  await talk(page);
+  await answer(page).click();
+  await expect(page.locator('#toast')).toContainText('Libere espaço');
+  await expect(answer(page)).toBeEnabled();
+
+  // Left by a later version, before going back to this one.
+  await meanwhile(page, "UPDATE quest_progress SET step = 'a_step_from_tomorrow'");
+  await talk(page);
+  await expect(page.locator('#goods')).toContainText('Seu progresso está guardado');
+  await expect(answer(page)).toHaveCount(0);
+  await page.locator('#journal-tab').click();
+  await expect(page.locator('#journal')).toContainText('Seu progresso está guardado');
+
+  await meanwhile(
+    page,
+    "UPDATE quest_progress SET step = 'courage', count = 3",
+    "DELETE FROM item_stack WHERE item = 'copper_ore'",
+  );
   await talk(page);
   await answer(page).click();
   await expect(page.locator('#goods')).toContainText('Agora é seu.');

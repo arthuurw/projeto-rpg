@@ -43,5 +43,16 @@ it('says what is missing, and how to go on without money', () => {
   expect(read('lantern', ['1 lantern'])[0]).toMatchObject({ needs: [{ met: true }], hint: null });
   expect(read('courage', [], 2)[0]?.needs).toEqual([{ label: 'monster.drowned_deckhand: 2/3', met: false }]);
   expect(read('done')).toMatchObject([{ done: true, needs: [] }]);
-  expect(read('a_step_from_tomorrow')).toEqual([]);
+  // Shown as something that is there, and not as no quest at all.
+  expect(read('a_step_from_tomorrow')).toEqual([
+    {
+      id: 'last_lamp',
+      title: 'quest.last_lamp',
+      instruction: 'journal.unknown_step',
+      needs: [],
+      hint: null,
+      done: false,
+    },
+  ]);
+  expect(markFor('quiteria', state('a_step_from_tomorrow'))).toBeNull();
 });

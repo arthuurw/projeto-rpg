@@ -13,7 +13,7 @@ import { type Held, REPORT_REASONS, type ReportReason } from '@rpg/protocol';
 import { INVENTORY_SIZE, levelAt, STYLES } from '@rpg/rules';
 import type { TextKey } from './i18n.ts';
 import { iconOf } from './icons.ts';
-import { isStepDone, journal } from './journal.ts';
+import { isKnownStep, isStepDone, journal } from './journal.ts';
 import type { Order, Orders } from './orders.ts';
 import { countOf, describeActivity, skillRows } from './skills-panel.ts';
 import { openTrade } from './trade-window.ts';
@@ -382,14 +382,16 @@ export class Panels {
       .filter(([, quest]) => quest.giver === giver)
       .flatMap(([id]) => {
         const progress = state.quests.find(({ quest }) => quest === id);
+        const title = create('h3', contentText(`quest.${id}`));
+        if (!isKnownStep(id, state)) return [title, create('p', text('journal.unknown_step'))];
         const speech = create('p', contentText(`quest.${id}.${progress?.step ?? 'offer'}`));
-        if (progress?.step === QUEST_DONE) return [create('h3', contentText(`quest.${id}`)), speech];
+        if (progress?.step === QUEST_DONE) return [title, speech];
         const answer = create('button', text(progress ? 'quest.hand_over' : 'quest.accept'));
         answer.type = 'button';
         answer.className = 'answer';
         answer.disabled = progress !== undefined && !isStepDone(id, state);
         answer.onclick = () => orders.queue({ action: 'quest', quest: id });
-        return [create('h3', contentText(`quest.${id}`)), speech, answer];
+        return [title, speech, answer];
       });
   }
 
