@@ -120,15 +120,15 @@ O painel só existe na própria máquina. Abra um túnel e visite `http://localh
 ssh -L 3001:localhost:3001 maquina
 ```
 
-| Aviso             | O que fazer                                                                                |
-| ----------------- | ------------------------------------------------------------------------------------------ |
-| `ledger` | feche a entrada e as trocas, rode `operator audit` e investigue antes de qualquer reversão; o servidor confere de novo a cada hora |
-| `writes`, `queue` | veja o banco: `systemctl status postgresql` e o disco                                      |
-| `tick`, `missed`  | veja o que mais usa a máquina; se começou com uma versão nova, volte à anterior            |
-| `players`         | confira `/health` e a rede; pode ser queda do provedor                                     |
-| `backup`          | `journalctl -u rpg-backup`                                                                 |
-| `memory`, `disk`  | veja o que cresceu, antes que o banco pare                                                 |
-| `queda`           | o `systemd` já reiniciou; o motivo está em `journalctl -u rpg`                             |
+| Aviso             | O que fazer                                                                                                                        |
+| ----------------- | ---------------------------------------------------------------------------------------------------------------------------------- |
+| `ledger`          | feche a entrada e as trocas, rode `operator audit` e investigue antes de qualquer reversão; o servidor confere de novo a cada hora |
+| `writes`, `queue` | veja o banco: `systemctl status postgresql` e o disco                                                                              |
+| `tick`, `missed`  | veja o que mais usa a máquina; se começou com uma versão nova, volte à anterior                                                    |
+| `players`         | confira `/health` e a rede; pode ser queda do provedor                                                                             |
+| `backup`          | `journalctl -u rpg-backup`                                                                                                         |
+| `memory`, `disk`  | veja o que cresceu, antes que o banco pare                                                                                         |
+| `queda`           | o `systemd` já reiniciou; o motivo está em `journalctl -u rpg`                                                                     |
 
 Comandos do operador, com `cd /opt/rpg/current && sudo node --env-file=/etc/rpg/rpg.env apps/server/src/operator.ts`
 na frente:
