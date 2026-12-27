@@ -273,6 +273,14 @@ describe('monsters', () => {
   });
 });
 
+it('whoever has just been born sees none of the drowned, wherever they wander', () => {
+  // Up to two tiles from the spawn, and 16 tiles of sight.
+  for (const { id, x, y } of worldMap.spawns) {
+    const apart = Math.max(Math.abs(x - worldMap.spawn.x), Math.abs(y - worldMap.spawn.y));
+    expect(apart - WANDER, id).toBeGreaterThan(2 + 16);
+  }
+});
+
 it('whoever does the first quest is out of reach of the stronger drowned', () => {
   const at = (monster: string) => worldMap.spawns.filter((spawn) => spawn.monster === monster);
   // Both wander from where they appear, and one fights from the tile beside.

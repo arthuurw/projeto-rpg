@@ -263,7 +263,7 @@ it('leaves each thing in one place when the server is killed around a death', as
   expect(before).toEqual({ bread: 12, coin: 100, deck_knife: 4 });
   await server.kill();
 
-  for (let round = 0; round < 8; round++) {
+  for (let round = 0; round < 9; round++) {
     await place(45, 47, 0);
     server = await startServer({ env });
     const people = await Promise.all(accounts.map((account) => enter(server.url, account)));
@@ -274,7 +274,15 @@ it('leaves each thing in one place when the server is killed around a death', as
         await person.order({ action: 'open_grave', target: grave?.id ?? 'none' }).catch(() => {});
       }
     });
-    await new Promise((resolve) => setTimeout(resolve, 300 + Math.random() * 2500));
+    // At any moment around the writes, and at the end surely after somebody has fetched their things.
+    if (round < 8) await new Promise((resolve) => setTimeout(resolve, 300 + Math.random() * 2500));
+    else {
+      await eventually(async () =>
+        expect(
+          await database.query("SELECT FROM value_ledger WHERE reason = 'reclaim' LIMIT 1"),
+        ).toHaveLength(1),
+      );
+    }
     await server.kill();
     going = false;
     for (const { socket } of people) socket.terminate();

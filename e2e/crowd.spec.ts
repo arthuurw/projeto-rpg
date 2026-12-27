@@ -12,7 +12,8 @@ test('100 people in sight fit the drawing budget', async ({ page }) => {
     await enterAsNewcomer(page, `${server.url}/?debug`);
     // The login comes back to the address without `?debug`.
     await page.goto(`${server.url}/?debug`);
-    await expect(page.locator('#debug')).toContainText('entities 101', { timeout: 40_000 });
+    // Everyone, and maybe some of the drowned who came close.
+    await expect(page.locator('#debug')).toContainText(/entities 1(0[1-9]|1\d)\b/, { timeout: 40_000 });
     const text = (await page.locator('#debug').textContent()) ?? '';
     console.log(text.replaceAll('\n', ', '));
     const read = (name: string) => Number(new RegExp(`${name} (\\d+)`).exec(text)?.[1]);

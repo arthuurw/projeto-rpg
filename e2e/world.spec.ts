@@ -9,7 +9,7 @@ interface Tile {
 /** What the page exposes with `?debug`. */
 interface Debug {
   screenOf(tile: Tile): Tile;
-  state: { selfId: string; self?: Tile; entities: Map<string, Tile> };
+  state: { selfId: string; self?: Tile; entities: Map<string, Tile & { monster: string | null }> };
 }
 
 let server: Game;
@@ -56,9 +56,12 @@ async function threeStepsAside(page: Page): Promise<Tile> {
   return { x: here.x > 45 ? here.x - 3 : here.x + 3, y: here.y };
 }
 
+/** Where the people in sight are; the drowned may wander close to the plaza. */
 const tilesSeen = (page: Page) =>
   page.evaluate(() =>
-    [...(Reflect.get(window, 'rpg') as Debug).state.entities].map(([id, { x, y }]) => ({ id, x, y })),
+    [...(Reflect.get(window, 'rpg') as Debug).state.entities]
+      .filter(([, { monster }]) => !monster)
+      .map(([id, { x, y }]) => ({ id, x, y })),
   );
 
 test('two people walk the same world and see each other', async ({ browser }) => {
