@@ -154,12 +154,40 @@ it('hears of a death even when nothing was drawn meanwhile, and tells an old gra
     entities: [],
     you: { health: dead, graves: [] },
   });
-  news({ graves: [grave('a')] });
-  news({ health: whole });
+  news({ health: whole, graves: [grave('a')] });
   expect(state.deaths).toEqual([{ grave: true }]);
   news({ health: { now: 3, max: 10 } });
   news({ health: dead });
   news({ health: whole });
   expect(state.deaths).toEqual([{ grave: true }, { grave: false }]);
   expect(state.isDead).toBe(false);
+});
+
+it('does not take a grave from before for the one of this death, on a page just opened', () => {
+  const state = new WorldState();
+  const old = { id: 'old', x: 1, y: 1, expiresAt: 9, items: [] };
+  const you = { health: { now: 0, max: 10 }, graves: [old] };
+  state.apply({ type: 'welcome', tick: 1, tickMs: 600, self: 'p1', entities: [], you } as ServerMessage);
+  const back = { health: { now: 10, max: 10 } };
+  state.apply({ type: 'tick', tick: 2, enter: [], move: [], leave: [], you: back } as ServerMessage);
+  expect(state.deaths).toEqual([{ grave: false }]);
+});
+
+it('hears how each trade ended, but not of one from before the page was opened', () => {
+  const state = new WorldState();
+  const trade = (to: string) =>
+    state.apply({
+      type: 'tick',
+      tick: 1,
+      enter: [],
+      move: [],
+      leave: [],
+      you: { trade: { state: to } },
+    } as never);
+  const you = { trade: { state: 'done' } };
+  state.apply({ type: 'welcome', tick: 1, tickMs: 600, self: 'p1', entities: [], you } as never);
+  expect(state.endedTrades).toEqual([]);
+  // All of it between two drawings.
+  for (const to of ['open', 'cancelled', 'open', 'saving', 'done', 'done', 'open']) trade(to);
+  expect(state.endedTrades).toEqual(['cancelled', 'done']);
 });
