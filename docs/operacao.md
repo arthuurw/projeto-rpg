@@ -6,15 +6,15 @@ desenvolvimento, sem `systemd` nem Caddy.
 
 ## 1. O que contratar e criar
 
-| O quê                                               | Para quê                         | Cuidado                                               |
-| --------------------------------------------------- | -------------------------------- | ----------------------------------------------------- |
-| Máquina Linux com `systemd`, 2 CPUs e 4 GB          | jogo e banco                     | Node 22.21 ou mais novo, PostgreSQL 16 e Caddy        |
-| Domínio apontando para ela                          | `PUBLIC_URL`                     | abra só as portas 80, 443 e a do SSH                  |
-| Aplicativo no Discord, com o escopo `identify`      | login                            | retorno: `<PUBLIC_URL>/auth/discord/callback`         |
-| GitHub App sem permissões                           | login                            | retorno: `<PUBLIC_URL>/auth/github/callback`          |
-| Webhook em um canal **privado** do Discord          | avisos                           | o endereço é um segredo                               |
-| Armazenamento fora da máquina, aceito pelo `rclone` | cópias do banco                  | sem ele, o aviso "nenhum backup feito" não para       |
-| Verificador externo de disponibilidade              | avisar se a máquina inteira cair | aponte para `<PUBLIC_URL>/health`; o esperado é `200` |
+| O quê                                               | Para quê                         | Cuidado                                                                       |
+| --------------------------------------------------- | -------------------------------- | ----------------------------------------------------------------------------- |
+| Máquina Linux com `systemd`, 2 CPUs e 4 GB          | jogo e banco                     | Node 22.21 ou mais novo, Caddy, e PostgreSQL 16 com o cliente da mesma versão |
+| Domínio apontando para ela                          | `PUBLIC_URL`                     | abra só as portas 80, 443 e a do SSH                                          |
+| Aplicativo no Discord, com o escopo `identify`      | login                            | retorno: `<PUBLIC_URL>/auth/discord/callback`                                 |
+| GitHub App sem permissões                           | login                            | retorno: `<PUBLIC_URL>/auth/github/callback`                                  |
+| Webhook em um canal **privado** do Discord          | avisos                           | o endereço é um segredo                                                       |
+| Armazenamento fora da máquina, aceito pelo `rclone` | cópias do banco                  | sem ele, o aviso "nenhum backup feito" não para                               |
+| Verificador externo de disponibilidade              | avisar se a máquina inteira cair | aponte para `<PUBLIC_URL>/health`; o esperado é `200`                         |
 
 ## 2. Preparar a máquina, uma vez
 

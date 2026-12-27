@@ -41,8 +41,23 @@ export async function stoppedCleanly(databaseUrl: string): Promise<boolean> {
   });
 }
 
+/** The programs of another version write copies that the server may not take back. */
+async function requireSameVersion(databaseUrl: string): Promise<void> {
+  const program = /\) (\d+)/.exec(await run('pg_dump', ['--version']))?.[1];
+  const server = await withDatabase(databaseUrl, async (client) => {
+    const { rows } = await client.query<{ major: string }>(
+      "SELECT (current_setting('server_version_num')::int / 10000)::text AS major",
+    );
+    return rows[0]?.major;
+  });
+  if (program !== server) {
+    throw new Refusal(`pg_dump is of version ${program} and the server of ${server}: install the same`);
+  }
+}
+
 /** One consistent picture of everything, even while the game goes on. */
 export async function dump(databaseUrl: string, file: string): Promise<void> {
+  await requireSameVersion(databaseUrl);
   await run('pg_dump', ['--format=custom', '--no-owner', '--no-privileges', `--file=${file}`], {
     env: pgEnvironment(databaseUrl),
   });

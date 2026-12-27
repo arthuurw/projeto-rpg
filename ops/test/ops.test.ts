@@ -335,8 +335,15 @@ describe('copies of the database', () => {
 
   it('do not count when they fail', async () => {
     await people();
+    // Programs newer than the server write what it does not understand.
+    const old = join(home, 'old');
+    await mkdir(old);
+    await writeFile(join(old, 'pg_dump'), '#!/bin/sh\necho "pg_dump (PostgreSQL) 18.1"\n', { mode: 0o755 });
+    vi.stubEnv('PATH', `${old}:${process.env.PATH}`);
+    await expect(backUp('x')).rejects.toThrow('install the same');
+    vi.stubEnv('PATH', process.env.PATH?.replace(`${old}:`, ''));
     vi.stubEnv('DATABASE_URL', 'postgres://postgres:wrong@127.0.0.1:1/x');
-    await expect(backUp('x')).rejects.toThrow('pg_dump');
+    await expect(backUp('x')).rejects.toThrow();
     expect(await readdir(join(home, 'backups'))).toEqual([]);
   }, 30_000);
 
