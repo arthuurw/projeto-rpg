@@ -4,6 +4,7 @@ import { createServer } from 'node:net';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
+import { deleteAccount } from '../../apps/server/src/db/accounts.ts';
 import { type FakeProvider, startFakeProvider } from '../../tools/fake-provider.ts';
 import { type Account, createCharacter, logIn } from '../../tools/player.ts';
 import { createTestDatabase, type TestDatabase } from '../../tools/test-database.ts';
@@ -177,6 +178,70 @@ describe('putting a version in operation', () => {
     expect(await health()).toMatchObject({ status: 'ok', version: FIRST });
   }, 60_000);
 
+  it('keeps what people did when the new version took over before failing', async () => {
+    await deploy(packaged(FIRST), now);
+    await someone('Ana');
+    const late = '202601060000-fffffff';
+    // It works, but never says that it is the version it should be.
+    await variant(late, {
+      VERSION: 'another',
+      'apps/server/migrations/900-good.sql': 'CREATE TABLE extra (id int);',
+    });
+    const deploying = deploy(packaged(late), now);
+    const failed = expect(deploying).rejects.toThrow(`did not answer as ${late}`);
+    await vi.waitFor(async () => expect(await health()).toMatchObject({ version: 'another' }), 30_000);
+    await someone('Bia');
+    await failed;
+    expect(await health()).toMatchObject({ status: 'ok', version: FIRST });
+    expect(await names()).toEqual(['Ana', 'Bia']);
+  }, 120_000);
+
+  it('leaves the first one stopped when it does not work, without touching what there is', async () => {
+    const broken = '202601070000-1111111';
+    await variant(broken, { 'apps/server/migrations/901-bad.sql': 'SELECT * FROM nothing_like_it;' });
+    await expect(deploy(packaged(broken), now)).rejects.toThrow('did not answer as');
+    await expect(health()).rejects.toThrow();
+    await deploy(packaged(FIRST), now);
+    expect(await health()).toMatchObject({ version: FIRST });
+  }, 120_000);
+
+  it('picks up after a deploy that was cut short', async () => {
+    await expect(recover()).rejects.toThrow('no deploy was cut short');
+    await deploy(packaged(FIRST), now);
+    await someone('Ana');
+    // The machine went down with the game stopped, the notice up and the new version pointed at.
+    await sql('UPDATE maintenance SET at = now()');
+    await service('stop');
+    await writeFile(join(home, '.deploying'), FIRST);
+    await run('ln', ['-sfn', 'releases/gone', join(home, 'current')]);
+    await expect(deploy(packaged(SECOND), now)).rejects.toThrow('--recover');
+    await recover();
+    expect(await health()).toMatchObject({ status: 'ok', version: FIRST });
+    expect(await sql('SELECT at FROM maintenance')).toEqual([{ at: null }]);
+    await deploy(packaged(SECOND), now);
+    expect(await names()).toEqual(['Ana']);
+  }, 60_000);
+
+  it('takes only what was tried with bots, byte for byte', async () => {
+    await expect(deploy(packaged(FIRST), { noticeMinutes: 0 })).rejects.toThrow('was not tried');
+    await writeFile(`${packaged(FIRST)}.passed`, 'of something else');
+    await expect(deploy(packaged(FIRST), { noticeMinutes: 0 })).rejects.toThrow('was not tried');
+    await stage(packaged(FIRST), 0.1, 3);
+    await deploy(packaged(FIRST), { noticeMinutes: 0 });
+    expect(await health()).toMatchObject({ version: FIRST });
+  }, 60_000);
+
+  it('tells the players before stopping', async () => {
+    await deploy(packaged(FIRST), now);
+    const deploying = deploy(packaged(SECOND), { noticeMinutes: 0.03, untested: true });
+    await vi.waitFor(async () =>
+      expect((await sql<{ at: Date }>('SELECT at FROM maintenance'))[0]?.at).toBeTruthy(),
+    );
+    expect(await health()).toMatchObject({ version: FIRST });
+    await deploying;
+    expect(await sql('SELECT at FROM maintenance')).toEqual([{ at: null }]);
+  }, 60_000);
+
   it('takes one command at a time, and is not held by one that died', async () => {
     await withLock(home, async () => {
       await expect(deploy(packaged(FIRST), now)).rejects.toThrow('another command');
@@ -253,11 +318,52 @@ describe('copies of the database', () => {
     await expect(restore(cut, { replace: name })).rejects.toThrow();
     expect(await names()).toEqual(['Ana', 'Bia']);
 
+    // Decided after the copy was made: going back must not undo it.
+    await sql(
+      `INSERT INTO sanction (account_id, kind) SELECT account_id, 'ban' FROM character WHERE name = 'Ana'`,
+    );
+    await sql("UPDATE switch SET off = true WHERE name = 'trades'");
     await restore(file, { replace: name });
     expect(await names()).toEqual(['Ana']);
+    expect(await sql('SELECT kind FROM sanction')).toEqual([{ kind: 'ban' }]);
+    expect(await sql('SELECT FROM login_session')).toEqual([]);
+    expect(await sql("SELECT off FROM switch WHERE name = 'entrance'")).toEqual([{ off: true }]);
     const kept = (await readdir(join(home, 'backups'))).find((entry) => entry.includes('before-restore'));
     await restore(join(home, 'backups', kept ?? ''), { replace: name });
     expect(await names()).toEqual(['Ana', 'Bia']);
+  }, 60_000);
+
+  it('do not bring back someone who left', async () => {
+    await people('Ana', 'Bia');
+    const file = await backUp('x');
+    await withDatabase(database.url, (client) =>
+      deleteAccount({ query: (text, values) => client.query(text, values) as never }, { name: 'Ana' }),
+    );
+    await service('stop');
+    await restore(file, { replace: new URL(database.url).pathname.slice(1) });
+    expect(await names()).toEqual(['Jogador#1', 'Bia']);
+    expect(await sql("SELECT FROM account WHERE provider = 'deleted'")).toHaveLength(1);
+  }, 60_000);
+
+  it('restore as the owner of the database, without being the master of the server', async () => {
+    await people('Ana');
+    const file = await backUp('x');
+    const role = `rpg_owner_${process.pid}`;
+    const { pathname } = new URL(spare.url);
+    await sql(`CREATE ROLE ${role} LOGIN PASSWORD 'x'; ALTER DATABASE ${pathname.slice(1)} OWNER TO ${role}`);
+    try {
+      const owned = new URL(spare.url);
+      owned.username = role;
+      owned.password = 'x';
+      vi.stubEnv('DATABASE_URL', owned.href);
+      await restore(file, {});
+      await backUp('y');
+      expect(await sql('SELECT name FROM character', spare.url)).toEqual([{ name: 'Ana' }]);
+    } finally {
+      vi.stubEnv('DATABASE_URL', database.url);
+      await spare.drop();
+      await sql(`DROP ROLE ${role}`);
+    }
   }, 60_000);
 
   it('are rehearsed on a database of their own, which ends empty', async () => {

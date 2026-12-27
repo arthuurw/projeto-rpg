@@ -1,0 +1,8 @@
+[Unit]
+Description=Backup of Projeto RPG
+After=postgresql.service
+
+[Service]
+Type=oneshot
+EnvironmentFile=/etc/rpg/rpg.env
+ExecStart=/usr/bin/node /opt/rpg/current/ops/backup.ts

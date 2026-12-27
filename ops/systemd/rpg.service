@@ -1,0 +1,27 @@
+[Unit]
+Description=Projeto RPG
+Wants=network-online.target
+After=network-online.target postgresql.service
+# It goes on trying for as long as it takes, such as while the database is away.
+StartLimitIntervalSec=0
+
+[Service]
+User=rpg
+WorkingDirectory=/opt/rpg/current
+EnvironmentFile=/etc/rpg/rpg.env
+ExecStart=/usr/bin/node apps/server/src/main.ts
+ExecStopPost=-/usr/bin/node ops/notify.ts
+Restart=on-failure
+RestartSec=5
+# Everyone is written down before it ends.
+TimeoutStopSec=120
+RuntimeDirectory=rpg
+RuntimeDirectoryPreserve=yes
+
+NoNewPrivileges=yes
+PrivateTmp=yes
+ProtectHome=yes
+ProtectSystem=strict
+
+[Install]
+WantedBy=multi-user.target

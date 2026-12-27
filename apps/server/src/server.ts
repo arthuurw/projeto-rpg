@@ -105,6 +105,8 @@ export function createGameServer(
   /** Not written down yet, for the numbers of the day. */
   let tallies: Tally[] = [];
   let orders: Orders = { off: new Set(), maintenanceAt: null };
+  /** Accounts that were playing when the entrance closed: a connection that drops does not leave them out. */
+  let insiders: ReadonlySet<string> = new Set();
   /** Character of each account that has played since the server started. */
   const characterOf = new Map<string, string>();
   let game: Game;
@@ -202,8 +204,11 @@ export function createGameServer(
   }
 
   async function followOrders(): Promise<void> {
-    const { maintenanceAt } = orders;
+    const { maintenanceAt, off } = orders;
     orders = await readOrders(database);
+    if (orders.off.has('entrance') && !off.has('entrance')) {
+      insiders = new Set([...players].map(({ accountId }) => accountId));
+    }
     if (orders.maintenanceAt === maintenanceAt) return;
     log('info', 'maintenance.planned', { at: orders.maintenanceAt });
     for (const { connection } of players) {
@@ -445,7 +450,7 @@ export function createGameServer(
       // Someone still in the world, or whose exit is still being written, is newer here than there.
       const remembered = known ? game.departed(known) : null;
       const isPresent = known !== undefined && game.isPresent(known);
-      if (!isPresent && orders.off.has('entrance')) {
+      if (!isPresent && orders.off.has('entrance') && !insiders.has(accountId)) {
         connection.close(CLOSE_POLICY, 'closed');
         return null;
       }

@@ -1,0 +1,5 @@
+# HTTPS in front of the game, with a certificate Caddy gets by itself. Nothing of who visits is recorded.
+jogo.example.com {
+	encode zstd gzip
+	reverse_proxy 127.0.0.1:3000
+}

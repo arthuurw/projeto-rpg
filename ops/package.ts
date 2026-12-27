@@ -29,6 +29,7 @@ const CONTENTS = [
   'packages/protocol/src',
   'packages/rules/package.json',
   'packages/rules/src',
+  'docs/operacao.md',
   'ops',
   'tools/fake-provider.ts',
   'tools/game-server.ts',

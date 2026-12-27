@@ -35,6 +35,10 @@ Os testes e a carga criam e apagam bancos próprios no servidor de `TEST_DATABAS
 | `GITHUB_CLIENT_ID`, `GITHUB_CLIENT_SECRET`                | GitHub App, sem nenhuma permissão                                              |
 | `INVITES`                                                 | quem pode criar conta: `github:<id>,discord:<id>`, ou `*`. Vazio: ninguém novo |
 | `ALLOWED_ORIGINS`                                         | origens extras aceitas em `/ws` e nos `POST`, separadas por vírgula            |
+| `OPS_PORT`                                                | porta do painel, só nesta máquina; sem ela, não há painel                      |
+| `ALERT_WEBHOOK_URL`                                       | webhook do Discord para os avisos; sem ele, ficam nos registros                |
+| `BACKUP_DIR`                                              | onde ficam as cópias do banco; com ela, o servidor avisa se a última for velha |
+| `GAME_TIME_ZONE`                                          | onde o dia começa e termina, para os números (`America/Sao_Paulo`)             |
 | `MAX_CONNECTIONS_PER_ADDRESS`, `AUTH_REQUESTS_PER_MINUTE` | limites por endereço (8 e 30)                                                  |
 
 No Discord e no GitHub, o endereço de retorno é `<PUBLIC_URL>/auth/discord/callback` e
@@ -77,10 +81,12 @@ e a aba Diário mostra o próximo passo.
 
 ## Operar
 
-Não há painel nem rota pública: quem opera usa comandos no servidor, com `DATABASE_URL` definido. As sanções valem em até
-15 s, sem reiniciar.
+Não há rota pública: quem opera usa comandos no servidor, com `DATABASE_URL` definido, e um painel que só escuta na
+própria máquina (`OPS_PORT`). As ordens valem em até 15 s, sem reiniciar. Publicar, voltar atrás, copiar e restaurar:
+[`docs/operacao.md`](docs/operacao.md).
 
 ```sh
+npm run operator -- close entrance                 # e open; também trades
 npm run operator -- audit                          # o que cada um tem confere com o livro-razão?
 npm run operator -- reports --days 7               # denúncias, com o que o denunciado disse em volta
 npm run operator -- mute "Nome" --hours 24         # sem --hours, não tem fim

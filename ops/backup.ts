@@ -4,7 +4,7 @@
  *   node ops/backup.ts
  *
  * DATABASE_URL, BACKUP_DIR; BACKUP_RECIPIENT, an `age` public key; BACKUP_UPLOAD, a line that sends the
- * file named by $FILE somewhere else, such as `rclone copy "$FILE" remote:rpg`; BACKUP_PRUNE, one that
+ * file named by $FILE somewhere else, such as `rclone copy $FILE remote:rpg`; BACKUP_PRUNE, one that
  * erases there what is older than 14 days, such as `rclone delete --min-age 14d remote:rpg`.
  */
 import { chmod, mkdir, readdir, rm, stat, writeFile } from 'node:fs/promises';
@@ -23,11 +23,13 @@ export async function backUp(label: string): Promise<string> {
     throw new Refusal('BACKUP_UPLOAD without BACKUP_RECIPIENT would send personal data in the open');
   }
   const folder = setting('BACKUP_DIR');
-  await mkdir(folder, { recursive: true, mode: 0o700 });
+  // The copies are only for whoever makes them; the game has to be able to read when the last one was.
+  process.umask(0o077);
+  await mkdir(folder, { recursive: true });
+  await chmod(folder, 0o711);
   const file = join(folder, `${new Date().toISOString().replace(/[:.]/g, '-')}-${label}.dump`);
   try {
     await dump(setting('DATABASE_URL'), file);
-    await chmod(file, 0o600);
     await checkDump(file);
   } catch (error) {
     await rm(file, { force: true });
@@ -40,6 +42,7 @@ export async function backUp(label: string): Promise<string> {
     await runLine(upload, { FILE: `${file}.age` });
     if (process.env.BACKUP_PRUNE) await runLine(process.env.BACKUP_PRUNE);
     await writeFile(join(folder, LAST_SUCCESS), new Date().toISOString());
+    await chmod(join(folder, LAST_SUCCESS), 0o644);
   }
   await forgetOld(folder);
   say(`backup: ${file}${upload ? ', sent' : ', only on this machine'}`);
