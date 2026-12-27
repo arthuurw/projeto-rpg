@@ -31,7 +31,10 @@ test('players see that the game is about to stop, and that nobody comes in for n
   await other.getByRole('link', { name: 'Entrar com GitHub' }).click();
   await other.getByLabel('Nome do seu personagem').fill('Atrasada');
   await other.getByRole('button', { name: 'Criar personagem' }).click();
-  await expect(other.getByText('A entrada no jogo está fechada por enquanto.')).toBeVisible();
+  // As long as any other first load of the world.
+  await expect(other.getByText('A entrada no jogo está fechada por enquanto.')).toBeVisible({
+    timeout: 30_000,
+  });
   await context.close();
 
   await client.query('UPDATE maintenance SET at = NULL');
