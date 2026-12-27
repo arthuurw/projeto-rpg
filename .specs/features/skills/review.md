@@ -1,4 +1,5 @@
 verified_sha: 41efd71b9cb7d1d8fc8e8a2a5692f31081ff1741
+fix_pass_sha: e70dbe5e5e2145424803f3f35efc93dbc97d4dbd
 
 # Revisão: Skills (OPE-9, OPE-10)
 
