@@ -146,7 +146,8 @@ export class Panels {
 
   private noticeDeath(): void {
     const { state, text, toast } = this.options;
-    const dead = state.health.now === 0;
+    // Nothing is known before the first news.
+    const dead = state.health.max > 0 && state.health.now === 0;
     const notice = byId('fallen');
     notice.hidden = !dead;
     if (dead) notice.textContent = text('dead');

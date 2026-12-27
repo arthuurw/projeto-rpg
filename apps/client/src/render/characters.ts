@@ -241,6 +241,12 @@ function cleanGeometry(geometry: THREE.BufferGeometry): THREE.BufferGeometry {
     ['skinWeight', Float32Array],
   ] as const) {
     const source = geometry.getAttribute(name);
+    if (!source) {
+      // Parts painted in one colour, such as the eyes of the drowned: any spot of the texture will do.
+      const { count } = geometry.getAttribute('position');
+      clean.setAttribute(name, new THREE.BufferAttribute(new ArrayType(count * 2), 2));
+      continue;
+    }
     const values = new ArrayType(source.count * source.itemSize);
     for (let i = 0; i < source.count; i++) {
       for (let j = 0; j < source.itemSize; j++) values[i * source.itemSize + j] = source.getComponent(i, j);

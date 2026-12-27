@@ -374,7 +374,7 @@ button {
 
 #toast {
   position: fixed;
-  bottom: 3.5rem;
+  bottom: 8rem;
   left: 50%;
   z-index: 2;
   translate: -50% 0;
@@ -583,6 +583,7 @@ meter::-moz-meter-bar {
 #health-text {
   position: absolute;
   top: 0;
+  left: 0;
   width: 100%;
   font-size: 0.75rem;
   font-weight: 600;
@@ -593,6 +594,7 @@ meter::-moz-meter-bar {
 
 #styles {
   min-width: 0;
+  margin-inline: 0;
   padding: 0;
   border: 0;
   display: flex;

@@ -133,7 +133,7 @@ Do clique no monstro ao loot na mochila, comendo no caminho.
 6. WHEN alguém causa dano THEN SHALL ganhar experiência no estilo escolhido (Ataque, Força ou Defesa) e em Vida; the page SHALL deixar trocar o estilo, que SHALL continuar ao voltar
 7. WHEN alguém come THEN SHALL recuperar a vida do alimento, até o máximo, com linha `eat`; IF não for comida ou a vida estiver cheia THEN SHALL recusar com `cannot_eat` ou `not_hurt`, sem gastar
 8. WHEN um monstro morre THEN cada item do loot SHALL ser gravado, com origem própria, e só então aparecer, visível só ao matador por 60 s; o monstro SHALL voltar inteiro depois do seu tempo
-9. Os monstros agressivos SHALL atacar quem chega perto dentro do Charco, exceto quem tem o dobro do nível deles ou já luta com outro; SHALL desistir longe de casa, voltar e recuperar a vida
+9. The aggressive monsters SHALL atacar quem chega perto dentro do Charco, exceto quem tem o dobro do nível deles ou já luta com outro; SHALL desistir longe de casa, voltar e recuperar a vida
 10. IF alguém é golpeado enquanto produz ou coleta THEN a atividade SHALL parar; IF estiver parado THEN SHALL revidar sozinho
 11. WHILE está vivo e ferido, a pessoa SHALL recuperar 1 ponto de vida por minuto
 12. The page SHALL mostrar a vida de quem luta ao redor, cada golpe com o dano, e a própria vida sempre

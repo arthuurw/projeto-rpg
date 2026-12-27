@@ -1,0 +1,118 @@
+import { type Browser, type BrowserContext, expect, type Page, test } from '@playwright/test';
+import pg from 'pg';
+import { type Game, startGame } from '../tools/game-server.ts';
+import { enterAsNewcomer } from './helpers.ts';
+
+let game: Game;
+let contexts: BrowserContext[] = [];
+test.beforeEach(async () => {
+  test.setTimeout(300_000);
+  game = await startGame();
+});
+test.afterEach(async () => {
+  await Promise.all(contexts.map((context) => context.close()));
+  contexts = [];
+  await game.dispose();
+});
+
+/** Someone new whose character is put where the test needs it, instead of walking there. */
+async function someoneAt(browser: Browser, name: string, x: number, y: number, health: number | null = null) {
+  const context = await browser.newContext({ viewport: { width: 1200, height: 760 } });
+  contexts.push(context);
+  const page = await context.newPage();
+  await enterAsNewcomer(page, game.url, name);
+  await page.goto('about:blank');
+  const client = new pg.Client(game.databaseUrl);
+  await client.connect();
+  await expect(async () => {
+    const { rowCount } = await client.query(
+      'SELECT FROM play_session s JOIN character c ON c.id = character_id WHERE ended_at IS NULL AND name = $1',
+      [name],
+    );
+    expect(rowCount).toBe(0);
+  }).toPass({ timeout: 20_000 });
+  await client.query('UPDATE character SET x = $2, y = $3, health = $4 WHERE name = $1', [
+    name,
+    x,
+    y,
+    health,
+  ]);
+  await client.end();
+  await page.goto(`${game.url}/?debug`);
+  await expect(page.getByText('Conectado', { exact: true })).toBeVisible({ timeout: 30_000 });
+  return page;
+}
+
+const carried = (page: Page, name: string | RegExp) =>
+  page.locator('#inventory').getByRole('button', { name });
+
+/** Clicks on the closest monster; they wander, so it may take more than one try. */
+async function attackNearest(page: Page): Promise<void> {
+  await expect(async () => {
+    const at = await page.evaluate(() => {
+      const { state, screenOf } = Reflect.get(window, 'rpg');
+      const { x, y } = state.self;
+      const monsters = [...state.entities.values()].filter(({ monster }) => monster);
+      const far = (other: { x: number; y: number }) => Math.hypot(other.x - x, other.y - y);
+      const [closest] = monsters.sort((a, b) => far(a) - far(b));
+      return screenOf(closest.motion);
+    });
+    await page.mouse.click(at.x, at.y - 15);
+    await expect(page.locator('#names .damage, #names .miss').first()).toBeVisible({ timeout: 6000 });
+  }).toPass({ timeout: 60_000 });
+}
+
+test('beats one of the drowned and takes what it left', async ({ browser }) => {
+  const ana = await someoneAt(browser, 'Ana', 65, 46);
+  await expect(ana.locator('#toast')).toBeEmpty();
+  await expect(ana.locator('#health-text')).toHaveText('10 / 10');
+  await expect(ana.locator('#names .monster').first()).toContainText('Grumete Afogado (nível 1)');
+  await carried(ana, 'Faca de convés').click();
+  await ana.locator('#styles').getByRole('button', { name: 'Força' }).click();
+  await expect(ana.locator('#styles').getByRole('button', { name: 'Força' })).toHaveAttribute(
+    'aria-pressed',
+    'true',
+  );
+
+  await attackNearest(ana);
+  await expect(ana.locator('#names meter').first()).toBeVisible();
+  await expect(ana.locator('#gains')).toContainText('Força', { timeout: 60_000 });
+  const loot = ana.locator('#names .item').filter({ hasText: 'Vintém' });
+  await expect(loot).toBeVisible({ timeout: 120_000 });
+  await expect(async () => {
+    const box = await loot.boundingBox();
+    if (!box) throw new Error('out of sight');
+    await ana.mouse.click(box.x + box.width / 2, box.y + box.height + 14);
+    await expect(loot).toBeHidden({ timeout: 6000 });
+  }).toPass({ timeout: 60_000 });
+  await expect(carried(ana, /Vintém \((2[7-9]|3\d)\)/)).toBeVisible();
+});
+
+test('falls, wakes up in town and goes back for the rest', async ({ browser }) => {
+  const ana = await someoneAt(browser, 'Ana', 70, 40, 0);
+  await expect(ana.locator('#graves li')).toContainText('Seu túmulo: Charco dos Náufragos', {
+    timeout: 20_000,
+  });
+  await expect(ana.locator('#toast')).toContainText('acordou na cidade, com seus 3 itens de maior valor');
+  await expect(ana.locator('#region')).toHaveText('Porto Candeia');
+  await expect(ana.locator('#health-text')).toHaveText('10 / 10');
+  await expect(ana.locator('#graves time')).toHaveText(/^14:\d\d$/);
+  await expect(carried(ana, /./)).toHaveCount(3);
+
+  await ana.locator('#graves').getByRole('button', { name: 'Ir buscar' }).click();
+  await expect(ana.locator('#graves li')).toHaveCount(0, { timeout: 60_000 });
+  await expect(carried(ana, /./)).toHaveCount(5);
+  await expect(carried(ana, 'Vintém (25)')).toBeVisible();
+});
+
+test('eats to get better, and only then', async ({ browser }) => {
+  const ana = await someoneAt(browser, 'Ana', 45, 47, 5);
+  await expect(ana.locator('#health-text')).toHaveText('5 / 10');
+  await carried(ana, 'Pão').first().click();
+  await expect(ana.locator('#health-text')).toHaveText('8 / 10');
+  await carried(ana, 'Pão').first().click();
+  await expect(ana.locator('#health-text')).toHaveText('10 / 10');
+  await carried(ana, 'Pão').first().click();
+  await expect(ana.locator('#toast')).toHaveText('Você já está com a vida cheia.');
+  await expect(carried(ana, 'Pão')).toHaveCount(1);
+});
