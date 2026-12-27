@@ -1,0 +1,179 @@
+{
+  "copper_bar": {
+    "skill": "smithing",
+    "level": 1,
+    "station": "forge",
+    "materials": { "copper_ore": 2 },
+    "product": "copper_bar",
+    "xp": 14,
+    "ticks": 4
+  },
+  "copper_sword": {
+    "skill": "smithing",
+    "level": 1,
+    "station": "forge",
+    "tool": "hammer",
+    "materials": { "copper_bar": 2 },
+    "product": "copper_sword",
+    "xp": 28,
+    "ticks": 4
+  },
+  "copper_helm": {
+    "skill": "smithing",
+    "level": 1,
+    "station": "forge",
+    "tool": "hammer",
+    "materials": { "copper_bar": 2 },
+    "product": "copper_helm",
+    "xp": 28,
+    "ticks": 4
+  },
+  "copper_shield": {
+    "skill": "smithing",
+    "level": 1,
+    "station": "forge",
+    "tool": "hammer",
+    "materials": { "copper_bar": 3 },
+    "product": "copper_shield",
+    "xp": 42,
+    "ticks": 4
+  },
+  "copper_cuirass": {
+    "skill": "smithing",
+    "level": 1,
+    "station": "forge",
+    "tool": "hammer",
+    "materials": { "copper_bar": 4 },
+    "product": "copper_cuirass",
+    "xp": 56,
+    "ticks": 4
+  },
+  "iron_bar": {
+    "skill": "smithing",
+    "level": 15,
+    "station": "forge",
+    "materials": { "iron_ore": 3 },
+    "product": "iron_bar",
+    "xp": 38,
+    "ticks": 4
+  },
+  "iron_sword": {
+    "skill": "smithing",
+    "level": 15,
+    "station": "forge",
+    "tool": "hammer",
+    "materials": { "iron_bar": 2 },
+    "product": "iron_sword",
+    "xp": 76,
+    "ticks": 4
+  },
+  "iron_helm": {
+    "skill": "smithing",
+    "level": 15,
+    "station": "forge",
+    "tool": "hammer",
+    "materials": { "iron_bar": 2 },
+    "product": "iron_helm",
+    "xp": 76,
+    "ticks": 4
+  },
+  "iron_shield": {
+    "skill": "smithing",
+    "level": 15,
+    "station": "forge",
+    "tool": "hammer",
+    "materials": { "iron_bar": 3 },
+    "product": "iron_shield",
+    "xp": 114,
+    "ticks": 4
+  },
+  "iron_cuirass": {
+    "skill": "smithing",
+    "level": 15,
+    "station": "forge",
+    "tool": "hammer",
+    "materials": { "iron_bar": 4 },
+    "product": "iron_cuirass",
+    "xp": 152,
+    "ticks": 4
+  },
+  "tidesteel_bar": {
+    "skill": "smithing",
+    "level": 30,
+    "station": "forge",
+    "materials": { "tide_ore": 4 },
+    "product": "tidesteel_bar",
+    "xp": 90,
+    "ticks": 4
+  },
+  "tidesteel_sword": {
+    "skill": "smithing",
+    "level": 30,
+    "station": "forge",
+    "tool": "hammer",
+    "materials": { "tidesteel_bar": 2 },
+    "product": "tidesteel_sword",
+    "xp": 180,
+    "ticks": 4
+  },
+  "tidesteel_helm": {
+    "skill": "smithing",
+    "level": 30,
+    "station": "forge",
+    "tool": "hammer",
+    "materials": { "tidesteel_bar": 2 },
+    "product": "tidesteel_helm",
+    "xp": 180,
+    "ticks": 4
+  },
+  "tidesteel_shield": {
+    "skill": "smithing",
+    "level": 30,
+    "station": "forge",
+    "tool": "hammer",
+    "materials": { "tidesteel_bar": 3 },
+    "product": "tidesteel_shield",
+    "xp": 270,
+    "ticks": 4
+  },
+  "tidesteel_cuirass": {
+    "skill": "smithing",
+    "level": 30,
+    "station": "forge",
+    "tool": "hammer",
+    "materials": { "tidesteel_bar": 4 },
+    "product": "tidesteel_cuirass",
+    "xp": 360,
+    "ticks": 4
+  },
+  "cooked_sardine": {
+    "skill": "cooking",
+    "level": 1,
+    "station": "stove",
+    "materials": { "raw_sardine": 1 },
+    "product": "cooked_sardine",
+    "burnt": "burnt_fish",
+    "xp": 22,
+    "ticks": 4
+  },
+  "cooked_seabass": {
+    "skill": "cooking",
+    "level": 15,
+    "station": "stove",
+    "materials": { "raw_seabass": 1 },
+    "product": "cooked_seabass",
+    "burnt": "burnt_fish",
+    "xp": 50,
+    "ticks": 4
+  },
+  "cooked_grouper": {
+    "skill": "cooking",
+    "level": 30,
+    "station": "stove",
+    "materials": { "raw_grouper": 1 },
+    "product": "cooked_grouper",
+    "burnt": "burnt_fish",
+    "xp": 105,
+    "ticks": 4
+  }
+}

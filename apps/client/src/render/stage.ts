@@ -2,12 +2,13 @@ import type { Station, Tile, WorldMap } from '@rpg/content';
 import * as THREE from 'three';
 import type { Label } from '../names.ts';
 import type { WorldState } from '../world-state.ts';
-import { type Character, type CharacterLibrary, loadCharacters } from './characters.ts';
+import { type Character, type CharacterLibrary, loadCharacters, poseFor } from './characters.ts';
 import { GroundItems } from './ground-items.ts';
 import { Orbit } from './orbit.ts';
 import { loadScenery } from './scenery.ts';
 import { Sharpness } from './sharpness.ts';
-import { createTerrain, type TerrainView } from './terrain.ts';
+import { createTerrain, type TerrainView, WATER_LEVEL } from './terrain.ts';
+import { Workplaces } from './workplaces.ts';
 
 const SKY = 0xa9cbd8;
 const MAX_SHADOWS = 256;
@@ -15,7 +16,9 @@ const MAX_SHADOWS = 256;
 const NAME_HEIGHT = 1.9;
 const ITEM_LABEL_HEIGHT = 0.8;
 /** Body of whoever stands behind each kind of counter. */
-const CLERKS = { bank: 2, shop: 0 };
+const CLERKS: Partial<Record<Station['kind'], number>> = { bank: 2, shop: 0 };
+/** Places to work are only named from this close, in tiles; there are many of them. */
+const NODE_LABEL_REACH = 7;
 /** Longest frame to simulate, so that returning to a hidden tab does not jump. */
 const MAX_FRAME_SECONDS = 0.25;
 
@@ -26,11 +29,12 @@ export interface FrameInfo {
 }
 
 export type Pick =
-  { kind: 'tile'; tile: Tile } | { kind: 'item'; id: string } | { kind: 'station'; id: string };
+  { kind: 'tile'; tile: Tile } | { kind: 'item'; id: string } | { kind: 'station' | 'node'; id: string };
 
 export interface StageTexts {
   item: (id: string) => string;
   station: (id: string) => string;
+  resource: (id: string) => string;
 }
 
 /** Draws the world and turns clicks into what was clicked on. */
@@ -56,7 +60,8 @@ export class Stage {
   private readonly terrain: TerrainView;
   private readonly library: CharacterLibrary;
   private readonly items: GroundItems;
-  private readonly clerks: Array<{ id: string; character: Character; heading: number }>;
+  private readonly workplaces: Workplaces;
+  private readonly clerks: Array<{ character: Character; heading: number }>;
 
   static async load(canvas: HTMLCanvasElement, map: WorldMap, state: WorldState): Promise<Stage> {
     const terrain = createTerrain(map);
@@ -100,7 +105,10 @@ export class Stage {
     this.items = new GroundItems(terrain.heightAt);
     this.scene.add(this.items.group);
     this.pickable.push(this.items.group);
-    this.clerks = map.stations.map((station) => this.addClerk(station));
+    this.workplaces = new Workplaces(map, terrain.heightAt);
+    this.scene.add(this.workplaces.group);
+    this.pickable.push(...this.workplaces.targets);
+    this.clerks = map.stations.flatMap((station) => this.addClerk(station) ?? []);
 
     canvas.addEventListener('click', (event) => {
       const pick = this.pickAt(event.clientX, event.clientY);
@@ -119,7 +127,9 @@ export class Stage {
 
   /** Where a tile is on the page, for tests to click on. */
   screenOf({ x, y }: Tile): { x: number; y: number } {
-    const point = new THREE.Vector3(x, this.terrain.heightAt(x, y), y).project(this.camera);
+    // Of a tile at sea, what one sees is the water.
+    const surface = Math.max(WATER_LEVEL, this.terrain.heightAt(x, y));
+    const point = new THREE.Vector3(x, surface, y).project(this.camera);
     const { left, top, width, height } = this.renderer.domElement.getBoundingClientRect();
     return { x: left + ((point.x + 1) / 2) * width, y: top + ((1 - point.y) / 2) * height };
   }
@@ -143,11 +153,16 @@ export class Stage {
       point.copy(character.object.position);
       place(id, 'player', name, NAME_HEIGHT);
     }
-    for (const { id, character } of this.clerks) {
-      point.copy(character.object.position);
+    for (const { id, kind, x, y } of this.map.stations) {
+      point.set(x, this.terrain.heightAt(x, y), y);
       // Fog hides them by then.
       if (point.distanceTo(this.focus) > 30) continue;
-      place(id, 'station', texts.station(id), NAME_HEIGHT);
+      place(id, 'station', texts.station(id), CLERKS[kind] === undefined ? 1.4 : NAME_HEIGHT);
+    }
+    for (const { id, resource, x, y } of this.map.nodes) {
+      if (Math.hypot(x - this.focus.x, y - this.focus.z) > NODE_LABEL_REACH) continue;
+      point.set(x, Math.max(0, this.terrain.heightAt(x, y)), y);
+      place(id, 'node', texts.resource(resource), 1);
     }
     /** How many are already named on each tile, so that the names pile up instead of overlapping. */
     const named = new Map<string, number>();
@@ -186,7 +201,9 @@ export class Stage {
   }
 
   private addClerk({ id, kind, x, y, rotation }: Station) {
-    const character = this.library.create(id, CLERKS[kind]);
+    const body = CLERKS[kind];
+    if (body === undefined) return null;
+    const character = this.library.create(id, body);
     const heading = THREE.MathUtils.degToRad(rotation);
     character.object.position.set(x, this.terrain.heightAt(x, y), y);
     character.object.rotation.y = heading;
@@ -199,7 +216,7 @@ export class Stage {
     target.position.set(x, character.object.position.y + 0.9, y);
     target.updateMatrixWorld();
     this.pickable.push(target);
-    return { id, character, heading };
+    return { character, heading };
   }
 
   private pickAt(clientX: number, clientY: number): Pick | null {
@@ -212,6 +229,7 @@ export class Stage {
     const { object, point } = hit;
     if (object instanceof THREE.Sprite) return { kind: 'item', id: object.name };
     if (object.userData.station) return { kind: 'station', id: object.name };
+    if (object.userData.node) return { kind: 'node', id: object.name };
     const tile = { x: Math.round(point.x), y: Math.round(point.z) };
     return this.map.contains(tile.x, tile.y) ? { kind: 'tile', tile } : null;
   }
@@ -256,7 +274,7 @@ export class Stage {
     }
     const matrix = new THREE.Matrix4();
     let count = 0;
-    for (const { id, motion, gear } of entities.values()) {
+    for (const { id, motion, look } of entities.values()) {
       let character = this.characters.get(id);
       if (!character) {
         character = this.library.create(id);
@@ -265,9 +283,11 @@ export class Stage {
       }
       motion.update(elapsed * 1000);
       character.object.position.set(motion.x, this.terrain.heightAt(motion.x, motion.y), motion.y);
-      character.play(motion.moving ? 'Running_A' : 'Idle');
-      character.hold(gear);
-      character.update(elapsed, motion.heading);
+      const doing = motion.moving ? null : look.doing;
+      character.play(motion.moving ? 'Running_A' : poseFor(doing));
+      character.hold({ ...look, doing });
+      const work = doing && this.workplaces.nearest(doing, motion.x, motion.y, this.map.stations);
+      character.update(elapsed, work ? Math.atan2(work.x - motion.x, work.y - motion.y) : motion.heading);
       if (count < MAX_SHADOWS) {
         const { x, y, z } = character.object.position;
         this.shadows.setMatrixAt(count++, matrix.makeTranslation(x, y + 0.02, z));
@@ -279,6 +299,7 @@ export class Stage {
       if (count < MAX_SHADOWS) this.shadows.setMatrixAt(count++, matrix.makeTranslation(x, y + 0.02, z));
     }
     this.items.update(this.state.ground);
+    this.workplaces.update(elapsed, new Set(this.state.spent.values()));
     this.shadows.count = count;
     this.shadows.instanceMatrix.needsUpdate = true;
   }

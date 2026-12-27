@@ -14,7 +14,7 @@ const LOOK: Record<Terrain, { height: number; color: number }> = {
   // Planks float over the sea floor and are drawn apart.
   plank: { height: -1.3, color: 0x2f5d73 },
 };
-const WATER_LEVEL = -0.25;
+export const WATER_LEVEL = -0.25;
 const PLANK_TOP = 0.12;
 
 /** Repeatable noise in [0, 1): the same tile always looks the same. */

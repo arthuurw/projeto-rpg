@@ -1,15 +1,14 @@
 import { spawn } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 import { worldMap } from '@rpg/content';
-import type { Held, Intent, PrivateState, ServerMessage, TickMessage } from '@rpg/protocol';
 import type { Action } from '@rpg/rules';
 import pg from 'pg';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { Account } from '../../../tools/player.ts';
 import { type RunningServer, startServer } from '../../../tools/server-process.ts';
-import { audit } from '../src/db/characters.ts';
-import { newPlayer, play, startWorld, type World } from './harness.ts';
+import { newPlayer, startWorld, type World } from './harness.ts';
 import { type InspectedDatabase, inspect } from './inspect.ts';
+import { auditOf, enter, refuseNextSave } from './person.ts';
 
 let world: World;
 let database: InspectedDatabase;
@@ -22,72 +21,13 @@ afterEach(async () => {
   await world.dispose();
 });
 
-/** Someone in the world, with what a browser would keep about them. */
-async function someone(url = world.url, account?: Account) {
-  const who = account ?? (await newPlayer(url));
-  const client = await play(url, who);
-  let seq = 0;
-  const latest = <Part extends keyof PrivateState>(part: Part) =>
-    client.messages
-      .flatMap((message) => {
-        const you = message.type === 'welcome' || message.type === 'tick' ? message.you : undefined;
-        return you?.[part] === undefined ? [] : [you[part]];
-      })
-      .at(-1);
-  const self = {
-    ...client,
-    account: who,
-    inventory: () => list(latest('inventory')),
-    equipment: () => list(latest('equipment')),
-    bank: () => list(latest('bank')),
-    window: () => latest('window'),
-    ground: () => onGround(client.messages),
-    reasons: () =>
-      client.messages.flatMap((message) => (message.type === 'rejected' ? [message.reason] : [])),
-    /** Gives an order and waits for the tick that took it. */
-    async order(action: Action): Promise<void> {
-      const number = ++seq;
-      client.socket.send(JSON.stringify({ type: 'intent', seq: number, ...action } satisfies Intent));
-      await vi.waitFor(() => expect(ticksOf(client.messages).some(({ ack }) => ack === number)).toBe(true), {
-        timeout: 5000,
-        interval: 20,
-      });
-    },
-  };
-  return self;
-}
-
-const ticksOf = (messages: ServerMessage[]) => messages.filter((m): m is TickMessage => m.type === 'tick');
-const list = (held: Held[] | undefined) =>
-  (held ?? []).map(({ quantity, item, locked }) => `${quantity} ${item}${locked ? ' (locked)' : ''}`);
-
-/** Items the person can see lying around. */
-function onGround(messages: ServerMessage[]) {
-  const seen = new Map<string, string>();
-  for (const message of messages) {
-    if (message.type !== 'tick' && message.type !== 'welcome') continue;
-    for (const thing of message.type === 'tick' ? message.enter : message.entities) {
-      if (thing.kind === 'item') seen.set(thing.id, thing.item);
-    }
-    if (message.type === 'tick') for (const id of message.leave) seen.delete(id);
-  }
-  return [...seen].map(([id, item]) => ({ id, item }));
-}
-
+const someone = (url = world.url, account?: Account) => enter(url, account);
 const eventually = (check: () => unknown, timeout = 5000) => vi.waitFor(check, { timeout, interval: 30 });
 const reasons = () =>
   database.query(
     "SELECT reason, item, quantity::int FROM value_ledger WHERE reason <> 'starter' ORDER BY id",
   );
-const differences = async () => {
-  const client = new pg.Client(world.database.url);
-  await client.connect();
-  try {
-    return await audit(client);
-  } finally {
-    await client.end();
-  }
-};
+const differences = () => auditOf(world.database.url);
 
 const KIT = ['1 deck_knife', '1 bread', '1 bread', '1 bread', '25 coin'];
 
@@ -120,13 +60,28 @@ describe('having things', () => {
     expect(await differences()).toEqual([]);
   }, 30_000);
 
-  it('refuses to load what it does not understand, touching nothing', async () => {
+  it('keeps aside what this version does not know, instead of refusing whoever has it', async () => {
     const account = await newPlayer(world.url);
+    // The ledger is never edited; here it has to look as another version would have left it.
+    await database.query('ALTER TABLE value_ledger DISABLE TRIGGER USER');
     await database.query("UPDATE item_stack SET item = 'relic' WHERE position = 0");
-    await expect(play(world.url, account)).rejects.toThrow();
-    expect(await database.query('SELECT version::int FROM character')).toEqual([{ version: 0 }]);
-    expect(await database.query('SELECT FROM item_stack')).toHaveLength(5);
-  });
+    await database.query("UPDATE value_ledger SET item = 'relic' WHERE item = 'deck_knife'");
+    const ana = await someone(world.url, account);
+    expect(ana.inventory()).toEqual(KIT.slice(1));
+    await ana.order({ action: 'move', from: 1, to: 9 });
+    await world.restart();
+    const stored = () => database.query("SELECT item, quantity::int FROM item_stack WHERE place = 'shelved'");
+    expect(await stored()).toEqual([{ item: 'relic', quantity: 1 }]);
+    expect(await differences()).toEqual([]);
+
+    await database.query("UPDATE item_stack SET item = 'deck_knife' WHERE item = 'relic'");
+    await database.query("UPDATE value_ledger SET item = 'deck_knife' WHERE item = 'relic'");
+    await someone(world.url, account);
+    await world.restart();
+    expect(await stored()).toEqual([]);
+    const found = await database.query("SELECT place FROM item_stack WHERE item = 'deck_knife'");
+    expect(found).toEqual([{ place: 'bank' }]);
+  }, 30_000);
 });
 
 describe('buying and selling', () => {
@@ -138,10 +93,10 @@ describe('buying and selling', () => {
     await eventually(() => expect(ana.window()).toBe('general_store'), 15_000);
     await ana.order({ action: 'buy', item: 'hammer', quantity: 1 });
     await ana.order({ action: 'sell', slot: 0, quantity: 1 });
-    await ana.order({ action: 'buy', item: 'pickaxe', quantity: 1 });
+    await ana.order({ action: 'buy', item: 'pickaxe', quantity: 2 });
     expect(ana.reasons()).toEqual(['not_there', 'not_enough_coins']);
-    // 25 paid 15 for the hammer, which took the first free space, and got 3 for the knife.
-    expect(ana.inventory()).toEqual(['1 bread', '1 bread', '1 bread', '13 coin', '1 hammer']);
+    // 25 paid 9 for the hammer, which took the first free space, and got 3 for the knife.
+    expect(ana.inventory()).toEqual(['1 bread', '1 bread', '1 bread', '19 coin', '1 hammer']);
     ana.socket.close();
     await eventually(async () => expect(await reasons()).toHaveLength(4));
     expect(await differences()).toEqual([]);
@@ -203,20 +158,6 @@ describe('from hand to hand', () => {
 });
 
 describe('when the database refuses a write for good', () => {
-  /** The next save of a character takes a while and is then refused, once. */
-  const refuseNextSave = () =>
-    database.query(`
-      CREATE SEQUENCE saves;
-      CREATE FUNCTION refuse_once() RETURNS trigger LANGUAGE plpgsql AS $$
-      BEGIN
-        IF nextval('saves') = 1 THEN
-          PERFORM pg_sleep(1);
-          RAISE EXCEPTION 'no' USING ERRCODE = '23514';
-        END IF;
-        RETURN NEW;
-      END $$;
-      CREATE TRIGGER refuse_once BEFORE UPDATE ON character FOR EACH ROW EXECUTE FUNCTION refuse_once();`);
-
   async function sellsTheKnife() {
     const ana = await someone();
     await ana.order({ action: 'use', target: 'general_store' });
@@ -228,7 +169,7 @@ describe('when the database refuses a write for good', () => {
 
   it('keeps what the books say with what everyone has, whatever is written next', async () => {
     const ana = await sellsTheKnife();
-    await refuseNextSave();
+    await refuseNextSave(database, 1);
     await eventually(async () => {
       const [saves] = await database.query<{ called: boolean }>('SELECT is_called AS called FROM saves');
       expect(saves?.called).toBe(true);
@@ -242,7 +183,7 @@ describe('when the database refuses a write for good', () => {
 
   it('does not lose what someone did before leaving', async () => {
     const ana = await sellsTheKnife();
-    await refuseNextSave();
+    await refuseNextSave(database, 1);
     ana.socket.close();
     await ana.closed;
     await new Promise((resolve) => setTimeout(resolve, 2500));
@@ -339,7 +280,7 @@ describe('the audit command', () => {
 });
 
 it('has a bank and a shop within reach of the plaza', () => {
-  for (const { x, y } of worldMap.stations) {
+  for (const { x, y } of worldMap.stations.filter(({ kind }) => kind === 'bank' || kind === 'shop')) {
     expect(Math.hypot(x - worldMap.spawn.x, y - worldMap.spawn.y)).toBeLessThan(12);
   }
 });

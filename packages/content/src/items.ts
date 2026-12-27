@@ -1,3 +1,4 @@
+import { levelSchema, skillSchema } from './skills.ts';
 import { z } from './zod.ts';
 
 /** Places on the body, in the order they are stored. Append only: the database keeps the position. */
@@ -14,6 +15,8 @@ const itemSchema = z.strictObject({
   stackable: z.boolean().default(false),
   /** Where on the body it goes; absent for what cannot be worn. */
   slot: z.enum(EQUIPMENT_SLOTS).optional(),
+  /** Level it takes to wear it. */
+  requires: z.strictObject({ skill: skillSchema, level: levelSchema }).optional(),
   /** What others see in the character's hand. */
   model: z.string().optional(),
 });

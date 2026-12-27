@@ -10,6 +10,7 @@ import {
   take,
 } from './container.ts';
 import type { LedgerLine, Player } from './player.ts';
+import { levelOf } from './skills.ts';
 import type { RejectionReason } from './world.ts';
 
 /** The shop pays this share of the reference value. */
@@ -69,11 +70,13 @@ function move({ inventory, news }: Player, from: number, to: number): RejectionR
   return null;
 }
 
-function equip({ inventory, equipment, news }: Player, slot: number): RejectionReason | null {
+function equip({ inventory, equipment, news, xp }: Player, slot: number): RejectionReason | null {
   const stack = available(inventory, slot);
   if (!stack) return missing(inventory, slot);
   const place = items[stack.item]?.slot;
   if (!place) return 'cannot_equip';
+  const requires = items[stack.item]?.requires;
+  if (requires && levelOf(xp, requires.skill) < requires.level) return 'level_too_low';
   const position = EQUIPMENT_SLOTS.indexOf(place);
   inventory.slots[slot] = equipment.slots[position] ?? null;
   equipment.slots[position] = stack;

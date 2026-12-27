@@ -24,6 +24,8 @@ describe('client messages', () => {
     { type: 'intent', seq: 10, action: 'withdraw', slot: 199, quantity: 1 },
     { type: 'intent', seq: 11, action: 'buy', item: 'bread', quantity: 1 },
     { type: 'intent', seq: 12, action: 'sell', slot: 3, quantity: 1 },
+    { type: 'intent', seq: 13, action: 'gather', target: 'copper_vein_1' },
+    { type: 'intent', seq: 14, action: 'produce', recipe: 'copper_bar', quantity: 5 },
   ];
 
   it.each(messages)('round-trips %o', (message) => {
@@ -51,7 +53,7 @@ describe('client messages', () => {
 });
 
 describe('server messages', () => {
-  const gear = { weapon: 'deck_knife', shield: null };
+  const look = { weapon: 'deck_knife', shield: null, doing: 'mining' };
   const inventory = [
     { slot: 0, item: 'bread', quantity: 1 },
     { slot: 3, item: 'coin', quantity: 25, locked: true as const },
@@ -62,7 +64,7 @@ describe('server messages', () => {
       tick: 0,
       tickMs: 600,
       self: 'p1',
-      entities: [{ id: 'p1', kind: 'player', x: 1, y: 2, name: 'Ana', gear }],
+      entities: [{ id: 'p1', kind: 'player', x: 1, y: 2, name: 'Ana', look }],
       you: { inventory, equipment: [], bank: inventory, window: 'bank' },
     },
     { type: 'tick', tick: 1235, enter: [], move: [], leave: [] },
@@ -70,16 +72,20 @@ describe('server messages', () => {
       type: 'tick',
       tick: 1236,
       ack: 7,
-      enter: [{ id: 'p2', kind: 'player', x: 1, y: 2, name: 'Ana', gear }],
+      enter: [{ id: 'p2', kind: 'player', x: 1, y: 2, name: 'Ana', look }],
       move: [{ id: 'p1', steps: [[2, 2]] }],
       leave: ['p3'],
-      gear: [{ id: 'p2', ...gear }],
-      you: { window: null },
+      look: [{ id: 'p2', ...look }],
+      you: { window: null, skills: { mining: 18 }, activity: null },
     },
     {
       type: 'tick',
       tick: 1237,
-      enter: [{ id: 'g1', kind: 'item', x: 1, y: 2, item: 'bread', quantity: 1 }],
+      enter: [
+        { id: 'g1', kind: 'item', x: 1, y: 2, item: 'bread', quantity: 1 },
+        { id: 'n1', kind: 'spent', x: 1, y: 2, node: 'copper_vein_1' },
+      ],
+      you: { activity: { kind: 'produce', recipe: 'copper_bar', done: 1, total: 5 } },
       move: [],
       leave: [],
     },

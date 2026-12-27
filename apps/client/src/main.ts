@@ -9,6 +9,7 @@ import { Orders } from './orders.ts';
 import { createToast, Panels } from './panels.ts';
 import { randomUuid } from './random-uuid.ts';
 import { Stage } from './render/stage.ts';
+import { explain } from './skills-panel.ts';
 import { WorldState } from './world-state.ts';
 
 const language = pickLanguage(navigator.language);
@@ -56,10 +57,11 @@ function showStatus(status: ConnectionStatus | 'loading' | 'failed' | 'unreachab
   reload.hidden = !['outdated', 'failed', 'unreachable', 'taken', 'signed_out'].includes(status);
 }
 
-function start(stage: Stage, state: WorldState): void {
+function start(stage: Stage, state: WorldState): Orders {
   const url = new URL('/ws', location.href);
   url.protocol = location.protocol === 'https:' ? 'wss:' : 'ws:';
   const toast = createToast(element('toast'));
+  const inLanguage = (key: string) => contentText(language, key);
   const orders = new Orders((intent) => send(intent));
   const send = connect({
     open: () => new WebSocket(url) as Socket,
@@ -79,19 +81,22 @@ function start(stage: Stage, state: WorldState): void {
     onMessage(message) {
       state.apply(message);
       orders.hear(message);
-      if (message.type === 'rejected') toast(text(`refused.${message.reason}`));
+      if (message.type === 'rejected') {
+        toast(explain(message.reason, orders.about(message.seq), state, text, inLanguage));
+      }
     },
   });
   stage.onPick = (pick) => {
     if (pick.kind === 'tile') orders.go({ action: 'walk', target: pick.tile });
     else if (pick.kind === 'item') orders.go({ action: 'pick_up', target: pick.id });
+    else if (pick.kind === 'node') orders.go({ action: 'gather', target: pick.id });
     else orders.go({ action: 'use', target: pick.id });
   };
-  const inLanguage = (key: string) => contentText(language, key);
-  const panels = new Panels({ state, orders, text, contentText: inLanguage });
+  const panels = new Panels({ state, orders, text, contentText: inLanguage, toast });
   const labels = {
     item: (id: string) => inLanguage(`item.${id}`),
     station: (id: string) => inLanguage(`station.${id}`),
+    resource: (id: string) => inLanguage(`resource.${id}`),
   };
 
   const drawMinimap = createMinimap(minimap, worldMap);
@@ -109,6 +114,7 @@ function start(stage: Stage, state: WorldState): void {
     requestAnimationFrame(refresh);
   };
   refresh();
+  return orders;
 }
 
 function showDebug({ info }: Stage, { self, entities }: WorldState): void {
@@ -134,9 +140,11 @@ async function play(): Promise<void> {
   showStatus('loading');
   const state = new WorldState();
   const stage = await Stage.load(canvas, worldMap, state);
-  // Lets the browser tests click on a tile and look at what the page knows.
-  if (debugging) Object.assign(window, { rpg: { state, screenOf: (tile: Tile) => stage.screenOf(tile) } });
-  start(stage, state);
+  const orders = start(stage, state);
+  // Lets the browser tests click on a tile, cross the map and look at what the page knows.
+  if (debugging) {
+    Object.assign(window, { rpg: { state, orders, screenOf: (tile: Tile) => stage.screenOf(tile) } });
+  }
 }
 
 showWorld(false);

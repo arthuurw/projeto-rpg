@@ -3,6 +3,7 @@ import {
   type Action,
   addPlayer,
   createWorld,
+  type Experience,
   type OwnedStack,
   type Player,
   runTick,
@@ -10,16 +11,21 @@ import {
   type TickResult,
 } from '../src/index.ts';
 
-/** `#` is blocked, `B` a bank, `G` a shop; other letters mark tiles the test talks about, `S` the spawn. */
+/** `#` is blocked, `B` a bank, `G` a shop, `F` a forge, `O` an oven, `M` copper, `I` iron, `W` sardines; other letters mark tiles the test talks about, `S` the spawn. */
 export function sketch(...rows: string[]) {
   const size = rows.length;
   const marks: Record<string, Tile> = {};
   const objects: MapData['objects'] = [];
   const stations: NonNullable<MapData['stations']> = [];
+  const nodes: NonNullable<MapData['nodes']> = [];
   rows.forEach((row, y) => {
     [...row].forEach((char, x) => {
       if (char === '#') objects.push({ model: 'wall', x, y, size: [1, 1], rotation: 0, scale: 1 });
       else if (char !== '.') marks[char] = { x, y };
+      const node = { M: 'copper_vein', I: 'iron_vein', W: 'sardine_shoal' }[char];
+      if (node) nodes.push({ id: `${node}_${x}`, resource: node, x, y });
+      if (char === 'F') stations.push({ id: 'forge', kind: 'forge', x, y, rotation: 0 });
+      if (char === 'O') stations.push({ id: 'stove', kind: 'stove', x, y, rotation: 0 });
       if (char === 'B') stations.push({ id: 'bank', kind: 'bank', x, y, rotation: 0 });
       if (char === 'G') stations.push({ id: 'general_store', kind: 'shop', x, y, rotation: 0 });
     });
@@ -43,6 +49,7 @@ export function sketch(...rows: string[]) {
     shapes: [],
     objects,
     stations,
+    nodes,
   });
   const mark = (name: string): Tile => {
     const tile = marks[name];
@@ -66,8 +73,8 @@ export class Arena {
     this.world = createWorld(map);
   }
 
-  add(id: string, at: Tile = this.world.map.spawn, stacks: OwnedStack[] = []): Player {
-    return addPlayer(this.world, { id, name: id }, { ...at, stacks });
+  add(id: string, at: Tile = this.world.map.spawn, stacks: OwnedStack[] = [], xp: Experience = {}): Player {
+    return addPlayer(this.world, { id, name: id }, { ...at, stacks, xp });
   }
 
   /** Runs one tick with the given orders. */

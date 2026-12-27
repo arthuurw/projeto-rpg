@@ -19,9 +19,15 @@
     <section id="surroundings">
       <canvas id="minimap" width="240" height="240" role="img"></canvas>
       <p id="region"></p>
-      <h2 id="inventory-title">…</h2>
-      <section id="equipment" class="grid"></section>
-      <section id="inventory" class="grid"></section>
+      <div id="tabs">
+        <button id="inventory-tab" type="button" aria-pressed="true"></button>
+        <button id="skills-tab" type="button" aria-pressed="false"></button>
+      </div>
+      <div id="belongings">
+        <section id="equipment" class="grid"></section>
+        <section id="inventory" class="grid"></section>
+      </div>
+      <section id="skills" hidden></section>
     </section>
     <section id="counter" hidden>
       <header>
@@ -33,6 +39,8 @@
       <p id="counter-hint"></p>
     </section>
     <div id="menu" hidden></div>
+    <div id="gains" aria-hidden="true"></div>
+    <p id="activity" hidden></p>
     <p id="toast" role="status"></p>
     <div id="names" aria-hidden="true"></div>
     <button id="logout" type="button" hidden></button>

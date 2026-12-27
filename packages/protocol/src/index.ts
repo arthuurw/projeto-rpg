@@ -5,7 +5,7 @@ import { z } from 'zod';
 z.config({ jitless: true });
 
 /** Bumped whenever a client built before the change could no longer play. */
-export const PROTOCOL_VERSION = 4;
+export const PROTOCOL_VERSION = 5;
 
 /** Largest message a client may send, in bytes. */
 export const MAX_CLIENT_MESSAGE_BYTES = 4096;
@@ -52,6 +52,10 @@ const intentSchema = z.discriminatedUnion('action', [
   /** Walks up to a counter and opens its window. */
   intent('use', { target: id }),
   intent('close', {}),
+  /** Walks up to a vein or a shoal and works it until something ends it. */
+  intent('gather', { target: id }),
+  /** At the forge or the oven whose window is open. */
+  intent('produce', { recipe: id, quantity }),
   intent('deposit', { slot: space, quantity }),
   intent('withdraw', { slot: space, quantity }),
   intent('buy', { item: id, quantity }),
@@ -60,8 +64,12 @@ const intentSchema = z.discriminatedUnion('action', [
 
 const clientMessageSchema = z.discriminatedUnion('type', [helloSchema, intentSchema]);
 
-/** What others see in someone's hands. */
-const gearSchema = z.object({ weapon: z.string().nullable(), shield: z.string().nullable() });
+/** What others see of someone: what is in their hands, and the skill they are working at. */
+const lookSchema = z.object({
+  weapon: z.string().nullable(),
+  shield: z.string().nullable(),
+  doing: z.string().nullable(),
+});
 
 const entitySchema = z.discriminatedUnion('kind', [
   z.object({
@@ -70,7 +78,7 @@ const entitySchema = z.discriminatedUnion('kind', [
     x: z.int(),
     y: z.int(),
     name: z.string(),
-    gear: gearSchema,
+    look: lookSchema,
   }),
   /** Something lying on the ground. */
   z.object({
@@ -81,6 +89,8 @@ const entitySchema = z.discriminatedUnion('kind', [
     item: z.string(),
     quantity: count,
   }),
+  /** A vein that has nothing to give for now; it leaves the sight when it comes back. */
+  z.object({ id: z.string(), kind: z.literal('spent'), x: z.int(), y: z.int(), node: z.string() }),
 ]);
 
 const heldSchema = z.object({
@@ -91,6 +101,11 @@ const heldSchema = z.object({
   locked: z.literal(true).optional(),
 });
 
+const activitySchema = z.discriminatedUnion('kind', [
+  z.object({ kind: z.literal('gather'), node: z.string(), waiting: z.boolean() }),
+  z.object({ kind: z.literal('produce'), recipe: z.string(), done: count, total: count }),
+]);
+
 /** What only the player gets to know; a part that is absent has not changed. */
 const privateSchema = z.object({
   inventory: z.array(heldSchema).optional(),
@@ -99,6 +114,10 @@ const privateSchema = z.object({
   bank: z.array(heldSchema).optional(),
   /** Station whose window is open. */
   window: z.string().nullable().optional(),
+  /** Experience by skill; a skill that is absent has none. */
+  skills: z.record(z.string(), count).optional(),
+  /** What they are doing, or `null` once it is over. */
+  activity: activitySchema.nullable().optional(),
 });
 
 const rejectionReasonSchema = z.enum([
@@ -113,6 +132,11 @@ const rejectionReasonSchema = z.enum([
   'not_there',
   'in_transit',
   'busy',
+  'level_too_low',
+  'no_tool',
+  'no_materials',
+  /** Not a refusal: what was in the oven went wrong. */
+  'burnt',
   'not_saved',
 ]);
 
@@ -135,8 +159,8 @@ const serverMessageSchema = z.discriminatedUnion('type', [
     /** Tiles each entity went through during the tick, in order. */
     move: z.array(z.object({ id: z.string(), steps: z.array(z.tuple([z.int(), z.int()])).min(1) })),
     leave: z.array(z.string()),
-    /** Players who changed what they hold; absent when nobody did. */
-    gear: z.array(gearSchema.extend({ id: z.string() })).optional(),
+    /** Players who look different; absent when nobody does. */
+    look: z.array(lookSchema.extend({ id: z.string() })).optional(),
     you: privateSchema.optional(),
   }),
   z.object({ type: z.literal('rejected'), seq: count, reason: rejectionReasonSchema }),
@@ -151,7 +175,7 @@ export type Intent = z.infer<typeof intentSchema>;
 export type ServerMessage = z.infer<typeof serverMessageSchema>;
 export type TickMessage = Extract<ServerMessage, { type: 'tick' }>;
 export type Entity = z.infer<typeof entitySchema>;
-export type Gear = z.infer<typeof gearSchema>;
+export type Look = z.infer<typeof lookSchema>;
 export type Held = z.infer<typeof heldSchema>;
 export type PrivateState = z.infer<typeof privateSchema>;
 export type RejectionReason = z.infer<typeof rejectionReasonSchema>;

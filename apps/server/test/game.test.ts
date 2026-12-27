@@ -26,6 +26,7 @@ const map = buildMap({
   shapes: [],
   objects: [],
   stations: [{ id: 'general_store', kind: 'shop', x: 40, y: 40, rotation: 0 }],
+  nodes: [{ id: 'weed', resource: 'seaweed_bed', x: 45, y: 45 }],
 });
 
 /** A recorder whose answers the test gives, one by one; until then every write is on its way. */
@@ -48,10 +49,10 @@ function recorderByHand() {
   };
 }
 
-function setup() {
+function setup(random = () => 0.5) {
   const recorder = recorderByHand();
   // 0.5 puts everyone exactly on the spawn.
-  const game = createGame({ map, tickMs: 600, random: () => 0.5, recorder });
+  const game = createGame({ map, tickMs: 600, random, recorder });
   let tick = 0;
   let characters = 0;
   /** By tab, the character each one is playing. */
@@ -78,6 +79,7 @@ function setup() {
         name: 'Ana',
         position: null,
         stacks: [],
+        xp: {},
         playSession: `play-${tab}`,
         ...arrival,
       },
@@ -111,7 +113,16 @@ describe('game', () => {
     expect(a.last()).toEqual({
       type: 'tick',
       tick: 1,
-      enter: [{ id: 'p2', kind: 'player', x: 10, y: 10, name: 'Ana', gear: { weapon: null, shield: null } }],
+      enter: [
+        {
+          id: 'p2',
+          kind: 'player',
+          x: 10,
+          y: 10,
+          name: 'Ana',
+          look: { weapon: null, shield: null, doing: null },
+        },
+      ],
       move: [],
       leave: [],
     });
@@ -197,7 +208,14 @@ describe('game', () => {
     b.walk(3, 26, 10);
     run(4);
     expect(a.messages.slice(-4).flatMap((m) => (m.type === 'tick' ? m.enter : []))).toEqual([
-      { id: 'p2', kind: 'player', x: 26, y: 10, name: 'Ana', gear: { weapon: null, shield: null } },
+      {
+        id: 'p2',
+        kind: 'player',
+        x: 26,
+        y: 10,
+        name: 'Ana',
+        look: { weapon: null, shield: null, doing: null },
+      },
     ]);
   });
 
@@ -355,7 +373,7 @@ describe('things changing hands', () => {
     expect(a.last()).toMatchObject({ ack: 6 });
     a.act(2, { action: 'equip', slot: 0 });
     run();
-    expect(a.last()).toMatchObject({ ack: 2, gear: [{ id: 'p1', weapon: 'deck_knife', shield: null }] });
+    expect(a.last()).toMatchObject({ ack: 2, look: [{ id: 'p1', weapon: 'deck_knife', shield: null }] });
   });
 
   it('keeps in the world, until it is settled, whoever leaves in the middle of a change', async () => {
@@ -473,6 +491,40 @@ describe('things changing hands', () => {
     expect(writes[2]?.characters[0]?.ledger).toHaveLength(2);
     await writes[2]?.answer('written');
     expect(game.departed('1')).toBeNull();
+  });
+
+  it('shows a spent vein to whoever is there, comes later or connects again, until it is back', () => {
+    // Below every chance: 0.5 is enough to gather seaweed only from level 2 on.
+    const { join, run } = setup(() => 0.4);
+    const a = join('a', { position: { x: 44, y: 45 } });
+    a.act(1, { action: 'gather', target: 'weed' });
+    run();
+    expect(a.last()).toMatchObject({ you: { activity: { kind: 'gather', node: 'weed', waiting: false } } });
+    const b = join('b', { position: { x: 46, y: 45 } });
+    expect(b.last()).toMatchObject({ entities: [{ id: 'p1', look: { doing: 'fishing' } }, { id: 'p2' }] });
+    run(4);
+    const spent = { id: 'nweed', kind: 'spent', x: 45, y: 45, node: 'weed' };
+    expect(a.last()).toMatchObject({ enter: [spent], you: { skills: { fishing: 4 } } });
+    expect(b.last()).toMatchObject({ enter: [spent] });
+    expect(b.last()).not.toHaveProperty('you');
+    const late = join('c', { position: { x: 46, y: 46 } });
+    expect((late.last() as { entities: unknown[] }).entities).toContainEqual(spent);
+    run();
+    expect(b.last()).toMatchObject({ look: [{ id: 'p1', doing: null }] });
+    run(9);
+    expect(b.last()).toMatchObject({ leave: ['nweed'], look: [{ id: 'p1', doing: 'fishing' }] });
+  });
+
+  it('keeps the experience of someone who is back before the exit was written', () => {
+    const { game, join, run } = setup(() => 0.4);
+    const a = join('a', { position: { x: 44, y: 45 }, xp: { mining: 900 } });
+    a.act(1, { action: 'gather', target: 'weed' });
+    run(5);
+    a.leave();
+    const memory = game.departed('1');
+    expect(memory?.xp).toEqual({ mining: 900, fishing: 4 });
+    const back = join('b', { ...memory, characterId: '1' });
+    expect(back.last()).toMatchObject({ you: { skills: { mining: 900, fishing: 4 } } });
   });
 
   it('ends only when everyone is out and written down', async () => {

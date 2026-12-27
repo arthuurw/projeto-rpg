@@ -52,7 +52,7 @@ ar; sai com 1 e lista as diferenças se houver alguma.
 | Pasta               | O que tem                                                |
 | ------------------- | -------------------------------------------------------- |
 | `packages/protocol` | formato e versão das mensagens entre cliente e servidor  |
-| `packages/content`  | mapa, itens, lojas e textos, em JSON                     |
+| `packages/content`  | mapa, itens, lojas, recursos, receitas e textos, em JSON |
 | `packages/rules`    | regras do jogo, sem rede nem relógio                     |
 | `apps/server`       | processo do servidor: HTTP, WebSocket e o tick de 600 ms |
 | `apps/client`       | página do jogo                                           |
@@ -62,7 +62,9 @@ ar; sai com 1 e lista as diferenças se houver alguma.
 
 ## Jogar
 
-Clique no chão para andar, em algo caído para pegar e em um balcão para abrir o banco ou a loja. Na mochila,
+Clique no chão para andar, em algo caído para pegar e em um balcão para abrir o banco ou a loja. Um clique em um
+veio, cardume ou punhado de algas começa a coletar, e segue sozinho até você andar ou a mochila encher; na bigorna e
+no forno, escolha o que fazer. A aba Habilidades mostra os níveis. Na mochila,
 o clique faz o óbvio (vestir, depositar, vender) e o botão direito mostra o resto, como largar; arraste para
 trocar de lugar. Gire a câmera com as setas ou arrastando com o botão do meio; aproxime com a roda.
 Com `?debug` no endereço, a página mostra quadros por segundo, chamadas de desenho e triângulos.

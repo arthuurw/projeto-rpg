@@ -37,13 +37,17 @@ export const mapSchema = z.strictObject({
     .array(
       z.strictObject({
         id: z.string(),
-        kind: z.enum(['bank', 'shop']),
+        kind: z.enum(['bank', 'shop', 'forge', 'stove']),
         x: z.int(),
         y: z.int(),
         /** Degrees; 0 faces south. */
         rotation: z.number(),
       }),
     )
+    .default([]),
+  /** Veins and shoals; the tile is blocked, and one works from beside it. */
+  nodes: z
+    .array(z.strictObject({ id: z.string(), resource: z.string(), x: z.int(), y: z.int() }))
     .default([]),
   /** `size` is the area the object blocks, from its north-west tile; `[0, 0]` blocks nothing. */
   objects: z.array(
@@ -61,6 +65,7 @@ export const mapSchema = z.strictObject({
 export type MapData = z.input<typeof mapSchema>;
 export type MapObject = MapData['objects'][number];
 export type Region = MapData['regions'][number];
+export type ResourceNode = z.infer<typeof mapSchema>['nodes'][number];
 export type Station = z.infer<typeof mapSchema>['stations'][number];
 
 export interface Tile {
@@ -74,6 +79,7 @@ export interface WorldMap {
   readonly spawn: Tile;
   readonly objects: readonly MapObject[];
   readonly stations: readonly Station[];
+  readonly nodes: readonly ResourceNode[];
   contains(x: number, y: number): boolean;
   /** False outside the map. */
   isWalkable(x: number, y: number): boolean;
@@ -118,6 +124,12 @@ export function buildMap(data: MapData): WorldMap {
     walkable[y * size + x] = 0;
   }
 
+  const nodes = data.nodes ?? [];
+  for (const { id, x, y } of nodes) {
+    if (!contains(x, y)) throw new Error(`node ${id} is outside the map`);
+    walkable[y * size + x] = 0;
+  }
+
   function indexOf(x: number, y: number): number {
     if (!contains(x, y)) throw new RangeError(`tile ${x},${y} is outside the map`);
     return y * size + x;
@@ -128,6 +140,7 @@ export function buildMap(data: MapData): WorldMap {
     spawn: data.spawn,
     objects: data.objects,
     stations,
+    nodes,
     contains,
     isWalkable: (x, y) => contains(x, y) && walkable[y * size + x] === 1,
     terrainAt: (x, y) => terrains[indexOf(x, y)] as Terrain,
