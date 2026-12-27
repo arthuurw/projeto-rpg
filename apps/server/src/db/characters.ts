@@ -126,12 +126,17 @@ export function loadCharacter(accountId: string): Job<LoadedCharacter | null> {
         'SELECT skill, xp FROM character_skill WHERE character_id = $1',
         [row.id],
       );
+      const quests = await client.query<{ quest: string; step: string; count: number }>(
+        'SELECT quest, step, count FROM quest_progress WHERE character_id = $1',
+        [row.id],
+      );
       return {
         id: row.id,
         name: row.name,
         position: row.x === null || row.y === null ? null : { x: row.x, y: row.y },
         stacks: rows.map((stack) => ({ ...stack, quantity: Number(stack.quantity) })),
         xp: Object.fromEntries(skills.rows.map(({ skill, xp }) => [skill, Number(xp)])),
+        quests: Object.fromEntries(quests.rows.map(({ quest, ...progress }) => [quest, progress])),
         health: row.health,
         style: STYLES.find((style) => style === row.combat_style) ?? 'attack',
         version: Number(row.version),
@@ -162,6 +167,7 @@ export function writeCharacters(request: WriteRequest, { versions, recorded }: W
         await client.query('DELETE FROM item_stack WHERE character_id = $1', [characterId]);
         await insertStacks(client, characterId, snapshot.stacks);
         await writeSkills(client, characterId, snapshot.xp);
+        await writeQuests(client, characterId, snapshot.quests);
         const missing = ledger.filter((line) => !recorded.has(line));
         await insertLedger(client, randomUUID(), missing);
       }
@@ -230,6 +236,22 @@ async function writeSkills(client: pg.ClientBase, characterId: string, xp: Exper
      SELECT $1, * FROM unnest($2::text[], $3::bigint[])
      ON CONFLICT (character_id, skill) DO UPDATE SET xp = excluded.xp`,
     [characterId, skills, skills.map((skill) => xp[skill])],
+  );
+}
+
+async function writeQuests(client: pg.ClientBase, characterId: string, quests: Snapshot['quests']) {
+  const all = Object.entries(quests);
+  if (all.length === 0) return;
+  await client.query(
+    `INSERT INTO quest_progress (character_id, quest, step, count)
+     SELECT $1, * FROM unnest($2::text[], $3::text[], $4::integer[])
+     ON CONFLICT (character_id, quest) DO UPDATE SET step = excluded.step, count = excluded.count`,
+    [
+      characterId,
+      all.map(([quest]) => quest),
+      all.map(([, { step }]) => step),
+      all.map(([, { count }]) => count),
+    ],
   );
 }
 

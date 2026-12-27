@@ -1,5 +1,12 @@
 import { items, recipes, resources, type Skill, worldMap } from '@rpg/content';
-import { type Action, combatLevel, levelOf, maxHealth, obstacleToProduce } from '../src/index.ts';
+import {
+  type Action,
+  combatLevel,
+  levelOf,
+  maxHealth,
+  obstacleToProduce,
+  STARTER_KIT,
+} from '../src/index.ts';
 import { Arena } from './arena.ts';
 
 const METALS = [
@@ -220,4 +227,87 @@ export function fighterProgress(random: () => number, goal = 30, limitHours = 40
       (['attack', 'defence', 'vitality'] as const).map((skill) => [skill, level(skill)]),
     ),
   };
+}
+
+/**
+ * Someone new who does what the journal says and nothing else, on the real map: the whole first quest,
+ * selling only what is left over from it.
+ */
+export function newcomerQuest(random: () => number, kit = STARTER_KIT) {
+  const arena = new Arena(worldMap);
+  arena.random = random;
+  const ana = arena.add('ana', undefined, [...kit]);
+  let deaths = 0;
+  const tick = (action?: Action): string | null => {
+    const { rejections } = arena.tick(action ? { ana: action } : {});
+    arena.settle();
+    return rejections.find(({ player }) => player === 'ana')?.reason ?? null;
+  };
+  const goTo = (action: Action) => {
+    tick(action);
+    while (ana.path.length > 0 || ana.goal) tick();
+  };
+  const slotOf = (item: string) => ana.inventory.slots.findIndex((stack) => stack?.item === item);
+  const holds = (item: string) => ana.inventory.slots.filter((stack) => stack?.item === item).length;
+  const must = (reason: string | null) => {
+    if (reason) throw new Error(`${reason} at ${JSON.stringify(ana.quests)} after ${arena.world.now} ticks`);
+  };
+  const visit = (target: string, action: Action) => {
+    goTo({ action: 'use', target });
+    must(tick(action));
+  };
+  const quest = { action: 'quest', quest: 'last_lamp' } as const;
+  const gather = (resource: string, item: string, wanted: number) => {
+    const node = worldMap.nodes.find((candidate) => candidate.resource === resource);
+    goTo({ action: 'gather', target: node?.id ?? '' });
+    while (holds(item) < wanted) tick();
+  };
+  const produce = (station: string, recipe: string, quantity: number) => {
+    visit(station, { action: 'produce', recipe, quantity });
+    while (ana.activity) tick();
+  };
+
+  /** Without the money for it, seaweed takes no tool and the store buys it. */
+  const buy = (item: string) => {
+    const coins = () => ana.inventory.slots.find((stack) => stack?.item === 'coin')?.quantity ?? 0;
+    while (coins() < (items[item]?.value ?? 0)) {
+      gather('seaweed_bed', 'seaweed', 14);
+      visit('general_store', { action: 'sell', slot: slotOf('seaweed'), quantity: 28 });
+    }
+    visit('general_store', { action: 'buy', item, quantity: 1 });
+  };
+
+  visit('quiteria', quest);
+  buy('pickaxe');
+  buy('hammer');
+  gather('copper_vein', 'copper_ore', 4);
+  produce('forge', 'copper_bar', 2);
+  produce('forge', 'lantern', 1);
+  visit('quiteria', quest);
+
+  buy('fishing_line');
+  while (slotOf('cooked_sardine') === -1) {
+    gather('sardine_shoal', 'raw_sardine', 4);
+    produce('stove', 'cooked_sardine', 4);
+  }
+  visit('quiteria', quest);
+
+  const knife = slotOf('deck_knife');
+  if (knife !== -1) must(tick({ action: 'equip', slot: knife }));
+  while ((ana.quests.last_lamp?.count ?? 0) < 3) {
+    if (ana.health === 0) {
+      deaths += 1;
+      while (ana.health === 0) tick();
+    }
+    const food = ana.inventory.slots.findIndex((stack) => items[stack?.item ?? '']?.heals);
+    if (ana.health <= 4 && food !== -1) tick({ action: 'eat', slot: food });
+    const [near] = [...arena.world.monsters.values()]
+      .filter(({ kind, returnsAt }) => kind === 'drowned_deckhand' && returnsAt === null)
+      .sort((a, b) => Math.hypot(a.x - ana.x, a.y - ana.y) - Math.hypot(b.x - ana.x, b.y - ana.y));
+    if (near && Math.hypot(near.x - ana.x, near.y - ana.y) > 14) goTo({ action: 'walk', target: near.home });
+    else if (near && ana.fight?.target !== near.id) tick({ action: 'attack', target: near.id });
+    else tick();
+  }
+  visit('quiteria', quest);
+  return { minutes: (arena.world.now * 0.6) / 60, deaths, player: ana };
 }

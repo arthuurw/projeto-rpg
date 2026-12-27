@@ -1,6 +1,6 @@
 import { type Browser, type BrowserContext, expect, type Page, test } from '@playwright/test';
 import { type Game, startGame } from '../tools/game-server.ts';
-import { enterAsNewcomer } from './helpers.ts';
+import { atRest, enterAsNewcomer } from './helpers.ts';
 
 let game: Game;
 let contexts: BrowserContext[] = [];
@@ -38,9 +38,12 @@ async function clickTile(page: Page, tile: { x: number; y: number }) {
 async function clickNamed(page: Page, name: string, below: number) {
   const label = page.locator('#names').getByText(name).first();
   await expect(label).toBeVisible({ timeout: 10_000 });
-  const box = await label.boundingBox();
-  if (!box) throw new Error(`${name} is not on screen`);
-  await page.mouse.click(box.x + box.width / 2, box.y + box.height + below);
+  const at = await atRest(page, async () => {
+    const box = await label.boundingBox();
+    if (!box) throw new Error(`${name} is not on screen`);
+    return { x: Math.round(box.x + box.width / 2), y: Math.round(box.y + box.height) };
+  });
+  await page.mouse.click(at.x, at.y + below);
 }
 
 test('wears a knife, and drops coins that only show up for others later', async ({ browser }) => {

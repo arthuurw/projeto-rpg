@@ -11,7 +11,7 @@ import {
   type TickResult,
 } from '../src/index.ts';
 
-/** `#` is blocked, `B` a bank, `G` a shop, `F` a forge, `O` an oven, `M` copper, `I` iron, `W` sardines, `d`, `s` and `b` the drowned, from weak to strong; other letters mark tiles the test talks about, `S` the spawn. */
+/** `#` is blocked, `B` a bank, `G` a shop, `F` a forge, `O` an oven, `Q` who gives the quest, `M` copper, `I` iron, `W` sardines, `d`, `s` and `b` the drowned, from weak to strong; other letters mark tiles the test talks about, `S` the spawn. */
 export function sketch(...rows: string[]) {
   const size = rows.length;
   const marks: Record<string, Tile> = {};
@@ -29,6 +29,7 @@ export function sketch(...rows: string[]) {
       if (monster) spawns.push({ id: `${char}${x}`, monster, x, y });
       if (char === 'F') stations.push({ id: 'forge', kind: 'forge', x, y, rotation: 0 });
       if (char === 'O') stations.push({ id: 'stove', kind: 'stove', x, y, rotation: 0 });
+      if (char === 'Q') stations.push({ id: 'quiteria', kind: 'giver', x, y, rotation: 0 });
       if (char === 'B') stations.push({ id: 'bank', kind: 'bank', x, y, rotation: 0 });
       if (char === 'G') stations.push({ id: 'general_store', kind: 'shop', x, y, rotation: 0 });
     });
@@ -78,7 +79,11 @@ export class Arena {
   }
 
   add(id: string, at: Tile = this.world.map.spawn, stacks: OwnedStack[] = [], xp: Experience = {}): Player {
-    return addPlayer(this.world, { id, name: id }, { ...at, stacks, xp, health: null, style: 'attack' });
+    return addPlayer(
+      this.world,
+      { id, name: id },
+      { ...at, stacks, xp, health: null, style: 'attack', quests: {} },
+    );
   }
 
   /** Runs one tick with the given orders. */

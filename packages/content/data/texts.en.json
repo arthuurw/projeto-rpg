@@ -62,5 +62,18 @@
   "resource.seaweed_bed": "Stranded seaweed",
   "monster.drowned_deckhand": "Drowned Deckhand",
   "monster.drowned_sailor": "Drowned Sailor",
-  "monster.drowned_bosun": "Drowned Bosun"
+  "monster.drowned_bosun": "Drowned Bosun",
+  "item.lantern": "Copper lantern",
+  "item.keeper_hood": "Lightkeeper's Hood",
+  "station.quiteria": "Quitéria, the lightkeeper",
+  "quest.last_lamp": "The Last Lamp",
+  "quest.last_lamp.offer": "Did the light bring you here too? That was the last strong night the lighthouse had. Now the flame hardly clears the window, and boats no longer find the harbour. I came down to the village because I cannot manage alone. Will you help me keep the last lamp burning?",
+  "quest.last_lamp.lantern": "If the great flame fails, I want a small one ready to take its place. I need a copper lantern, forged by hands in a hurry to see it lit. The mine is up the hillside, to the northeast; the anvil is right here in the plaza.",
+  "quest.last_lamp.lantern.journal": "Forge a copper lantern. Buy a pickaxe and a hammer at the Wharf Store. Take 4 copper ores from the Hillside Mine, to the northeast. At the anvil in the plaza make 2 bars and, with them, the lantern. Take it to Quitéria.",
+  "quest.last_lamp.meal": "It lights at the first try. I will keep it by the stairs. Now, do not laugh: I have had nothing warm to eat for two days. Would you bring me a roast sardine? Here are ten vintems for the fishing line.",
+  "quest.last_lamp.meal.journal": "Take Quitéria a roast sardine. Buy a fishing line at the Wharf Store. Catch sardines at the Old Wharf, to the west, and roast them in the tavern oven. Some will burn: catch more than one.",
+  "quest.last_lamp.courage": "Now that is supper. What is left is what keeps me awake. The sailors the sea took are climbing up through the mire, drawn by the weak light. Go there and show them that the lighthouse still has someone to stand for it. Three deckhands will do. Take food.",
+  "quest.last_lamp.courage.journal": "Defeat 3 Drowned Deckhands in the Castaways' Mire, to the east, and return to Quitéria. Wear what you have and take food: click it to recover health.",
+  "quest.last_lamp.done": "From up there I could see you in the mire, with the lantern lit here beside me. As long as there are people like you in the village, the last lamp is not the last. The hood was mine, for windy nights. Now it is yours.",
+  "quest.last_lamp.done.journal": "Complete. Quitéria's lamp is still burning."
 }

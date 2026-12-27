@@ -1,8 +1,19 @@
-import { COIN, EQUIPMENT_SLOTS, items, recipes, type Skill, shops, worldMap } from '@rpg/content';
+import {
+  COIN,
+  EQUIPMENT_SLOTS,
+  items,
+  QUEST_DONE,
+  quests,
+  recipes,
+  type Skill,
+  shops,
+  worldMap,
+} from '@rpg/content';
 import { type Held, REPORT_REASONS, type ReportReason } from '@rpg/protocol';
 import { INVENTORY_SIZE, levelAt, STYLES } from '@rpg/rules';
 import type { TextKey } from './i18n.ts';
 import { iconOf } from './icons.ts';
+import { isKnownStep, isStepDone, journal } from './journal.ts';
 import type { Order, Orders } from './orders.ts';
 import { countOf, describeActivity, skillRows } from './skills-panel.ts';
 import { openTrade } from './trade-window.ts';
@@ -69,6 +80,7 @@ export class Panels {
     this.drawEquipment();
     this.drawCounter();
     this.drawSkills();
+    this.drawJournal();
     this.drawActivity();
     this.drawCondition();
     this.drawGraves();
@@ -81,8 +93,10 @@ export class Panels {
     const tabs = [
       { tab: byId('inventory-tab'), panel: byId('belongings'), name: text('inventory') },
       { tab: byId('skills-tab'), panel: byId('skills'), name: text('skills') },
+      { tab: byId('journal-tab'), panel: byId('journal'), name: text('journal') },
     ];
     byId('skills').ariaLabel = text('skills');
+    byId('journal').ariaLabel = text('journal');
     for (const { tab, name } of tabs) {
       tab.textContent = name;
       tab.onclick = () => {
@@ -170,6 +184,31 @@ export class Panels {
         bar.ariaLabel = `${name}: ${hint}`;
         row.append(create('span', name), create('strong', String(level)), bar);
         return row;
+      }),
+    );
+  }
+
+  private drawJournal(): void {
+    const { state, text, contentText } = this.options;
+    const entries = journal(state, text, contentText);
+    if (entries.length === 0) {
+      update(byId('journal'), [create('p', text('journal.empty'))]);
+      return;
+    }
+    update(
+      byId('journal'),
+      entries.map(({ title, instruction, needs, hint, done }) => {
+        const entry = create('article');
+        entry.className = done ? 'done' : '';
+        const list = create('ul');
+        for (const { label, met } of needs) {
+          const line = create('li', `${met ? '✓' : '○'} ${label}`);
+          line.className = met ? 'met' : 'missing';
+          list.append(line);
+        }
+        entry.append(create('h3', title), create('p', instruction), list);
+        if (hint) entry.append(create('p', hint));
+        return entry;
       }),
     );
   }
@@ -297,11 +336,15 @@ export class Panels {
     );
     const goods = byId('goods');
     goods.className = counter.kind;
-    if (counter.kind === 'bank') update(goods, this.stored());
+    byId('amounts').hidden = counter.kind === 'giver';
+    if (counter.kind === 'giver') update(goods, this.conversation(counter.id));
+    else if (counter.kind === 'bank') update(goods, this.stored());
     else if (counter.kind === 'shop') update(goods, this.offered(counter.id));
     else update(goods, this.makeable(counter.kind));
-    const hint = counter.kind === 'bank' || counter.kind === 'shop' ? counter.kind : 'make';
-    byId('counter-hint').textContent = text(`hint.${hint}`);
+    const hint = ({ bank: 'hint.bank', shop: 'hint.shop', giver: null } as Record<string, TextKey | null>)[
+      counter.kind
+    ];
+    byId('counter-hint').textContent = hint === null ? '' : text(hint ?? 'hint.make');
   }
 
   private stored(): HTMLElement[] {
@@ -330,6 +373,26 @@ export class Panels {
       row.append(button, create('span', this.options.contentText(`item.${item}`)), tag);
       return row;
     });
+  }
+
+  /** What whoever stands there has to say at this point, and the answer to give. */
+  private conversation(giver: string): HTMLElement[] {
+    const { state, orders, text, contentText } = this.options;
+    return Object.entries(quests)
+      .filter(([, quest]) => quest.giver === giver)
+      .flatMap(([id]) => {
+        const progress = state.quests.find(({ quest }) => quest === id);
+        const title = create('h3', contentText(`quest.${id}`));
+        if (!isKnownStep(id, state)) return [title, create('p', text('journal.unknown_step'))];
+        const speech = create('p', contentText(`quest.${id}.${progress?.step ?? 'offer'}`));
+        if (progress?.step === QUEST_DONE) return [title, speech];
+        const answer = create('button', text(progress ? 'quest.hand_over' : 'quest.accept'));
+        answer.type = 'button';
+        answer.className = 'answer';
+        answer.disabled = progress !== undefined && !isStepDone(id, state);
+        answer.onclick = () => orders.queue({ action: 'quest', quest: id });
+        return [title, speech, answer];
+      });
   }
 
   private makeable(station: string): HTMLElement[] {

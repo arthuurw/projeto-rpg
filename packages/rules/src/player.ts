@@ -2,6 +2,7 @@ import { COIN, EQUIPMENT_SLOTS, items, type Tile } from '@rpg/content';
 import { maxHealth, type Style } from './combat.ts';
 import { add, type Container, createContainer, outcome, type Stack } from './container.ts';
 import type { Exchange, ExchangeEnd } from './exchange.ts';
+import { copyProgress, type QuestProgress } from './quest.ts';
 import type { Experience } from './skills.ts';
 
 export const INVENTORY_SIZE = 28;
@@ -42,7 +43,8 @@ export interface LedgerLine extends Stack {
     | 'death'
     | 'reclaim'
     | 'grave_expired'
-    | 'trade';
+    | 'trade'
+    | 'quest';
   from: Owner;
   fromId: string | null;
   to: Owner;
@@ -87,7 +89,8 @@ export type PrivatePart =
   | 'style'
   | 'graves'
   | 'trade'
-  | 'asked';
+  | 'asked'
+  | 'quests';
 
 export interface Player extends Tile {
   readonly id: string;
@@ -101,6 +104,8 @@ export interface Player extends Tile {
   readonly xp: Experience;
   /** At zero the player is dead, and stays out of everything until that is written down. */
   health: number;
+  /** By id, those the player has accepted. */
+  readonly quests: Record<string, QuestProgress>;
   /** What fighting trains. */
   style: Style;
   fight: { target: string; seq: number } | null;
@@ -145,11 +150,12 @@ export interface Snapshot extends Tile {
   /** `null` for whole; 0 for a death still to be seen to. */
   health: number | null;
   style: Style;
+  quests: Record<string, QuestProgress>;
 }
 
 export function createPlayer(
   { id, name }: Pick<Player, 'id' | 'name'>,
-  { x, y, stacks, xp, health, style }: Snapshot,
+  { x, y, stacks, xp, health, style, quests }: Snapshot,
 ): Player {
   const player: Player = {
     id,
@@ -164,6 +170,7 @@ export function createPlayer(
     xp: { ...xp },
     health: Math.min(maxHealth(xp), health ?? Number.POSITIVE_INFINITY),
     style,
+    quests: copyProgress(quests),
     fight: null,
     attackAt: 0,
     combatUntil: 0,
@@ -210,5 +217,5 @@ export function snapshotOf(player: Player): Snapshot {
   const { x, y } = player.rebirth ?? player;
   const xp = { ...player.xp };
   const health = player.rebirth ? maxHealth(xp) : player.health;
-  return { x, y, stacks, xp, health, style: player.style };
+  return { x, y, stacks, xp, health, style: player.style, quests: copyProgress(player.quests) };
 }

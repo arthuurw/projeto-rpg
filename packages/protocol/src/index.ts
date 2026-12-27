@@ -5,7 +5,7 @@ import { z } from 'zod';
 z.config({ jitless: true });
 
 /** Bumped whenever a client built before the change could no longer play. */
-export const PROTOCOL_VERSION = 7;
+export const PROTOCOL_VERSION = 8;
 
 /** Longest thing one can say, in characters. */
 export const MAX_SPEECH_LENGTH = 120;
@@ -74,6 +74,8 @@ const intentSchema = z.discriminatedUnion('action', [
   intent('reopen_trade', {}),
   /** Leaves a trade, or turns down a request. */
   intent('cancel_trade', {}),
+  /** In front of whoever gives it: accepts the quest, or ends the step under way. */
+  intent('quest', { quest: id }),
   /** At the forge or the oven whose window is open. */
   intent('produce', { recipe: id, quantity }),
   intent('deposit', { slot: space, quantity }),
@@ -203,6 +205,8 @@ const privateSchema = z.object({
   style: z.string().optional(),
   /** What the player left where they died, wherever it is. */
   graves: z.array(graveSchema).optional(),
+  /** The quests the player has accepted; a step that is over is `done`. */
+  quests: z.array(z.object({ quest: z.string(), step: z.string(), count })).optional(),
   /** The trade under way, or how the last one ended. */
   trade: tradeSchema.optional(),
   /** Who is waiting for the player to accept a trade. */
@@ -240,6 +244,8 @@ const rejectionReasonSchema = z.enum([
   'offer_closed',
   /** Not a refusal: the other was asked. */
   'trade_asked',
+  /** What was asked for in the quest is still missing. */
+  'not_yet',
   /** Silenced by whoever runs the server, until `until`. */
   'muted',
   'too_fast',
