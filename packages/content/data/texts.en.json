@@ -59,5 +59,8 @@
   "skill.defence": "Defence",
   "skill.vitality": "Vitality",
   "item.seaweed": "Seaweed",
-  "resource.seaweed_bed": "Stranded seaweed"
+  "resource.seaweed_bed": "Stranded seaweed",
+  "monster.drowned_deckhand": "Drowned Deckhand",
+  "monster.drowned_sailor": "Drowned Sailor",
+  "monster.drowned_bosun": "Drowned Bosun"
 }

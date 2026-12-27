@@ -1,6 +1,15 @@
 import { COIN, items, shops } from '@rpg/content';
 import { expect, it } from 'vitest';
-import { type Action, type LedgerLine, type Player, type Snapshot, snapshotOf } from '../src/index.ts';
+import {
+  type Action,
+  type Change,
+  type LedgerLine,
+  outcome,
+  type Player,
+  type Snapshot,
+  type Stack,
+  snapshotOf,
+} from '../src/index.ts';
 import { Arena, carrying, sketch } from './arena.ts';
 
 /** Repeatable numbers in [0, 1), so that a failure can be run again. */
@@ -19,41 +28,56 @@ const count = (totals: Totals, item: string, quantity: number) => {
   totals[item] = (totals[item] ?? 0) + quantity;
 };
 
-/** What the database would hold: the last whole character written, and every line of the ledger. */
+/** What the database would hold: the last whole character and grave written, and every line of the ledger. */
 class Records {
   readonly characters = new Map<string, Snapshot>();
+  readonly graves = new Map<string, Stack[]>();
   readonly ledger: LedgerLine[] = [];
 
-  write(player: Player, lines: readonly LedgerLine[]): void {
+  write(player: Player, lines: readonly LedgerLine[] = []): void {
     this.characters.set(player.id, snapshotOf(player));
     this.ledger.push(...player.ledger.splice(0), ...lines);
   }
 
-  /** For each character, what is left of what came in after what went out. */
+  writeChange({ players, grave, ledger }: Change): void {
+    for (const player of players) this.write(player);
+    if (grave)
+      this.graves.set(
+        grave.id,
+        outcome(grave.contents).flatMap((stack) => stack ?? []),
+      );
+    this.ledger.push(...ledger);
+  }
+
+  /** For each character and grave, what is left of what came in after what went out. */
   check(): void {
-    for (const [id, { stacks }] of this.characters) {
-      const held: Totals = {};
-      for (const { item, quantity } of stacks) count(held, item, quantity);
-      const balance: Totals = {};
-      for (const { item, quantity, from, fromId, to, toId } of this.ledger) {
-        if (to === 'character' && toId === id) count(balance, item, quantity);
-        if (from === 'character' && fromId === id) count(balance, item, -quantity);
-      }
-      const left = Object.fromEntries(Object.entries(balance).filter(([, quantity]) => quantity !== 0));
-      expect(left).toEqual(held);
-    }
+    for (const [id, { stacks }] of this.characters) this.checkOwner('character', id, stacks);
+    for (const [id, stacks] of this.graves) this.checkOwner('grave', id, stacks);
     const origins = this.ledger.flatMap(({ reason, origin }) => (reason === 'pick_up' ? [origin] : []));
     expect(new Set(origins).size).toBe(origins.length);
   }
+
+  private checkOwner(kind: LedgerLine['from'], id: string, stacks: readonly Stack[]): void {
+    const held: Totals = {};
+    for (const { item, quantity } of stacks) count(held, item, quantity);
+    const balance: Totals = {};
+    for (const { item, quantity, from, fromId, to, toId } of this.ledger) {
+      if (to === kind && toId === id) count(balance, item, quantity);
+      if (from === kind && fromId === id) count(balance, item, -quantity);
+    }
+    const left = Object.fromEntries(Object.entries(balance).filter(([, quantity]) => quantity !== 0));
+    expect(left).toEqual(held);
+  }
 }
 
+const seen = new Set<string>();
 it.each(Array.from({ length: 40 }, (_, seed) => seed))(
   'nothing appears or vanishes off the books (seed %i)',
   (seed) => {
     const random = randomFrom(seed);
     const pick = <T>(list: readonly T[]): T => list[Math.floor(random() * list.length)] as T;
     const below = (limit: number) => Math.floor(random() * limit);
-    const { map } = sketch('SB....', '.G.M..', '......', 'F..O..', '......', '...W..');
+    const { map } = sketch('SB....', '.G.M..', '......', 'F..O..', '......', 's..W.d');
     const arena = new Arena(map);
     arena.random = random;
     const records = new Records();
@@ -105,6 +129,11 @@ it.each(Array.from({ length: 40 }, (_, seed) => seed))(
         () => ({ action: 'gather', target: pick(['copper_vein_3', 'sardine_shoal_3']) }),
         () => ({ action: 'gather', target: pick(['copper_vein_3', 'sardine_shoal_3']) }),
         () => ({ action: 'use', target: pick(['forge', 'stove']) }),
+        () => ({ action: 'attack', target: pick([...arena.world.monsters.keys()]) }),
+        () => ({ action: 'attack', target: pick([...arena.world.monsters.keys()]) }),
+        () => ({ action: 'eat', slot: below(8) }),
+        () => ({ action: 'open_grave', target: pick([...arena.world.graves.keys(), 'none']) }),
+        () => ({ action: 'open_grave', target: pick([...arena.world.graves.keys(), 'none']) }),
         () => ({
           action: 'produce',
           recipe: pick(['copper_bar', 'copper_sword', 'cooked_sardine']),
@@ -118,13 +147,15 @@ it.each(Array.from({ length: 40 }, (_, seed) => seed))(
       for (const change of arena.tick(orders).changes) {
         // One in five is never written down; the others at once, though the game hears of it later.
         const written = random() < 0.8;
-        if (written) for (const player of change.players) records.write(player, change.ledger);
+        if (written) records.writeChange(change);
         Object.assign(change, { written });
       }
       if (random() < 0.5) {
         for (const change of arena.pending.splice(0)) arena.settleOne(change, Reflect.get(change, 'written'));
       }
-      for (const player of players) if (!player.change && random() < 0.05) records.write(player, []);
+      for (const player of players) if (!player.change && random() < 0.05) records.write(player);
+      // Few would last long enough to run out by themselves.
+      for (const grave of arena.world.graves.values()) if (random() < 0.01) grave.expiresAt = 0;
       records.check();
       for (const { inventory, equipment, bank } of players) {
         for (const { slots } of [inventory, equipment, bank]) {
@@ -132,7 +163,24 @@ it.each(Array.from({ length: 40 }, (_, seed) => seed))(
         }
       }
     }
-    expect(records.ledger.some(({ reason }) => reason === 'gather')).toBe(true);
+    for (const { reason } of records.ledger) seen.add(reason);
     expect(Object.keys(items)).toContain(COIN);
   },
 );
+
+it('went through every way things have of changing hands', () => {
+  expect([...seen].sort()).toEqual([
+    'buy',
+    'death',
+    'drop',
+    'eat',
+    'gather',
+    'grave_expired',
+    'loot',
+    'pick_up',
+    'produce',
+    'reclaim',
+    'sell',
+    'starter',
+  ]);
+});

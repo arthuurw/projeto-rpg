@@ -1,5 +1,29 @@
 import type { ResourceNode, Station, Tile, WorldMap } from '@rpg/content';
+import {
+  chase,
+  eat,
+  type Hit,
+  isDead,
+  kindOf,
+  type Monster,
+  moveMonsters,
+  recover,
+  type Style,
+  spawnMonsters,
+  startFight,
+  strikeAll,
+} from './combat.ts';
 import { available, expect, hasRoom, isLocked, type Stack, settle } from './container.ts';
+import {
+  buryTheDead,
+  delayDeath,
+  expireGraves,
+  type Grave,
+  leaveLoot,
+  openGrave,
+  revive,
+  settleGrave,
+} from './death.ts';
 import { createPathfinder, type FindPath } from './pathfinding.ts';
 import { createPlayer, type LedgerLine, PLACES, type Player, type Snapshot } from './player.ts';
 import { applyOwnAction, type OwnAction } from './trade.ts';
@@ -27,6 +51,8 @@ export interface World {
   readonly map: WorldMap;
   readonly players: Map<string, Player>;
   readonly ground: Map<string, GroundItem>;
+  readonly monsters: Map<string, Monster>;
+  readonly graves: Map<string, Grave>;
   /** Tick at which each spent vein comes back. */
   readonly spent: Map<string, number>;
   readonly findPath: FindPath;
@@ -43,6 +69,10 @@ export type Action =
   | { action: 'close' }
   | { action: 'gather'; target: string }
   | { action: 'produce'; recipe: string; quantity: number }
+  | { action: 'attack'; target: string }
+  | { action: 'style'; style: Style }
+  | { action: 'eat'; slot: number }
+  | { action: 'open_grave'; target: string }
   | OwnAction;
 
 export const REJECTION_REASONS = [
@@ -63,6 +93,11 @@ export const REJECTION_REASONS = [
   'level_too_low',
   'no_tool',
   'no_materials',
+  /** Somebody else is fighting it. */
+  'in_combat',
+  'dead',
+  'not_hurt',
+  'cannot_eat',
   /** Not a refusal: what was in the oven went wrong. */
   'burnt',
   /** It could not be written down; everything is back where it was. */
@@ -78,12 +113,14 @@ export interface Change {
   readonly id: string;
   readonly players: readonly Player[];
   readonly ledger: readonly LedgerLine[];
-  /** The intent that asked for it. */
-  readonly seq: number;
+  /** The intent that asked for it; `null` for what nobody asked for. */
+  readonly seq: number | null;
   /** Appears on the ground if it succeeds. */
   readonly drops: Omit<GroundItem, 'publicAt' | 'expiresAt'> | null;
   /** Goes back to the ground if it fails. */
   readonly picked: GroundItem | null;
+  /** Made, emptied or taken away by this. */
+  readonly grave: Grave | null;
 }
 
 export interface Rejection {
@@ -111,6 +148,7 @@ export interface TickResult {
   changes: Change[];
   /** Players whose action has to wait for the change they are in; to be asked again next tick. */
   postponed: Set<string>;
+  hits: Hit[];
 }
 
 export function createWorld(map: WorldMap): World {
@@ -118,6 +156,8 @@ export function createWorld(map: WorldMap): World {
     map,
     players: new Map(),
     ground: new Map(),
+    monsters: spawnMonsters({ map }),
+    graves: new Map(),
     spent: new Map(),
     findPath: createPathfinder(map),
     now: 0,
@@ -153,6 +193,7 @@ export function canSeeItem(world: World, viewer: Player, item: GroundItem): bool
 export function halt(player: Player): void {
   player.path = [];
   player.goal = null;
+  player.fight = null;
   stopWorking(player);
   closeWindow(player);
 }
@@ -162,7 +203,15 @@ export function runTick(world: World, { actions, random, newId, canChange }: Tic
   world.now += 1;
   for (const item of world.ground.values()) if (world.now >= item.expiresAt) world.ground.delete(item.id);
   for (const [node, returnsAt] of world.spent) if (world.now >= returnsAt) world.spent.delete(node);
-  const result: TickResult = { moves: new Map(), rejections: [], changes: [], postponed: new Set() };
+  recover(world);
+  const result: TickResult = {
+    moves: new Map(),
+    rejections: [],
+    changes: [],
+    postponed: new Set(),
+    hits: [],
+  };
+  const { changes } = result;
   // Drawn again each tick, so that being first is never anyone's lasting advantage.
   const order = shuffle([...world.players.values()], random);
   const refuse = (player: Player, seq: number, reason: RejectionReason) =>
@@ -171,6 +220,10 @@ export function runTick(world: World, { actions, random, newId, canChange }: Tic
   for (const player of order) {
     const action = actions.get(player.id);
     if (!action) continue;
+    if (isDead(player)) {
+      refuse(player, action.seq, 'dead');
+      continue;
+    }
     // Said at once when nothing can be written down: waiting for the change under way could take forever.
     if (action.action === 'drop' && player.change && canChange) {
       result.postponed.add(player.id);
@@ -179,13 +232,27 @@ export function runTick(world: World, { actions, random, newId, canChange }: Tic
     const reason = act(world, player, action, { newId, canChange, changes: result.changes });
     if (reason) refuse(player, action.seq, reason);
   }
-  for (const player of order) step(player, result.moves);
+  for (const player of order) {
+    chase(world, player);
+    step(player, result.moves);
+  }
+  moveMonsters(world, result.moves, random);
   for (const player of order) {
     if (!player.goal || !hasArrived(world, player)) continue;
     const { seq } = player.goal;
     const reason = arrive(world, player, { newId, canChange, changes: result.changes });
     if (reason) refuse(player, seq, reason);
   }
+  for (const { player, seq, reason } of strikeAll(world, order, random, result.hits))
+    refuse(player, seq, reason);
+  for (const monster of world.monsters.values()) {
+    if (monster.health > 0 || monster.returnsAt !== null) continue;
+    if (monster.target) leaveLoot(monster, monster.target, { newId, random, changes });
+    monster.returnsAt = world.now + kindOf(monster).respawnTicks;
+    monster.target = null;
+  }
+  buryTheDead(world, { newId, random, changes });
+  expireGraves(world, { newId, changes, canChange });
   for (const player of order) {
     const seq = player.activity?.seq ?? 0;
     const reason = work(world, player, random);
@@ -240,6 +307,29 @@ function act(
       player.goal = { kind: 'gather', target: node.id, seq: action.seq };
       return null;
     }
+    case 'attack': {
+      if (player.fight?.target === action.target) return null;
+      const refusal = startFight(world, player, action.target, action.seq);
+      if (refusal) return refusal;
+      const { fight } = player;
+      halt(player);
+      player.fight = fight;
+      return null;
+    }
+    case 'style':
+      player.style = action.style;
+      player.news.add('style');
+      return null;
+    case 'eat':
+      return eat(world, player, action.slot);
+    case 'open_grave': {
+      const grave = graveOf(world, player, action.target);
+      if (!grave) return 'not_there';
+      halt(player);
+      player.path = world.findPath(player, grave);
+      player.goal = { kind: 'open_grave', target: grave.id, seq: action.seq };
+      return null;
+    }
     case 'produce':
       return startProducing(world, player, action.recipe, action.quantity, action.seq);
     case 'close':
@@ -264,7 +354,7 @@ function step(player: Player, moves: TickResult['moves']): void {
 function hasArrived(world: World, player: Player): boolean {
   if (player.path.length === 0) return true;
   const { goal } = player;
-  if (!goal || goal.kind === 'pick_up') return false;
+  if (!goal || goal.kind === 'pick_up' || goal.kind === 'open_grave') return false;
   const place = goal.kind === 'use' ? stationOf(world, goal.target) : nodeOf(world, goal.target);
   return place !== null && isBeside(player, place);
 }
@@ -291,6 +381,13 @@ function arrive(world: World, player: Player, context: ChangeContext): Rejection
   }
   // One change at a time; the goal stays for the next tick, unless nothing can be written down.
   if (player.change && context.canChange) return null;
+  if (goal.kind === 'open_grave') {
+    const grave = graveOf(world, player, goal.target);
+    if (grave?.change && context.canChange) return null;
+    player.goal = null;
+    if (!grave || grave.x !== player.x || grave.y !== player.y) return 'not_there';
+    return context.canChange ? openGrave(player, grave, goal.seq, context) : 'busy';
+  }
   player.goal = null;
   const item = world.ground.get(goal.target);
   // Someone else was first, and the player sees it gone.
@@ -326,6 +423,7 @@ function drop(
     seq,
     drops: { ...stack, id: '', origin: id, owner: player.id, x: player.x, y: player.y },
     picked: null,
+    grave: null,
   });
   return null;
 }
@@ -358,6 +456,7 @@ function pickUp(
     seq,
     drops: null,
     picked: item,
+    grave: null,
   });
   return null;
 }
@@ -375,7 +474,15 @@ export function settleChange(world: World, change: Change, written: boolean): Re
   for (const player of change.players) {
     for (const place of PLACES) settle(player[place], written);
     player.change = null;
-    player.news.add('inventory');
+    player.news.add('inventory').add('equipment');
+    if (player.rebirth) {
+      if (written) revive(player);
+      else delayDeath(world, player);
+    }
+  }
+  if (change.grave) {
+    settle(change.grave.contents, written);
+    settleGrave(world, change.grave, written);
   }
   if (written && change.drops) {
     const id = `g${world.nextGroundId++}`;
@@ -391,8 +498,9 @@ export function settleChange(world: World, change: Change, written: boolean): Re
   if (!written && change.picked && world.now < change.picked.expiresAt) {
     world.ground.set(change.picked.id, change.picked);
   }
-  if (written) return [];
-  return change.players.map(({ id }) => ({ player: id, seq: change.seq, reason: 'not_saved' }));
+  const { seq } = change;
+  if (written || seq === null) return [];
+  return change.players.map(({ id }) => ({ player: id, seq, reason: 'not_saved' }));
 }
 
 function stationOf(world: World, id: string | null): Station | null {
@@ -403,8 +511,14 @@ function nodeOf(world: World, id: string): ResourceNode | null {
   return world.map.nodes.find((node) => node.id === id) ?? null;
 }
 
-function isBeside(player: Tile, station: Tile): boolean {
-  return Math.max(Math.abs(player.x - station.x), Math.abs(player.y - station.y)) <= 1;
+/** The same answer whether it does not exist or is someone else's. */
+function graveOf(world: World, player: Player, id: string): Grave | null {
+  const grave = world.graves.get(id);
+  return grave?.owner === player.id ? grave : null;
+}
+
+export function isBeside(a: Tile, b: Tile): boolean {
+  return Math.max(Math.abs(a.x - b.x), Math.abs(a.y - b.y)) <= 1;
 }
 
 function closeWindow(player: Player): void {

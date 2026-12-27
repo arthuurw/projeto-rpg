@@ -1,4 +1,5 @@
 import { COIN, EQUIPMENT_SLOTS, items, type Tile } from '@rpg/content';
+import { maxHealth, type Style } from './combat.ts';
 import { add, type Container, createContainer, outcome, type Stack } from './container.ts';
 import type { Experience } from './skills.ts';
 
@@ -23,11 +24,23 @@ export const STARTER_KIT: readonly OwnedStack[] = [
   { place: 'inventory', position: 4, item: COIN, quantity: 25 },
 ];
 
-export type Owner = 'character' | 'ground' | 'shop' | 'game';
+export type Owner = 'character' | 'ground' | 'shop' | 'game' | 'grave';
 
 /** One line of the record of value created, moved or destroyed (D8). */
 export interface LedgerLine extends Stack {
-  reason: 'starter' | 'drop' | 'pick_up' | 'buy' | 'sell' | 'gather' | 'produce';
+  reason:
+    | 'starter'
+    | 'drop'
+    | 'pick_up'
+    | 'buy'
+    | 'sell'
+    | 'gather'
+    | 'produce'
+    | 'loot'
+    | 'eat'
+    | 'death'
+    | 'reclaim'
+    | 'grave_expired';
   from: Owner;
   fromId: string | null;
   to: Owner;
@@ -37,7 +50,7 @@ export interface LedgerLine extends Stack {
 }
 
 /** Something to be done on arrival, asked for by the intent numbered `seq`. */
-export type Goal = { kind: 'pick_up' | 'use' | 'gather'; target: string; seq: number };
+export type Goal = { kind: 'pick_up' | 'use' | 'gather' | 'open_grave'; target: string; seq: number };
 
 /** What someone keeps doing, on their own, until it ends or they do something else. */
 export type Activity = {
@@ -57,7 +70,8 @@ export type Activity = {
 );
 
 /** Parts of a player that only they get to know. */
-export type PrivatePart = 'inventory' | 'equipment' | 'bank' | 'window' | 'skills' | 'activity';
+export type PrivatePart =
+  'inventory' | 'equipment' | 'bank' | 'window' | 'skills' | 'activity' | 'health' | 'style' | 'graves';
 
 export interface Player extends Tile {
   readonly id: string;
@@ -69,6 +83,23 @@ export interface Player extends Tile {
   /** First tick at which another try or unit may happen, whatever the player has asked for since. */
   readyAt: number;
   readonly xp: Experience;
+  /** At zero the player is dead, and stays out of everything until that is written down. */
+  health: number;
+  /** What fighting trains. */
+  style: Style;
+  fight: { target: string; seq: number } | null;
+  /** First tick at which another blow may be struck, whatever the player has asked for since. */
+  attackAt: number;
+  /** The fight is over at this tick unless there is another blow. */
+  combatUntil: number;
+  /** Nobody is playing: the character is only waiting for a fight to end. */
+  away: boolean;
+  /** Where a death on its way to be written down ends. */
+  rebirth: Tile | null;
+  /** Not before this tick, after a death could not be written down. */
+  retryDeathAt: number;
+  /** Has just appeared in town, without having walked there; for whoever tells the others to clear. */
+  reborn: boolean;
   readonly inventory: Container;
   readonly equipment: Container;
   readonly bank: Container;
@@ -88,11 +119,14 @@ export interface Player extends Tile {
 export interface Snapshot extends Tile {
   stacks: OwnedStack[];
   xp: Experience;
+  /** `null` for whole; 0 for a death still to be seen to. */
+  health: number | null;
+  style: Style;
 }
 
 export function createPlayer(
   { id, name }: Pick<Player, 'id' | 'name'>,
-  { x, y, stacks, xp }: Snapshot,
+  { x, y, stacks, xp, health, style }: Snapshot,
 ): Player {
   const player: Player = {
     id,
@@ -105,6 +139,15 @@ export function createPlayer(
     readyAt: 0,
     shelved: [],
     xp: { ...xp },
+    health: Math.min(maxHealth(xp), health ?? Number.POSITIVE_INFINITY),
+    style,
+    fight: null,
+    attackAt: 0,
+    combatUntil: 0,
+    away: false,
+    rebirth: null,
+    retryDeathAt: 0,
+    reborn: false,
     inventory: createContainer(INVENTORY_SIZE),
     equipment: createContainer(EQUIPMENT_SLOTS.length),
     bank: createContainer(BANK_SIZE, { stacksAll: true }),
@@ -137,5 +180,8 @@ export function snapshotOf(player: Player): Snapshot {
   player.shelved.forEach(({ item, quantity }, position) => {
     stacks.push({ place: 'shelved', position, item, quantity });
   });
-  return { x: player.x, y: player.y, stacks, xp: { ...player.xp } };
+  const { x, y } = player.rebirth ?? player;
+  const xp = { ...player.xp };
+  const health = player.rebirth ? maxHealth(xp) : player.health;
+  return { x, y, stacks, xp, health, style: player.style };
 }

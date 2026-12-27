@@ -1,5 +1,5 @@
-import { recipes, resources, type Skill, worldMap } from '@rpg/content';
-import { type Action, levelOf, obstacleToProduce } from '../src/index.ts';
+import { items, recipes, resources, type Skill, worldMap } from '@rpg/content';
+import { type Action, combatLevel, levelOf, maxHealth, obstacleToProduce } from '../src/index.ts';
 import { Arena } from './arena.ts';
 
 const METALS = [
@@ -105,4 +105,119 @@ export function minerProgress(random: () => number, limitHours = 40): Progress {
     store();
   }
   return { hours: hours(), levels: { mining: level('mining'), smithing: level('smithing') }, reached };
+}
+
+/**
+ * Someone who does nothing but fight, wearing the best of what a smith of their level could have made,
+ * until attack and defence reach `goal`. They eat what the drowned drop and what they fish and cook.
+ */
+export function fighterProgress(random: () => number, goal = 30, limitHours = 40) {
+  const arena = new Arena(worldMap);
+  arena.random = random;
+  const ana = arena.add('ana', undefined, [
+    { place: 'inventory', position: 0, item: 'fishing_line', quantity: 1 },
+  ]);
+  const hours = () => (arena.world.now * 0.6) / 3600;
+  const level = (skill: Skill) => levelOf(ana.xp, skill);
+  const deaths: number[] = [];
+  let kills = 0;
+  let earned = 0;
+
+  const tick = (action?: Action) => {
+    arena.tick(action ? { ana: action } : {});
+    arena.settle();
+  };
+  const goTo = (action: Action) => {
+    tick(action);
+    while (ana.path.length > 0 || ana.goal) tick();
+  };
+
+  /** Out of the simulation: whoever forges gives them the set as soon as they can wear it. */
+  function dress(): void {
+    const tier = (skill: 'attack' | 'defence') => (level(skill) >= 15 ? 'iron' : 'copper');
+    ana.equipment.slots.splice(
+      0,
+      4,
+      { item: `${tier('attack')}_sword`, quantity: 1 },
+      ...['shield', 'helm', 'cuirass'].map((piece) => ({ item: `${tier('defence')}_${piece}`, quantity: 1 })),
+    );
+  }
+
+  const foodSlot = () => ana.inventory.slots.findIndex((stack) => items[stack?.item ?? '']?.heals);
+  const coins = () => ana.inventory.slots.find((stack) => stack?.item === 'coin')?.quantity ?? 0;
+
+  /** Sells what is of no use, then fishes and cooks a backpack of food. */
+  function stockUp(): void {
+    goTo({ action: 'use', target: 'general_store' });
+    ana.inventory.slots.forEach((stack, slot) => {
+      if (stack && !['coin', 'fishing_line'].includes(stack.item))
+        tick({ action: 'sell', slot, quantity: 28 });
+    });
+    const fish = level('fishing') >= 15 && level('cooking') >= 15 ? 'seabass' : 'sardine';
+    const shoal = worldMap.nodes.find(({ resource }) => resource === `${fish}_shoal`);
+    goTo({ action: 'gather', target: shoal?.id ?? '' });
+    while (ana.activity) tick();
+    goTo({ action: 'use', target: 'stove' });
+    tick({ action: 'produce', recipe: `cooked_${fish}`, quantity: 28 });
+    while (ana.activity) tick();
+    ana.inventory.slots.forEach((stack, slot) => {
+      if (stack?.item === 'burnt_fish') tick({ action: 'drop', slot });
+    });
+  }
+
+  while (Math.min(level('attack'), level('defence')) < goal && hours() < limitHours) {
+    dress();
+    const style = level('attack') <= level('defence') ? 'attack' : 'defence';
+    if (ana.style !== style) tick({ action: 'style', style });
+    if (foodSlot() === -1) stockUp();
+    const kind =
+      combatLevel(ana.xp) >= 22
+        ? 'drowned_bosun'
+        : combatLevel(ana.xp) >= 9
+          ? 'drowned_sailor'
+          : 'drowned_deckhand';
+    const [spot] = worldMap.spawns.filter(({ monster }) => monster === kind);
+    if (!spot) throw new Error(`no ${kind}`);
+    if (Math.hypot(ana.x - spot.x, ana.y - spot.y) > 14)
+      goTo({ action: 'walk', target: { x: spot.x - 2, y: spot.y } });
+    const near = [...arena.world.monsters.values()]
+      .filter((monster) => monster.kind === kind && monster.returnsAt === null)
+      .sort((a, b) => Math.hypot(a.x - ana.x, a.y - ana.y) - Math.hypot(b.x - ana.x, b.y - ana.y))[0];
+    if (!near) {
+      tick();
+      continue;
+    }
+    if (ana.fight?.target !== near.id) tick({ action: 'attack', target: near.id });
+    if (!ana.fight) goTo({ action: 'walk', target: near.home });
+    while (near.returnsAt === null && ana.health > 0 && ana.fight) {
+      const slot = foodSlot();
+      const weak = ana.health <= maxHealth(ana.xp) * 0.45;
+      if (weak && slot === -1) break;
+      tick(weak ? { action: 'eat', slot } : undefined);
+    }
+    if (ana.health === 0) {
+      deaths.push(hours());
+      while (ana.health === 0) tick();
+      // Their things are left out of it, except for what buys the next meal.
+      arena.world.graves.clear();
+    } else if (near.returnsAt !== null) {
+      kills += 1;
+      tick();
+      tick();
+      const before = coins();
+      for (const item of [...arena.world.ground.values()].filter(({ owner }) => owner === 'ana')) {
+        goTo({ action: 'pick_up', target: item.id });
+      }
+      earned += coins() - before;
+    }
+  }
+  return {
+    hours: hours(),
+    deaths: deaths.length,
+    kills,
+    earned,
+    levels: Object.fromEntries(
+      (['attack', 'defence', 'vitality'] as const).map((skill) => [skill, level(skill)]),
+    ),
+  };
 }

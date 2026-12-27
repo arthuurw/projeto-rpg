@@ -11,19 +11,22 @@ import {
   type TickResult,
 } from '../src/index.ts';
 
-/** `#` is blocked, `B` a bank, `G` a shop, `F` a forge, `O` an oven, `M` copper, `I` iron, `W` sardines; other letters mark tiles the test talks about, `S` the spawn. */
+/** `#` is blocked, `B` a bank, `G` a shop, `F` a forge, `O` an oven, `M` copper, `I` iron, `W` sardines, `d`, `s` and `b` the drowned, from weak to strong; other letters mark tiles the test talks about, `S` the spawn. */
 export function sketch(...rows: string[]) {
   const size = rows.length;
   const marks: Record<string, Tile> = {};
   const objects: MapData['objects'] = [];
   const stations: NonNullable<MapData['stations']> = [];
   const nodes: NonNullable<MapData['nodes']> = [];
+  const spawns: NonNullable<MapData['spawns']> = [];
   rows.forEach((row, y) => {
     [...row].forEach((char, x) => {
       if (char === '#') objects.push({ model: 'wall', x, y, size: [1, 1], rotation: 0, scale: 1 });
       else if (char !== '.') marks[char] = { x, y };
       const node = { M: 'copper_vein', I: 'iron_vein', W: 'sardine_shoal' }[char];
       if (node) nodes.push({ id: `${node}_${x}`, resource: node, x, y });
+      const monster = { d: 'drowned_deckhand', s: 'drowned_sailor', b: 'drowned_bosun' }[char];
+      if (monster) spawns.push({ id: `${char}${x}`, monster, x, y });
       if (char === 'F') stations.push({ id: 'forge', kind: 'forge', x, y, rotation: 0 });
       if (char === 'O') stations.push({ id: 'stove', kind: 'stove', x, y, rotation: 0 });
       if (char === 'B') stations.push({ id: 'bank', kind: 'bank', x, y, rotation: 0 });
@@ -50,6 +53,7 @@ export function sketch(...rows: string[]) {
     objects,
     stations,
     nodes,
+    spawns,
   });
   const mark = (name: string): Tile => {
     const tile = marks[name];
@@ -74,7 +78,7 @@ export class Arena {
   }
 
   add(id: string, at: Tile = this.world.map.spawn, stacks: OwnedStack[] = [], xp: Experience = {}): Player {
-    return addPlayer(this.world, { id, name: id }, { ...at, stacks, xp });
+    return addPlayer(this.world, { id, name: id }, { ...at, stacks, xp, health: null, style: 'attack' });
   }
 
   /** Runs one tick with the given orders. */

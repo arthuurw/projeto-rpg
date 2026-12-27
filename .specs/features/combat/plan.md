@@ -4,7 +4,7 @@
 **Settled mid-build:** none
 **Review:**
 **Fix pass:**
-**Break the plan:**
+**Break the plan:** round 1 - critical: 1 - high: 2 - cada item do loot é uma mudança própria, porque o banco aceita uma só retirada por origem (8); o túmulo só abre com o dono em cima dele (19); prazo do túmulo para enquanto o banco não grava, e `seen_at` tem quem o atualize (23)
 
 ## Problem
 
@@ -25,8 +25,8 @@ Lista proposta pelo agente, a partir de D1, D2, D3, D7 e D8; o dono não foi per
 | túmulo aberto por outra pessoa, ou aberto duas vezes | só o dono recebe o id; o túmulo fica travado enquanto muda de mãos, e o que saiu dele vai na mesma transação | 19, 20 |
 | escapar da morte saindo do jogo | quem perde a conexão em combate fica no mundo até ele acabar, com teto de 60 s; vida zero gravada é morte pendente, concluída ao voltar | 21, 22 |
 | recuperar vida saindo e voltando | vida é gravada com o personagem e também na memória de quem está saindo | 22 |
-| cliente modificado bater mais rápido, mais forte ou de longe | o cliente só diz o alvo; ritmo é do personagem e não da ordem; alcance, sorteio e dano no servidor | 3, 5 |
-| túmulo vencer enquanto o servidor estava desligado | o tempo parado é somado ao prazo ao assumir a trava, uma vez por queda | 23 |
+| cliente modificado bater mais rápido, mais forte ou de longe | o cliente só diz o alvo; ritmo é do personagem e não da ordem; alcance, sorteio e dano no servidor, e o túmulo só abre em cima dele | 3, 5, 19 |
+| túmulo vencer sem que o dono pudesse abri-lo | servidor desligado: o tempo desde `seen_at` é somado ao prazo ao subir, antes de ler os túmulos; banco fora do ar com o servidor de pé: o prazo não corre enquanto mudanças de dono são recusadas | 23 |
 
 ## External behavior
 
@@ -63,11 +63,12 @@ sequenceDiagram
 
 | Front | What changes |
 | --- | --- |
-| domain | `Snapshot` ganha `health` e `style`; `Change.drops` vira lista e aceita mudança sem jogador (loot, túmulo vencido) |
+| domain | `Snapshot` ganha `health` e `style`; `Change` aceita não ter jogador (loot, túmulo vencido) e pode levar um túmulo |
 | stored data | `004-combat.sql` acrescenta colunas com valor padrão e as tabelas de túmulo; vida nula é vida cheia, então nada a preencher |
 | shared code | `writeCharacters` grava túmulos e sabe se uma mudança sem personagem valeu - callers (`grep -rn "writeCharacters\|settleChange\|drops"`): `apps/server/src/keeper.ts`, `apps/server/src/game.ts`, `packages/rules/src/world.ts`, testes |
 | shared code | `audit` confere também túmulos - callers (`grep -rn "audit("`): `apps/server/src/operator.ts`, testes |
 | state | sair em combate deixa de tirar o personagem na hora - callers (`grep -rn "abandon\|drained"`): `apps/server/src/game.ts`, `apps/server/src/server.ts` |
+| stored data | `server_epoch.seen_at` é atualizado pelo `Writer` ao assumir, a cada 30 s e ao parar (`apps/server/src/db/graves.ts`, `apps/server/src/server.ts`) |
 | readers | curva de experiência muda de escala; ninguém tem progresso real gravado |
 
 ```mermaid
@@ -131,7 +132,7 @@ Do clique no monstro ao loot na mochila, comendo no caminho.
    - vida 3, come peixe que cura 4, leva 5 → sobrevive com 2; os dois lados com golpe fatal no mesmo tick → os dois morrem
 6. WHEN alguém causa dano THEN SHALL ganhar experiência no estilo escolhido (Ataque, Força ou Defesa) e em Vida; the page SHALL deixar trocar o estilo, que SHALL continuar ao voltar
 7. WHEN alguém come THEN SHALL recuperar a vida do alimento, até o máximo, com linha `eat`; IF não for comida ou a vida estiver cheia THEN SHALL recusar com `cannot_eat` ou `not_hurt`, sem gastar
-8. WHEN um monstro morre THEN o loot SHALL ser gravado e só então aparecer, visível só ao matador por 60 s; o monstro SHALL voltar inteiro depois do seu tempo
+8. WHEN um monstro morre THEN cada item do loot SHALL ser gravado, com origem própria, e só então aparecer, visível só ao matador por 60 s; o monstro SHALL voltar inteiro depois do seu tempo
 9. Os monstros agressivos SHALL atacar quem chega perto dentro do Charco, exceto quem tem o dobro do nível deles ou já luta com outro; SHALL desistir longe de casa, voltar e recuperar a vida
 10. IF alguém é golpeado enquanto produz ou coleta THEN a atividade SHALL parar; IF estiver parado THEN SHALL revidar sozinho
 11. WHILE está vivo e ferido, a pessoa SHALL recuperar 1 ponto de vida por minuto
@@ -150,11 +151,11 @@ Da vida zero ao túmulo recolhido.
 16. WHEN a morte é gravada THEN SHALL renascer na cidade com vida cheia, e the page SHALL mostrar local, prazo e o que ficou no túmulo, com marca no mapa; IF não sobrou nada além das 3 unidades THEN não SHALL haver túmulo
 17. The database SHALL gravar personagem, túmulo e livro-razão em uma transação, com linhas `death`
 18. IF a gravação da morte for recusada THEN o personagem SHALL continuar morto e fora do mundo, e the server SHALL tentar de novo, sem perder nem duplicar item
-19. WHEN o dono abre o túmulo THEN SHALL levar o que couber, na mesma transação, com linhas `reclaim`; o resto SHALL continuar com o mesmo prazo; vazio, SHALL sumir
+19. WHEN o dono pede para abrir o túmulo THEN the server SHALL levá-lo até lá e só abrir em cima dele: SHALL levar o que couber, na mesma transação, com linhas `reclaim`; o resto SHALL continuar com o mesmo prazo; vazio, SHALL sumir
 20. IF outra pessoa pede o túmulo pelo id THEN SHALL receber `not_there`
 21. WHEN a conexão cai em combate THEN o personagem SHALL continuar vulnerável até 10 s sem golpe, com teto de 60 s; ao voltar nesse tempo SHALL reassumi-lo; ao parar o servidor SHALL sair na hora, com a vida que tinha
 22. The database SHALL guardar a vida; quem sai ferido SHALL voltar ferido, e quem estava com vida zero SHALL morrer ao voltar
-23. WHEN 15 minutos passam, com ou sem o dono, THEN o túmulo SHALL sumir com linhas `grave_expired`; WHEN o servidor volta THEN o prazo SHALL ganhar o tempo parado; morrer de novo SHALL criar outro túmulo, com prazo próprio
+23. WHEN 15 minutos passam, com ou sem o dono, THEN o túmulo SHALL sumir com linhas `grave_expired`; WHEN o servidor volta THEN o prazo SHALL ganhar o tempo parado; WHILE mudanças de dono não podem ser gravadas, o prazo SHALL não correr; morrer de novo SHALL criar outro túmulo, com prazo próprio
 24. IF o servidor cair antes, durante ou depois da gravação da morte ou da abertura THEN cada item SHALL estar em um lugar só, e the audit SHALL conferir personagens e túmulos
 
 ## Out of scope
@@ -177,7 +178,7 @@ mais fácil de reverter". Por isso ficam com `n`.
 | nível de combate | média de Ataque, Força, Defesa e Vida | é o que o "dobro do nível" compara | n |
 | o mais fraco não ataca primeiro | sim, por dado | dá ao novato um começo sem surpresa | n |
 | quem já luta com um monstro não é atacado por outro | sim | evita morte em bando antes de haver como reagir | n |
-| escala da experiência | 45 em vez de 60, e 12 por ponto de dano | cabe o conjunto vestido em 10 a 15 h | n |
+| escala da experiência | 45 em vez de 60, e 20 por ponto de dano | cabe o conjunto vestido em 10 a 15 h | n |
 
 **Open questions:** as cinco premissas acima - decididas pelo agente, sem bloquear a construção.
 
