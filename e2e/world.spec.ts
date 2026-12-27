@@ -1,6 +1,6 @@
 import { type Browser, type BrowserContext, expect, type Page, test } from '@playwright/test';
 import { type Game, startGame } from '../tools/game-server.ts';
-import { enterAsNewcomer } from './helpers.ts';
+import { clickTile, enterAsNewcomer } from './helpers.ts';
 
 interface Tile {
   x: number;
@@ -49,19 +49,6 @@ const selfTile = (page: Page) =>
     return self ? { x: self.x, y: self.y } : null;
   });
 
-async function clickTile(page: Page, tile: Tile): Promise<void> {
-  const find = () => page.evaluate((t) => (Reflect.get(window, 'rpg') as Debug).screenOf(t), tile);
-  // While the camera is still moving, the tile is somewhere else by the time of the click.
-  let at = await find();
-  await expect(async () => {
-    const before = at;
-    await page.waitForTimeout(250);
-    at = await find();
-    expect(Math.hypot(at.x - before.x, at.y - before.y)).toBeLessThan(1);
-  }).toPass({ timeout: 20_000 });
-  await page.mouse.click(at.x, at.y);
-}
-
 const tilesSeen = (page: Page) =>
   page.evaluate(() =>
     [...(Reflect.get(window, 'rpg') as Debug).state.entities].map(([id, { x, y }]) => ({ id, x, y })),
@@ -73,11 +60,12 @@ test('two people walk the same world and see each other', async ({ browser }) =>
   await expect(ana.locator('#region')).toHaveText('Porto Candeia');
   await expect.poll(async () => (await tilesSeen(ana)).length).toBe(2);
 
-  await clickTile(ana, { x: 41, y: 49 });
-  await expect.poll(() => selfTile(ana), { timeout: 10_000 }).toEqual({ x: 41, y: 49 });
+  // Away from Quitéria, who would take the click to herself.
+  await clickTile(ana, { x: 47, y: 51 });
+  await expect.poll(() => selfTile(ana), { timeout: 10_000 }).toEqual({ x: 47, y: 51 });
   await expect
     .poll(async () => (await tilesSeen(bia)).map(({ x, y }) => ({ x, y })))
-    .toContainEqual({ x: 41, y: 49 });
+    .toContainEqual({ x: 47, y: 51 });
 
   await bia.context().close();
   await expect.poll(async () => (await tilesSeen(ana)).length).toBe(1);

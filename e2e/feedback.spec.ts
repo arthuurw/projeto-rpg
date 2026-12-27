@@ -152,9 +152,12 @@ test('a login that ends on the way out says that nothing was sent, and a server 
   await page.getByRole('link', { name: 'Ir para o jogo' }).click();
   await expect(page.getByText('Conectado', { exact: true })).toBeVisible({ timeout: 30_000 });
   await page.route(/\/(feedback|auth\/logout)$/, () => {});
+  const clicked = Date.now();
   const left = page.waitForEvent('framenavigated');
-  await button(page, 'Sair').click();
+  await button(page, 'Sair').click({ noWaitAfter: true });
   await left;
+  expect(Date.now() - clicked).toBeLessThan(20_000);
+  await page.unrouteAll({ behavior: 'ignoreErrors' });
 });
 
 test('whoever stopped playing answers on a page of its own', async ({ page }) => {
