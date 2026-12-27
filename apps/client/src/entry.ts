@@ -48,6 +48,8 @@ export async function enterGame(text: (key: TextKey) => string): Promise<void> {
   const input = element<HTMLInputElement>('name');
   const submit = element<HTMLButtonElement>('create-submit');
   form.hidden = false;
+  // Whoever came in through the wrong service has to be able to go back.
+  element('logout').hidden = false;
   (form.querySelector('label') as HTMLLabelElement).textContent = text('create.label');
   element('name-hint').textContent = text('create.hint');
   submit.textContent = text('create.submit');

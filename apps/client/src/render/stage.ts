@@ -1,7 +1,9 @@
-import type { Tile, WorldMap } from '@rpg/content';
+import type { Station, Tile, WorldMap } from '@rpg/content';
 import * as THREE from 'three';
+import type { Label } from '../names.ts';
 import type { WorldState } from '../world-state.ts';
 import { type Character, type CharacterLibrary, loadCharacters } from './characters.ts';
+import { GroundItems } from './ground-items.ts';
 import { Orbit } from './orbit.ts';
 import { loadScenery } from './scenery.ts';
 import { createTerrain, type TerrainView } from './terrain.ts';
@@ -10,6 +12,9 @@ const SKY = 0xa9cbd8;
 const MAX_SHADOWS = 256;
 /** A little above the head of a character, in tiles. */
 const NAME_HEIGHT = 1.9;
+const ITEM_LABEL_HEIGHT = 0.8;
+/** Body of whoever stands behind each kind of counter. */
+const CLERKS = { bank: 2, shop: 0 };
 /** Longest frame to simulate, so that returning to a hidden tab does not jump. */
 const MAX_FRAME_SECONDS = 0.25;
 
@@ -19,10 +24,18 @@ export interface FrameInfo {
   triangles: number;
 }
 
-/** Draws the world and turns clicks into tiles. */
+export type Pick =
+  { kind: 'tile'; tile: Tile } | { kind: 'item'; id: string } | { kind: 'station'; id: string };
+
+export interface StageTexts {
+  item: (id: string) => string;
+  station: (id: string) => string;
+}
+
+/** Draws the world and turns clicks into what was clicked on. */
 export class Stage {
   readonly info: FrameInfo = { fps: 0, calls: 0, triangles: 0 };
-  onPick: (tile: Tile) => void = () => {};
+  onPick: (pick: Pick) => void = () => {};
 
   private readonly renderer: THREE.WebGLRenderer;
   private readonly scene = new THREE.Scene();
@@ -40,6 +53,8 @@ export class Stage {
   private readonly state: WorldState;
   private readonly terrain: TerrainView;
   private readonly library: CharacterLibrary;
+  private readonly items: GroundItems;
+  private readonly clerks: Array<{ id: string; character: Character; heading: number }>;
 
   static async load(canvas: HTMLCanvasElement, map: WorldMap, state: WorldState): Promise<Stage> {
     const terrain = createTerrain(map);
@@ -80,13 +95,20 @@ export class Stage {
       new THREE.MeshBasicMaterial({ color: 0xf2b544, transparent: true, depthWrite: false }),
     );
     this.scene.add(this.shadows, this.marker);
+    this.items = new GroundItems(terrain.heightAt);
+    this.scene.add(this.items.group);
+    this.pickable.push(this.items.group);
+    this.clerks = map.stations.map((station) => this.addClerk(station));
 
     canvas.addEventListener('click', (event) => {
-      const tile = this.tileAt(event.clientX, event.clientY);
-      if (!tile) return;
-      this.marker.position.set(tile.x, terrain.heightAt(tile.x, tile.y) + 0.04, tile.y);
-      this.markerAge = 0;
-      this.onPick(tile);
+      const pick = this.pickAt(event.clientX, event.clientY);
+      if (!pick) return;
+      if (pick.kind === 'tile') {
+        const { x, y } = pick.tile;
+        this.marker.position.set(x, terrain.heightAt(x, y) + 0.04, y);
+        this.markerAge = 0;
+      }
+      this.onPick(pick);
     });
     new ResizeObserver(() => this.resize()).observe(canvas);
     this.resize();
@@ -100,26 +122,41 @@ export class Stage {
     return { x: left + ((point.x + 1) / 2) * width, y: top + ((1 - point.y) / 2) * height };
   }
 
-  /** Where each character's name goes: above the head, for those in front of the camera. */
-  labels(): Array<{ id: string; name: string; x: number; y: number }> {
+  /** Names of people, counters and things in sight, for those in front of the camera. */
+  labels(texts: StageTexts): Label[] {
     const { left, top, width, height } = this.renderer.domElement.getBoundingClientRect();
     const point = new THREE.Vector3();
-    const result = [];
+    const labels: Label[] = [];
+    const place = (id: string, kind: Label['kind'], name: string, above: number) => {
+      point.y += above;
+      point.project(this.camera);
+      if (point.z > 1) return;
+      const x = left + ((point.x + 1) / 2) * width;
+      const y = top + ((1 - point.y) / 2) * height;
+      labels.push({ id, kind, name, x, y });
+    };
     for (const { id, name } of this.state.entities.values()) {
       const character = this.characters.get(id);
       if (!character) continue;
       point.copy(character.object.position);
-      point.y += NAME_HEIGHT;
-      point.project(this.camera);
-      if (point.z > 1) continue;
-      result.push({
-        id,
-        name,
-        x: left + ((point.x + 1) / 2) * width,
-        y: top + ((1 - point.y) / 2) * height,
-      });
+      place(id, 'player', name, NAME_HEIGHT);
     }
-    return result;
+    for (const { id, character } of this.clerks) {
+      point.copy(character.object.position);
+      // Fog hides them by then.
+      if (point.distanceTo(this.focus) > 30) continue;
+      place(id, 'station', texts.station(id), NAME_HEIGHT);
+    }
+    for (const { id, item, quantity, x, y } of this.state.ground.values()) {
+      point.set(x, this.terrain.heightAt(x, y), y);
+      place(
+        id,
+        'item',
+        quantity > 1 ? `${texts.item(item)} (${quantity})` : texts.item(item),
+        ITEM_LABEL_HEIGHT,
+      );
+    }
+    return labels;
   }
 
   /** The scenery never moves, so its shadows are drawn once instead of every frame. */
@@ -146,15 +183,35 @@ export class Stage {
     this.scene.add(sun, sun.target);
   }
 
-  private tileAt(clientX: number, clientY: number): Tile | null {
+  private addClerk({ id, kind, x, y, rotation }: Station) {
+    const character = this.library.create(id, CLERKS[kind]);
+    const heading = THREE.MathUtils.degToRad(rotation);
+    character.object.position.set(x, this.terrain.heightAt(x, y), y);
+    character.object.rotation.y = heading;
+    this.scene.add(character.object);
+    // Never drawn: a body in motion is a poor target, and this one is the same size from any side.
+    const target = new THREE.Mesh(new THREE.CylinderGeometry(0.5, 0.5, 1.8));
+    target.visible = false;
+    target.name = id;
+    target.userData.station = true;
+    target.position.set(x, character.object.position.y + 0.9, y);
+    target.updateMatrixWorld();
+    this.pickable.push(target);
+    return { id, character, heading };
+  }
+
+  private pickAt(clientX: number, clientY: number): Pick | null {
     const { left, top, width, height } = this.renderer.domElement.getBoundingClientRect();
     const pointer = new THREE.Vector2(((clientX - left) / width) * 2 - 1, 1 - ((clientY - top) / height) * 2);
     const ray = new THREE.Raycaster();
     ray.setFromCamera(pointer, this.camera);
-    const point = ray.intersectObjects(this.pickable)[0]?.point;
-    if (!point) return null;
+    const [hit] = ray.intersectObjects(this.pickable);
+    if (!hit) return null;
+    const { object, point } = hit;
+    if (object instanceof THREE.Sprite) return { kind: 'item', id: object.name };
+    if (object.userData.station) return { kind: 'station', id: object.name };
     const tile = { x: Math.round(point.x), y: Math.round(point.z) };
-    return this.map.contains(tile.x, tile.y) ? tile : null;
+    return this.map.contains(tile.x, tile.y) ? { kind: 'tile', tile } : null;
   }
 
   private resize(): void {
@@ -192,7 +249,7 @@ export class Stage {
     }
     const matrix = new THREE.Matrix4();
     let count = 0;
-    for (const { id, motion } of entities.values()) {
+    for (const { id, motion, gear } of entities.values()) {
       let character = this.characters.get(id);
       if (!character) {
         character = this.library.create(id);
@@ -202,12 +259,19 @@ export class Stage {
       motion.update(elapsed * 1000);
       character.object.position.set(motion.x, this.terrain.heightAt(motion.x, motion.y), motion.y);
       character.play(motion.moving ? 'Running_A' : 'Idle');
+      character.hold(gear);
       character.update(elapsed, motion.heading);
       if (count < MAX_SHADOWS) {
         const { x, y, z } = character.object.position;
         this.shadows.setMatrixAt(count++, matrix.makeTranslation(x, y + 0.02, z));
       }
     }
+    for (const { character, heading } of this.clerks) {
+      character.update(elapsed, heading);
+      const { x, y, z } = character.object.position;
+      if (count < MAX_SHADOWS) this.shadows.setMatrixAt(count++, matrix.makeTranslation(x, y + 0.02, z));
+    }
+    this.items.update(this.state.ground);
     this.shadows.count = count;
     this.shadows.instanceMatrix.needsUpdate = true;
   }

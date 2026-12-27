@@ -1,4 +1,4 @@
-import { z } from 'zod';
+import { z } from './zod.ts';
 
 /** Places on the body, in the order they are stored. Append only: the database keeps the position. */
 export const EQUIPMENT_SLOTS = ['weapon', 'shield', 'head', 'body'] as const;

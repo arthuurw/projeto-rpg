@@ -1,8 +1,11 @@
+import { items } from '@rpg/content';
+import type { Gear } from '@rpg/protocol';
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { clone } from 'three/addons/utils/SkeletonUtils.js';
 import barbarianUrl from '../assets/models/barbarian.glb?url';
+import gearUrl from '../assets/models/gear.glb?url';
 import knightUrl from '../assets/models/knight.glb?url';
 import mageUrl from '../assets/models/mage.glb?url';
 import motionsUrl from '../assets/models/motions.glb?url';
@@ -14,25 +17,29 @@ const FADE_SECONDS = 0.15;
 /** Turning speed, as the share of the remaining turn done per second. */
 const TURN_RATE = 14;
 
+/** Bones, under the names the loader gives them. */
+const HANDS: Record<keyof Gear, string> = { weapon: 'handslotr', shield: 'handslotl' };
+
 export type Pose = 'Idle' | 'Running_A';
 
 export interface CharacterLibrary {
-  create(id: string): Character;
+  /** The same person always looks the same; `model` picks one of the bodies instead. */
+  create(id: string, model?: number): Character;
 }
 
 export async function loadCharacters(): Promise<CharacterLibrary> {
   const loader = new GLTFLoader();
-  const [motions, ...models] = await Promise.all(
-    [motionsUrl, barbarianUrl, knightUrl, mageUrl, rogueUrl].map((url) => loader.loadAsync(url)),
+  const [motions, gear, ...models] = await Promise.all(
+    [motionsUrl, gearUrl, barbarianUrl, knightUrl, mageUrl, rogueUrl].map((url) => loader.loadAsync(url)),
   );
-  if (!motions) throw new Error('no motions');
+  if (!motions || !gear) throw new Error('no motions or gear');
   const clips = new Map(motions.animations.map((clip) => [clip.name, clip]));
   const bodies = models.map(({ scene }) => mergeBody(scene));
   return {
-    create(id) {
-      const body = bodies[hash(id) % bodies.length];
+    create(id, model = hash(id)) {
+      const body = bodies[model % bodies.length];
       if (!body) throw new Error('no character models');
-      return new Character(clone(body), clips);
+      return new Character(clone(body), clips, gear.scene);
     },
   };
 }
@@ -43,8 +50,17 @@ export class Character {
   private readonly clips: ReadonlyMap<string, THREE.AnimationClip>;
   private action: THREE.AnimationAction | null = null;
   private pose: Pose | null = null;
+  private readonly body: THREE.Object3D;
+  private readonly shapes: THREE.Object3D;
+  /** What is in each hand, by item. */
+  private readonly held: Record<keyof Gear, { item: string | null; object: THREE.Object3D | null }> = {
+    weapon: { item: null, object: null },
+    shield: { item: null, object: null },
+  };
 
-  constructor(body: THREE.Object3D, clips: ReadonlyMap<string, THREE.AnimationClip>) {
+  constructor(body: THREE.Object3D, clips: ReadonlyMap<string, THREE.AnimationClip>, shapes: THREE.Object3D) {
+    this.body = body;
+    this.shapes = shapes;
     body.scale.setScalar(SCALE);
     this.object.add(body);
     this.clips = clips;
@@ -60,6 +76,20 @@ export class Character {
     if (this.action) next.crossFadeFrom(this.action, FADE_SECONDS, false);
     this.action = next;
     this.pose = pose;
+  }
+
+  /** Puts things in the character's hands; cheap when nothing changed. */
+  hold(gear: Gear): void {
+    for (const hand of ['weapon', 'shield'] as const) {
+      const item = gear[hand];
+      const held = this.held[hand];
+      if (held.item === item) continue;
+      held.object?.removeFromParent();
+      const shape = item && items[item]?.model;
+      const object = shape ? (this.shapes.getObjectByName(shape)?.clone() ?? null) : null;
+      if (object) this.body.getObjectByName(HANDS[hand])?.add(object);
+      this.held[hand] = { item, object };
+    }
   }
 
   update(elapsedSeconds: number, heading: number): void {

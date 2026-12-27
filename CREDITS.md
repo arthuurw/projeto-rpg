@@ -3,14 +3,24 @@
 Todo arquivo de arte do jogo aparece aqui, com fonte, autor e licença. Só entra arte própria ou em
 [CC0 1.0](https://creativecommons.org/publicdomain/zero/1.0/) (domínio público). Um teste confere esta lista.
 
-| Arquivo                                       | Fonte                                                                                                                   | Autor        | Licença |
-| --------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------- | ------------ | ------- |
-| `apps/client/src/assets/models/barbarian.glb` | [KayKit Adventurers 1.0](https://github.com/KayKit-Game-Assets/KayKit-Character-Pack-Adventures-1.0), commit `672074b`  | Kay Lousberg | CC0     |
-| `apps/client/src/assets/models/knight.glb`    | KayKit Adventurers 1.0, commit `672074b`                                                                                | Kay Lousberg | CC0     |
-| `apps/client/src/assets/models/mage.glb`      | KayKit Adventurers 1.0, commit `672074b`                                                                                | Kay Lousberg | CC0     |
-| `apps/client/src/assets/models/motions.glb`   | KayKit Adventurers 1.0, commit `672074b`                                                                                | Kay Lousberg | CC0     |
-| `apps/client/src/assets/models/rogue.glb`     | KayKit Adventurers 1.0, commit `672074b`                                                                                | Kay Lousberg | CC0     |
-| `apps/client/src/assets/models/scenery.glb`   | [KayKit Medieval Hexagon 1.0](https://github.com/KayKit-Game-Assets/KayKit-Medieval-Hexagon-Pack-1.0), commit `84fa4e9` | Kay Lousberg | CC0     |
-| `apps/client/public/favicon.svg`              | feito para este projeto                                                                                                 | Projeto RPG  | CC0     |
+| Arquivo                                         | Fonte                                                                                                                   | Autor        | Licença |
+| ----------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------- | ------------ | ------- |
+| `apps/client/src/assets/models/barbarian.glb`   | [KayKit Adventurers 1.0](https://github.com/KayKit-Game-Assets/KayKit-Character-Pack-Adventures-1.0), commit `672074b`  | Kay Lousberg | CC0     |
+| `apps/client/src/assets/models/knight.glb`      | KayKit Adventurers 1.0, commit `672074b`                                                                                | Kay Lousberg | CC0     |
+| `apps/client/src/assets/models/mage.glb`        | KayKit Adventurers 1.0, commit `672074b`                                                                                | Kay Lousberg | CC0     |
+| `apps/client/src/assets/models/motions.glb`     | KayKit Adventurers 1.0, commit `672074b`                                                                                | Kay Lousberg | CC0     |
+| `apps/client/src/assets/models/rogue.glb`       | KayKit Adventurers 1.0, commit `672074b`                                                                                | Kay Lousberg | CC0     |
+| `apps/client/src/assets/models/scenery.glb`     | [KayKit Medieval Hexagon 1.0](https://github.com/KayKit-Game-Assets/KayKit-Medieval-Hexagon-Pack-1.0), commit `84fa4e9` | Kay Lousberg | CC0     |
+| `apps/client/src/assets/models/gear.glb`        | KayKit Adventurers 1.0, commit `672074b`                                                                                | Kay Lousberg | CC0     |
+| `apps/client/src/assets/icons/bread.svg`        | feito para este projeto                                                                                                 | Projeto RPG  | CC0     |
+| `apps/client/src/assets/icons/coin.svg`         | feito para este projeto                                                                                                 | Projeto RPG  | CC0     |
+| `apps/client/src/assets/icons/deck_knife.svg`   | feito para este projeto                                                                                                 | Projeto RPG  | CC0     |
+| `apps/client/src/assets/icons/fishing_line.svg` | feito para este projeto                                                                                                 | Projeto RPG  | CC0     |
+| `apps/client/src/assets/icons/hammer.svg`       | feito para este projeto                                                                                                 | Projeto RPG  | CC0     |
+| `apps/client/src/assets/icons/padded_vest.svg`  | feito para este projeto                                                                                                 | Projeto RPG  | CC0     |
+| `apps/client/src/assets/icons/pickaxe.svg`      | feito para este projeto                                                                                                 | Projeto RPG  | CC0     |
+| `apps/client/src/assets/icons/plank_shield.svg` | feito para este projeto                                                                                                 | Projeto RPG  | CC0     |
+| `apps/client/src/assets/icons/wool_cap.svg`     | feito para este projeto                                                                                                 | Projeto RPG  | CC0     |
+| `apps/client/public/favicon.svg`                | feito para este projeto                                                                                                 | Projeto RPG  | CC0     |
 
 Os modelos são gerados a partir dos pacotes originais por `scripts/assets/build.ts`.

@@ -74,6 +74,17 @@ const SCENERY: Record<string, string> = {
   wheelbarrow: 'decoration/props/wheelbarrow',
 };
 
+/** Held in the hand; `model` in `packages/content/data/items.json` names them. */
+const GEAR = [
+  'axe_1handed',
+  'dagger',
+  'shield_round',
+  'shield_square',
+  'shield_badge',
+  'sword_1handed',
+  'sword_2handed',
+];
+
 const io = new NodeIO().registerExtensions(ALL_EXTENSIONS);
 
 /** Everything the character holds or could hold; equipment is attached by the game instead. */
@@ -112,24 +123,35 @@ await motions.transform(resample());
 await motions.transform(dedup(), prune({ keepLeaves: true }), unpartition());
 await io.write(join(out, 'motions.glb'), motions);
 
-let scenery: Document | null = null;
-for (const [name, path] of Object.entries(SCENERY)) {
-  const document = await io.read(join(medieval, `${path}.gltf`));
-  await document.transform(flatten(), joinMeshes({ keepNamed: false }));
-  const nodes = document
-    .getRoot()
-    .listNodes()
-    .filter((node) => node.getMesh());
-  if (nodes.length !== 1) throw new Error(`${path}: expected one mesh, got ${nodes.length}`);
-  nodes[0]?.setName(name);
-  if (scenery) mergeDocuments(scenery, document);
-  else scenery = document;
-}
-if (scenery) {
-  const [first, ...rest] = scenery.getRoot().listScenes();
+/** Puts the single mesh of each file, under its own name, in one document sharing the textures. */
+async function gather(files: ReadonlyArray<[name: string, path: string]>): Promise<Document> {
+  let all: Document | null = null;
+  for (const [name, path] of files) {
+    const document = await io.read(path);
+    await document.transform(flatten(), joinMeshes({ keepNamed: false }));
+    const nodes = document
+      .getRoot()
+      .listNodes()
+      .filter((node) => node.getMesh());
+    if (nodes.length !== 1) throw new Error(`${path}: expected one mesh, got ${nodes.length}`);
+    nodes[0]?.setName(name);
+    if (all) mergeDocuments(all, document);
+    else all = document;
+  }
+  if (!all) throw new Error('nothing to gather');
+  const [first, ...rest] = all.getRoot().listScenes();
   for (const scene of rest) {
     for (const child of scene.listChildren()) first?.addChild(child);
     scene.dispose();
   }
-  await save(scenery, 'scenery.glb');
+  return all;
 }
+
+await save(
+  await gather(Object.entries(SCENERY).map(([name, path]) => [name, join(medieval, `${path}.gltf`)])),
+  'scenery.glb',
+);
+await save(
+  await gather(GEAR.map((name) => [name, join(adventurers, '../../Assets/gltf', `${name}.gltf`)])),
+  'gear.glb',
+);

@@ -3,7 +3,7 @@ import { startFakeProvider } from './fake-provider.ts';
 import { type RunningServer, startServer } from './server-process.ts';
 import { createTestDatabase } from './test-database.ts';
 
-export interface Game extends RunningServer {
+export interface Game extends Omit<RunningServer, 'exited'> {
   databaseUrl: string;
   /** Stops the server and starts another on the same port and database. */
   restart(env?: NodeJS.ProcessEnv): Promise<void>;

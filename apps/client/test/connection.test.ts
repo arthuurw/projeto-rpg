@@ -21,7 +21,7 @@ class FakeSocket implements Socket {
 }
 
 const tab = '6f1f8a52-6c1e-4f0e-9c80-0f6d3d1f6a11';
-const welcome: ServerMessage = { type: 'welcome', tick: 1, tickMs: 600, self: 'p1', entities: [] };
+const welcome: ServerMessage = { type: 'welcome', tick: 1, tickMs: 600, self: 'p1', entities: [], you: {} };
 const intent = { type: 'intent', seq: 1, action: 'walk', target: { x: 1, y: 2 } } as const;
 
 beforeEach(() => vi.useFakeTimers());

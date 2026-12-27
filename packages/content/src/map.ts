@@ -1,7 +1,4 @@
-import { z } from 'zod';
-
-// See the same line in `@rpg/protocol`: whichever package loads first has to say it.
-z.config({ jitless: true });
+import { z } from './zod.ts';
 
 export const TERRAINS = {
   water: { walkable: false },
