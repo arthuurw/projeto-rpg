@@ -3,7 +3,7 @@ import { log } from '../log.ts';
 import { migrate } from './migrate.ts';
 
 /** Identifies this game's lock among any others in the same database server. */
-const LOCK_KEY = 0x72_70_67;
+export const LOCK_KEY = 0x72_70_67;
 const LOCK_WAIT_MS = 30_000;
 const LOCK_RETRY_MS = 250;
 const QUERY_TIMEOUT_MS = 10_000;
@@ -252,7 +252,7 @@ export class Writer {
       const applied = await migrate(client);
       if (applied.length > 0) log('info', 'database.migrated', { applied: applied.join(', ') });
       const { rows } = await client.query<{ epoch: string }>(
-        'UPDATE server_epoch SET epoch = epoch + 1 RETURNING epoch',
+        'UPDATE server_epoch SET epoch = epoch + 1, stopped_clean = false RETURNING epoch',
       );
       this.epoch = rows[0]?.epoch ?? null;
       return;

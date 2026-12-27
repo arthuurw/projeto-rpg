@@ -62,7 +62,9 @@ function showStatus(
   element('connection').hidden = !online;
   element('notice').hidden = online;
   setText(element('notice-text'), online ? '' : label);
-  reload.hidden = !['outdated', 'failed', 'unreachable', 'taken', 'signed_out', 'banned'].includes(status);
+  reload.hidden = !['outdated', 'failed', 'unreachable', 'taken', 'signed_out', 'banned', 'closed'].includes(
+    status,
+  );
 }
 
 /** End of a sanction, in words. */
@@ -143,6 +145,7 @@ function start(stage: Stage, state: WorldState): Orders {
       setText(element('tick'), String(state.tick));
       drawMinimap(state);
     }
+    showMaintenance(state);
     panels.refresh();
     tradeWindow.refresh();
     chat.refresh();
@@ -152,6 +155,15 @@ function start(stage: Stage, state: WorldState): Orders {
   };
   refresh();
   return orders;
+}
+
+function showMaintenance({ maintenanceAt }: WorldState): void {
+  const notice = element('maintenance');
+  notice.hidden = maintenanceAt === null;
+  if (maintenanceAt === null) return;
+  const seconds = Math.max(0, Math.ceil((maintenanceAt - performance.now()) / 1000));
+  const left = `${Math.floor(seconds / 60)}:${String(seconds % 60).padStart(2, '0')}`;
+  setText(notice, `${text('maintenance')} ${left}`);
 }
 
 function showDebug({ info }: Stage, { self, entities }: WorldState): void {

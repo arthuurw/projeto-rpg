@@ -2,6 +2,7 @@ import { createHash, randomBytes } from 'node:crypto';
 import { nameKey } from '@rpg/rules';
 import type { Database } from './database.ts';
 import { activeSanctions } from './moderation.ts';
+import { DEFAULT_TIME_ZONE, returns } from './operation.ts';
 
 export const SESSION_DAYS = 30;
 
@@ -84,7 +85,7 @@ export function createStore(database: Database): Store {
 export async function deleteAccount(
   database: Pick<Database, 'query'>,
   target: { name: string } | Identity,
-  { liftSanctions = false } = {},
+  { liftSanctions = false, timeZone = DEFAULT_TIME_ZONE } = {},
 ): Promise<'deleted' | 'not_found' | 'sanctioned'> {
   const found =
     'name' in target
@@ -101,15 +102,26 @@ export async function deleteAccount(
   const { size } = await activeSanctions(database, [accountId]);
   if (size > 0 && !liftSanctions) return 'sanctioned';
   await database.query(
-    `WITH erased AS (
+    `WITH ${returns("provider <> 'deleted' AND account.id = $1", '$2')}, counted AS (
+       -- Whether they came back still counts, with nothing left that says who it was.
+       INSERT INTO daily_stat (day, kind, key, value)
+       SELECT part.day, part.kind, part.key, part.value FROM people, today, LATERAL (VALUES
+         (first + 7, 'gone', 'accounts', 1), (first + 7, 'gone', 'three_days', (second_week >= 3)::int),
+         (first + 7, 'gone', 'seventh_day', seventh::int), (today.day, 'gone_active', '', (last = today.day)::int)
+       ) AS part (day, kind, key, value) WHERE part.value > 0
+       ON CONFLICT (day, kind, key) DO UPDATE SET value = daily_stat.value + excluded.value
+     ), erased AS (
        UPDATE account SET provider = 'deleted', provider_id = id::text WHERE id = $1
      ), signed_out AS (
        DELETE FROM login_session WHERE account_id = $1
+     ), unplayed AS (
+       DELETE FROM play_session USING character c
+       WHERE c.id = character_id AND c.account_id = $1 AND ended_at IS NOT NULL
      ), unsaid AS (
        DELETE FROM chat_message USING character c WHERE c.id = character_id AND c.account_id = $1
      )
      UPDATE character SET name = 'Jogador#' || id, name_key = 'jogador#' || id WHERE account_id = $1`,
-    [accountId],
+    [accountId, timeZone],
   );
   return 'deleted';
 }

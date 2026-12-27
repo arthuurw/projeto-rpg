@@ -1,4 +1,6 @@
+import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
+import { DEFAULT_TIME_ZONE } from './db/operation.ts';
 import { PROVIDER_ENDPOINTS, type Provider } from './oauth.ts';
 
 export interface Config {
@@ -17,6 +19,16 @@ export interface Config {
   invites: ReadonlySet<string>;
   maxConnectionsPerAddress: number;
   authRequestsPerMinute: number;
+  /** Which packaged version this is. */
+  version: string;
+  /** Port of the panel, only on this machine; `null` for none. */
+  opsPort: number | null;
+  /** Discord webhook to tell of problems; a secret. */
+  alertWebhook: string | null;
+  /** Where the copies of the database are made; `null` when none are made here. */
+  backupDir: string | null;
+  /** Where a day begins and ends, for the numbers of each day. */
+  timeZone: string;
 }
 
 const LOOPBACK = new Set(['127.0.0.1', 'localhost', '[::1]']);
@@ -36,7 +48,26 @@ export function readConfig(env: NodeJS.ProcessEnv): Config {
     invites: new Set(list(env.INVITES)),
     maxConnectionsPerAddress: positive(env, 'MAX_CONNECTIONS_PER_ADDRESS', 8),
     authRequestsPerMinute: positive(env, 'AUTH_REQUESTS_PER_MINUTE', 30),
+    version: versionOfThis(),
+    opsPort: env.OPS_PORT ? Number(env.OPS_PORT) : null,
+    alertWebhook: env.ALERT_WEBHOOK_URL || null,
+    backupDir: env.BACKUP_DIR || null,
+    timeZone: timeZone(env.GAME_TIME_ZONE ?? DEFAULT_TIME_ZONE),
   };
+}
+
+/** Written by `ops/package.ts`; what runs from the repository has none. */
+function versionOfThis(): string {
+  try {
+    return readFileSync(new URL('../../../VERSION', import.meta.url), 'utf8').trim();
+  } catch {
+    return 'dev';
+  }
+}
+
+function timeZone(name: string): string {
+  // Throws for a name that does not exist.
+  return new Intl.DateTimeFormat('en', { timeZone: name }).resolvedOptions().timeZone;
 }
 
 function list(text: string | undefined): string[] {

@@ -175,11 +175,11 @@ export function openGrave(
 
 export function expireGraves(
   world: World,
-  { newId, changes, canChange }: Pick<DeathContext, 'newId' | 'changes'> & { canChange: boolean },
+  { newId, changes, held }: Pick<DeathContext, 'newId' | 'changes'> & { held: boolean },
 ): void {
   for (const grave of world.graves.values()) {
-    // Nobody could open it now, so this time does not count.
-    if (!canChange) {
+    // Its owner could not open it now, so this time does not count.
+    if (held) {
       grave.expiresAt += 1;
       grave.extended = true;
       world.players.get(grave.owner)?.news.add('graves');

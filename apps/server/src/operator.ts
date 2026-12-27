@@ -8,6 +8,10 @@
  *   npm run operator -- unmute "Character Name"
  *   npm run operator -- ban "Character Name" [--hours 72]
  *   npm run operator -- unban "Character Name"
+ *   npm run operator -- close entrance | trades
+ *   npm run operator -- open entrance | trades
+ *   npm run operator -- announce [--minutes 5]
+ *   npm run operator -- cancel-announce
  *   npm run operator -- delete-account "Character Name" [--lift-sanctions]
  *
  * Without `--hours` a sanction has no end.
@@ -18,6 +22,7 @@ import { deleteAccount } from './db/accounts.ts';
 import { audit } from './db/characters.ts';
 import type { Database } from './db/database.ts';
 import { type AccountTarget, lift, recentReports, type SanctionKind, sanction } from './db/moderation.ts';
+import { planMaintenance, SWITCHES, type SwitchName, turn } from './db/operation.ts';
 
 type Queryable = Pick<Database, 'query'>;
 
@@ -26,6 +31,7 @@ const { values, positionals } = parseArgs({
     account: { type: 'string' },
     days: { type: 'string', default: '7' },
     hours: { type: 'string' },
+    minutes: { type: 'string', default: '5' },
     'lift-sanctions': { type: 'boolean', default: false },
   },
   allowPositionals: true,
@@ -45,20 +51,34 @@ const ABOUT_SOMEONE: Record<string, (database: Queryable, who: AccountTarget) =>
 const ABOUT_EVERYONE: Record<string, (database: Queryable) => Promise<boolean>> = {
   audit: compare,
   reports: listReports,
+  announce: (database) => announce(database, Number(values.minutes)),
+  'cancel-announce': (database) => announce(database, null),
+};
+const part = SWITCHES.find((known) => known === name);
+const ABOUT_PARTS: Record<string, (database: Queryable, which: SwitchName) => Promise<boolean>> = {
+  close: (database, which) => flip(database, which, true),
+  open: (database, which) => flip(database, which, false),
 };
 
 const single = ABOUT_SOMEONE[command];
 const general = ABOUT_EVERYONE[command];
+const partial = ABOUT_PARTS[command];
 const run =
   single && target
     ? (database: Queryable) => single(database, target)
-    : name || values.account
-      ? null
-      : general;
-const numbers = [values.days, values.hours].every((value) => value === undefined || Number(value) > 0);
+    : partial && part
+      ? (database: Queryable) => partial(database, part)
+      : name || values.account
+        ? null
+        : general;
+const numbers = [values.days, values.hours, values.minutes].every(
+  (value) => value === undefined || Number(value) > 0,
+);
 if (!run || extra.length > 0 || !numbers) {
   console.error(
     `usage: npm run operator -- audit | reports [--days 7]
+  | close | open  entrance | trades
+  | announce [--minutes 5] | cancel-announce
   | mute | unmute | ban | unban | delete-account  "<name>" or --account <provider>:<id>
     mute and ban take --hours; without it there is no end
     delete-account takes --lift-sanctions`,
@@ -80,8 +100,25 @@ function targetFrom(account: string | undefined, character: string | undefined):
   return character ? { name: character } : null;
 }
 
+async function flip(database: Queryable, which: SwitchName, off: boolean): Promise<boolean> {
+  await turn(database, which, off);
+  console.log(`${which} ${off ? 'closed' : 'open'}, within 15 s`);
+  return true;
+}
+
+async function announce(database: Queryable, minutes: number | null): Promise<boolean> {
+  await planMaintenance(database, minutes);
+  console.log(
+    minutes === null ? 'called off' : `players will be told within 15 s: stopping in ${minutes} min`,
+  );
+  return true;
+}
+
 async function erase(database: Queryable, who: AccountTarget): Promise<boolean> {
-  const outcome = await deleteAccount(database, who, { liftSanctions: values['lift-sanctions'] });
+  const outcome = await deleteAccount(database, who, {
+    liftSanctions: values['lift-sanctions'],
+    timeZone: process.env.GAME_TIME_ZONE,
+  });
   console.log(
     {
       deleted: 'account deleted; open connections end within 15 s',

@@ -5,7 +5,7 @@ import { z } from 'zod';
 z.config({ jitless: true });
 
 /** Bumped whenever a client built before the change could no longer play. */
-export const PROTOCOL_VERSION = 8;
+export const PROTOCOL_VERSION = 9;
 
 /** Longest thing one can say, in characters. */
 export const MAX_SPEECH_LENGTH = 120;
@@ -249,6 +249,8 @@ const rejectionReasonSchema = z.enum([
   /** Silenced by whoever runs the server, until `until`. */
   'muted',
   'too_fast',
+  /** Turned off for now by whoever runs the server. */
+  'switched_off',
   /** What is said could not be written down, so nobody hears it. */
   'chat_down',
   /** Not a refusal: the report was written down. */
@@ -304,6 +306,8 @@ const serverMessageSchema = z.discriminatedUnion('type', [
     reason: rejectionReasonSchema,
     until: untilSchema.optional(),
   }),
+  /** The game is going to stop in this long, in milliseconds; `null` when it no longer is. */
+  z.object({ type: z.literal('maintenance'), inMs: count.nullable() }),
   z.object({
     type: z.literal('closing'),
     reason: z.enum([
@@ -313,6 +317,8 @@ const serverMessageSchema = z.discriminatedUnion('type', [
       'signed_out',
       'no_character',
       'banned',
+      /** Nobody comes in for now; those inside go on. */
+      'closed',
     ]),
     until: untilSchema.optional(),
   }),
