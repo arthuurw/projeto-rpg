@@ -55,7 +55,7 @@ describe('connection', () => {
     const tick: ServerMessage = { type: 'tick', tick: 2, enter: [], move: [], leave: [] };
     latest().onopen?.();
     expect(latest().sent).toEqual([
-      encode({ type: 'hello', protocol: PROTOCOL_VERSION, content: CONTENT_VERSION, tab }),
+      encode({ type: 'hello', protocol: PROTOCOL_VERSION, content: CONTENT_VERSION, tab, resume: false }),
     ]);
     latest().receive(welcome);
     latest().receive(tick);

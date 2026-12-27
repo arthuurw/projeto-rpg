@@ -1,8 +1,10 @@
 import './style.css';
 import { type Tile, worldMap } from '@rpg/content';
 import { type ConnectionStatus, connect, type Socket } from './connection.ts';
+import { enterGame, fetchMe } from './entry.ts';
 import { contentText, pickLanguage, translator } from './i18n.ts';
 import { createMinimap } from './minimap.ts';
+import { createNames } from './names.ts';
 import { randomUuid } from './random-uuid.ts';
 import { Stage } from './render/stage.ts';
 import { WorldState } from './world-state.ts';
@@ -32,8 +34,16 @@ minimap.ariaLabel = text('minimap');
 element('tick-label').textContent = text('tick');
 reload.textContent = text('reload');
 reload.addEventListener('click', () => location.reload());
+const logout = element<HTMLButtonElement>('logout');
+logout.textContent = text('logout');
+logout.addEventListener('click', async () => {
+  logout.disabled = true;
+  await fetch('/auth/logout', { method: 'POST' }).catch(() => null);
+  // Reloading without having logged out would only show the world again.
+  location.assign('/');
+});
 
-function showStatus(status: ConnectionStatus | 'loading' | 'failed'): void {
+function showStatus(status: ConnectionStatus | 'loading' | 'failed' | 'unreachable'): void {
   const online = status === 'online';
   const label = text(`status.${status}`);
   setText(element('status'), online ? label : '');
@@ -41,7 +51,7 @@ function showStatus(status: ConnectionStatus | 'loading' | 'failed'): void {
   element('connection').hidden = !online;
   element('notice').hidden = online;
   setText(element('notice-text'), online ? '' : label);
-  reload.hidden = !['outdated', 'failed', 'taken'].includes(status);
+  reload.hidden = !['outdated', 'failed', 'unreachable', 'taken', 'signed_out'].includes(status);
 }
 
 function start(stage: Stage, state: WorldState): void {
@@ -51,12 +61,24 @@ function start(stage: Stage, state: WorldState): void {
   const send = connect({
     open: () => new WebSocket(url) as Socket,
     tab: randomUuid(),
-    onStatus: showStatus,
+    onStatus(status) {
+      showStatus(status);
+      // A refused connection does not say why; an ended login shows up here.
+      if (status === 'offline') {
+        fetchMe().then(
+          (me) => {
+            if (!('character' in me)) location.reload();
+          },
+          () => {},
+        );
+      }
+    },
     onMessage: (message) => state.apply(message),
   });
   stage.onPick = (target) => send({ type: 'intent', seq: ++seq, action: 'walk', target });
 
   const drawMinimap = createMinimap(minimap, worldMap);
+  const drawNames = createNames(element('names'));
   const refresh = () => {
     const { self } = state;
     if (self) {
@@ -64,6 +86,7 @@ function start(stage: Stage, state: WorldState): void {
       setText(element('tick'), String(state.tick));
       drawMinimap(state);
     }
+    drawNames(stage.labels());
     if (debugging) showDebug(stage, state);
     requestAnimationFrame(refresh);
   };
@@ -84,14 +107,29 @@ function showDebug({ info }: Stage, { self, entities }: WorldState): void {
   );
 }
 
-showStatus('loading');
-try {
+function showWorld(visible: boolean): void {
+  for (const id of ['world', 'surroundings', 'connection', 'logout']) element(id).hidden = !visible;
+}
+
+async function play(): Promise<void> {
+  showWorld(true);
+  showStatus('loading');
   const state = new WorldState();
   const stage = await Stage.load(canvas, worldMap, state);
   // Lets the browser tests click on a tile and look at what the page knows.
   if (debugging) Object.assign(window, { rpg: { state, screenOf: (tile: Tile) => stage.screenOf(tile) } });
   start(stage, state);
-} catch (error) {
-  console.error(error);
-  showStatus('failed');
 }
+
+showWorld(false);
+enterGame(text).then(
+  () =>
+    play().catch((error: unknown) => {
+      console.error(error);
+      showStatus('failed');
+    }),
+  (error: unknown) => {
+    console.error(error);
+    showStatus('unreachable');
+  },
+);

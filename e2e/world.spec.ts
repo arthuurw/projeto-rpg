@@ -1,5 +1,6 @@
 import { type Browser, type BrowserContext, expect, type Page, test } from '@playwright/test';
-import { type RunningServer, startServer } from '../tools/server-process.ts';
+import { type Game, startGame } from '../tools/game-server.ts';
+import { enterAsNewcomer } from './helpers.ts';
 
 interface Tile {
   x: number;
@@ -11,20 +12,20 @@ interface Debug {
   state: { selfId: string; self?: Tile; entities: Map<string, Tile> };
 }
 
-let server: RunningServer;
+let server: Game;
 let contexts: BrowserContext[] = [];
 let errors: string[] = [];
 test.beforeEach(async () => {
-  server = await startServer();
+  server = await startGame();
 });
 test.afterEach(async () => {
   // Every open page keeps drawing, and here the processor does the graphics card's work.
   await Promise.all(contexts.map((context) => context.close()));
   contexts = [];
-  // A server that is away on purpose is the only thing worth complaining about in the console.
-  expect(errors.filter((text) => !text.includes('ERR_CONNECTION_REFUSED'))).toEqual([]);
+  // Besides a server that is away on purpose, the browser reports the 401 of `/me` before the login.
+  expect(errors.filter((text) => !/ERR_CONNECTION_REFUSED|401 \(Unauthorized\)/.test(text))).toEqual([]);
   errors = [];
-  await server.stop();
+  await server.dispose();
 });
 
 /** A separate person, with their own browser session. */
@@ -36,6 +37,7 @@ async function join(browser: Browser): Promise<Page> {
     if (message.type() === 'error') errors.push(message.text());
   });
   page.on('pageerror', (error) => errors.push(error.message));
+  await enterAsNewcomer(page, server.url);
   await page.goto(`${server.url}/?debug`);
   await expect(page.getByText('Conectado', { exact: true })).toBeVisible({ timeout: 30_000 });
   return page;
@@ -123,7 +125,7 @@ test('comes back to a clean world after the server restarts', async ({ browser }
   await server.stop();
   await expect(page.getByText('Sem conexão. Tentando de novo…')).toBeVisible();
   await expect(page.locator('#world')).toBeVisible();
-  server = await startServer({ port: server.port });
+  await server.restart();
   await expect(page.getByText('Conectado', { exact: true })).toBeVisible({ timeout: 15_000 });
   expect(await tilesSeen(page)).toHaveLength(1);
 });
@@ -138,8 +140,7 @@ test('the first load is light and the second reuses the models', async ({ browse
   client.on('Network.loadingFinished', ({ encodedDataLength }) => {
     bytes += encodedDataLength;
   });
-  await page.goto(server.url);
-  await expect(page.getByText('Conectado', { exact: true })).toBeVisible({ timeout: 30_000 });
+  await enterAsNewcomer(page, server.url);
   expect(bytes).toBeGreaterThan(1_000_000);
   expect(bytes).toBeLessThan(30 * 1024 * 1024);
 

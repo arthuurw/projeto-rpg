@@ -1,8 +1,9 @@
-import type { ServerMessage } from '@rpg/protocol';
+import type { Entity, ServerMessage } from '@rpg/protocol';
 import { Motion } from './motion.ts';
 
 export interface EntityState {
   readonly id: string;
+  readonly name: string;
   /** Tile the server last confirmed. */
   x: number;
   y: number;
@@ -47,7 +48,7 @@ export class WorldState {
     }
   }
 
-  private add({ id, x, y }: { id: string; x: number; y: number }): void {
-    this.entities.set(id, { id, x, y, motion: new Motion({ x, y }) });
+  private add({ id, name, x, y }: Entity): void {
+    this.entities.set(id, { id, name, x, y, motion: new Motion({ x, y }) });
   }
 }

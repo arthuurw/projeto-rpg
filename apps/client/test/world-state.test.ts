@@ -1,7 +1,7 @@
 import { expect, it } from 'vitest';
 import { WorldState } from '../src/world-state.ts';
 
-const player = (id: string, x: number, y: number) => ({ id, kind: 'player' as const, x, y });
+const player = (id: string, x: number, y: number) => ({ id, kind: 'player' as const, x, y, name: 'Ana' });
 
 it('follows who enters, moves and leaves', () => {
   const state = new WorldState();

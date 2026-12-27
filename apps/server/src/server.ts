@@ -1,22 +1,31 @@
+import { randomUUID } from 'node:crypto';
 import { createServer, type IncomingMessage, type ServerResponse } from 'node:http';
 import type { AddressInfo, Socket } from 'node:net';
 import type { Duplex } from 'node:stream';
 import { CONTENT_VERSION, worldMap } from '@rpg/content';
 import { type ClientMessage, MAX_CLIENT_MESSAGE_BYTES, PROTOCOL_VERSION } from '@rpg/protocol';
 import { type WebSocket, WebSocketServer } from 'ws';
+import { type Auth, createAuth, sendJson } from './auth.ts';
 import type { Config } from './config.ts';
 import { CLOSE_GOING_AWAY, CLOSE_POLICY, type Connection, openConnection } from './connection.ts';
-import { createGame, type Seat } from './game.ts';
+import { type Database, openDatabase } from './database.ts';
+import { createGame, type Game, type Seat } from './game.ts';
 import { log } from './log.ts';
 import { isAllowedOrigin } from './origin.ts';
+import { createSaveQueue, type SaveQueue } from './save-queue.ts';
 import { sendFile } from './static-files.ts';
+import { type Character, createStore, type Store } from './store.ts';
 import { createTickLoop } from './tick-loop.ts';
 import { summarize } from './tick-stats.ts';
+
+type Hello = Extract<ClientMessage, { type: 'hello' }>;
 
 export const TICK_MS = 600;
 const STALLED_AFTER_MS = 3000;
 const HEARTBEAT_MS = 15_000;
 const TICKS_PER_REPORT = 60_000 / TICK_MS;
+/** How long a stopping server waits for the database to take what is left. */
+const FLUSH_MS = 10_000;
 
 const SECURITY_HEADERS = {
   // The model loader reads embedded textures through `blob:` addresses it creates itself.
@@ -26,15 +35,35 @@ const SECURITY_HEADERS = {
   'x-content-type-options': 'nosniff',
 };
 
+/** A connection and whose login opened it. */
+interface Player {
+  connection: Connection;
+  token: string;
+  accountId: string;
+  address: string;
+}
+
 export interface GameServer {
   /** Resolves with the port in use. */
   start(): Promise<number>;
   stop(): Promise<void>;
 }
 
-export function createGameServer(config: Config): GameServer {
-  const game = createGame({ map: worldMap, tickMs: TICK_MS, random: Math.random });
-  const connections = new Set<Connection>();
+export function createGameServer(
+  config: Config,
+  { onLockStolen = () => {} }: { onLockStolen?: () => void } = {},
+): GameServer {
+  const players = new Set<Player>();
+  /** Open connections, and upgrades still being checked, by address. */
+  const openByAddress = new Map<string, number>();
+  /** By account, the newest request still loading: an older one that finishes later gives up. */
+  const loading = new Map<string, { tab: string; resume: boolean }>();
+  let database: Database;
+  let store: Store;
+  let saves: SaveQueue;
+  let game: Game;
+  let auth: Auth;
+  let publicUrl = config.publicUrl ?? '';
   let durations: number[] = [];
   let stopping = false;
 
@@ -71,21 +100,38 @@ export function createGameServer(config: Config): GameServer {
     durations = [];
   }
 
-  /** Finds connections whose other end vanished without closing, which TCP alone can take minutes to notice. */
-  const heartbeat = setInterval(() => {
-    for (const connection of connections) connection.checkHealth();
-  }, HEARTBEAT_MS);
-  heartbeat.unref();
+  let heartbeat: NodeJS.Timeout | undefined;
+
+  /**
+   * Finds connections whose other end vanished without closing, which TCP alone can take minutes to
+   * notice, and those whose login expired or was erased.
+   */
+  function checkConnections(): void {
+    for (const { connection, token } of players) {
+      connection.checkHealth();
+      store.account(token).then(
+        (accountId) => {
+          if (!accountId) connection.close(CLOSE_POLICY, 'signed_out');
+        },
+        // Without the database whoever is playing goes on.
+        () => {},
+      );
+    }
+  }
 
   async function handleRequest(request: IncomingMessage, response: ServerResponse): Promise<void> {
     for (const [name, value] of Object.entries(SECURITY_HEADERS)) response.setHeader(name, value);
+    const url = new URL(request.url ?? '/', 'http://server');
+    if (await auth.handle(request, response, url).catch((error: unknown) => unavailable(response, error))) {
+      return;
+    }
     if (request.method !== 'GET' && request.method !== 'HEAD') {
       response.setHeader('allow', 'GET, HEAD');
       return sendJson(response, 405, { error: 'method_not_allowed' });
     }
     const pathname = pathOf(request);
     if (pathname === '/health') {
-      const ok = loop.sinceLastTick() <= STALLED_AFTER_MS;
+      const ok = loop.sinceLastTick() <= STALLED_AFTER_MS && (await database.healthy());
       response.setHeader('cache-control', 'no-store');
       return sendJson(response, ok ? 200 : 503, { status: ok ? 'ok' : 'stalled', tick: loop.tick });
     }
@@ -93,58 +139,173 @@ export function createGameServer(config: Config): GameServer {
     if (!sent) sendJson(response, 404, { error: 'not_found' });
   }
 
+  /** Login and character requests depend on the database; its absence is not a bug. */
+  function unavailable(response: ServerResponse, error: unknown): true {
+    log('error', 'http.unavailable', { message: String(error) });
+    if (response.headersSent) response.destroy();
+    else sendJson(response, 503, { error: 'unavailable' });
+    return true;
+  }
+
   http.on('upgrade', (request: IncomingMessage, socket: Duplex, head: Buffer) => {
+    upgrade(request, socket, head).catch((error: unknown) => {
+      log('error', 'ws.upgrade_failed', { message: String(error) });
+      refuseUpgrade(socket, '503 Service Unavailable');
+    });
+  });
+
+  async function upgrade(request: IncomingMessage, socket: Duplex, head: Buffer): Promise<void> {
+    socket.on('error', () => {});
     if (stopping) return refuseUpgrade(socket, '503 Service Unavailable');
     if (!isAllowedOrigin(request.headers.origin, request.headers.host, config.allowedOrigins)) {
       return refuseUpgrade(socket, '403 Forbidden');
     }
-    sockets.handleUpgrade(request, socket, head, (webSocket) => accept(webSocket, request.socket));
-  });
+    const address = auth.addressOf(request);
+    const open = openByAddress.get(address) ?? 0;
+    if (open >= config.maxConnectionsPerAddress) return refuseUpgrade(socket, '429 Too Many Requests');
+    openByAddress.set(address, open + 1);
+    socket.once('close', () => {
+      const left = (openByAddress.get(address) ?? 1) - 1;
+      if (left > 0) openByAddress.set(address, left);
+      else openByAddress.delete(address);
+    });
+    const token = auth.token(request);
+    const accountId = token ? await store.account(token) : null;
+    if (!token || !accountId) return refuseUpgrade(socket, '401 Unauthorized');
+    sockets.handleUpgrade(request, socket, head, (webSocket) =>
+      accept(webSocket, request.socket, { token, accountId, address }),
+    );
+  }
 
-  function accept(socket: WebSocket, tcp: Socket): void {
+  function accept(socket: WebSocket, tcp: Socket, login: Omit<Player, 'connection'>): void {
     let seat: Seat | null = null;
+    let arriving = false;
+    let closed = false;
     const connection = openConnection(socket, () => tcp.bytesRead, {
       onMessage(message) {
         if (seat) {
           if (message.type === 'intent') seat.submit(message);
           else connection.close(CLOSE_POLICY);
-        } else {
-          seat = admit(connection, message);
+        } else if (arriving) {
+          // Orders given before the world is on screen are dropped; a second `hello` is not a mistake a page makes.
+          if (message.type !== 'intent') connection.close(CLOSE_POLICY);
+        } else if (greets(connection, message)) {
+          arriving = true;
+          enter(connection, login.accountId, message, () => closed).then(
+            (taken) => {
+              seat = taken;
+            },
+            (error: unknown) => {
+              log('error', 'ws.enter_failed', { message: String(error) });
+              connection.close(CLOSE_GOING_AWAY, 'maintenance');
+            },
+          );
         }
       },
       onClose() {
-        connections.delete(connection);
+        closed = true;
+        players.delete(player);
         seat?.leave();
       },
     });
-    connections.add(connection);
+    const player: Player = { connection, ...login };
+    players.add(player);
   }
 
-  /** Puts the player in the world, or hangs up when the first message does not allow it. */
-  function admit(connection: Connection, message: ClientMessage): Seat | null {
+  /** Whether the first message allows going on; hangs up otherwise. */
+  function greets(connection: Connection, message: ClientMessage): message is Hello & { tab: string } {
     if (message.type !== 'hello') {
       connection.close(CLOSE_POLICY);
     } else if (message.protocol !== PROTOCOL_VERSION || message.content !== CONTENT_VERSION) {
       connection.close(CLOSE_POLICY, 'version_mismatch');
     } else if (!message.tab) {
       connection.close(CLOSE_POLICY);
-    } else {
-      const replaced = () => connection.close(CLOSE_POLICY, 'session_taken');
-      return game.join({ send: connection.send, replaced }, message.tab);
+    } else return true;
+    return false;
+  }
+
+  /** Loads the account's character and puts it in the world, unless something got in the way meanwhile. */
+  async function enter(
+    connection: Connection,
+    accountId: string,
+    { tab, resume = false }: Hello & { tab: string },
+    gone: () => boolean,
+  ): Promise<Seat | null> {
+    const taken = () => connection.close(CLOSE_POLICY, 'session_taken');
+    const other = loading.get(accountId);
+    // A page that is only reconnecting does not get ahead of another one that is still on its way in.
+    if (resume && other && !other.resume && other.tab !== tab) {
+      taken();
+      return null;
     }
-    return null;
+    const request = { tab, resume };
+    loading.set(accountId, request);
+    try {
+      const character: Character | null = await store.character(accountId);
+      // Nobody enters while this process cannot write down what they do.
+      if (character && game.holder(character.id) === null && !(await database.healthy())) {
+        throw new Error('the database is not available');
+      }
+      if (gone()) return null;
+      if (!character) {
+        connection.close(CLOSE_POLICY, 'no_character');
+        return null;
+      }
+      const holder = game.holder(character.id);
+      // Nor does it take the character from the page now holding it.
+      if (loading.get(accountId) !== request || (resume && holder !== null && holder !== tab)) {
+        taken();
+        return null;
+      }
+      const client = { send: connection.send, replaced: taken };
+      if (holder !== null) return game.takeOver(client, character.id, tab);
+      const recorded = saves.latest(character.id);
+      const latest = recorded && recorded.version > character.version ? recorded : null;
+      return game.join(
+        client,
+        {
+          characterId: character.id,
+          name: character.name,
+          position: latest ?? character.position,
+          version: latest?.version ?? character.version,
+          playSession: randomUUID(),
+        },
+        tab,
+      );
+    } finally {
+      if (loading.get(accountId) === request) loading.delete(accountId);
+    }
   }
 
   return {
-    start() {
-      return new Promise((resolve, reject) => {
+    async start() {
+      database = await openDatabase(config.databaseUrl, onLockStolen);
+      store = createStore(database);
+      await store.closeAbandonedPlaySessions();
+      saves = createSaveQueue(database);
+      game = createGame({ map: worldMap, tickMs: TICK_MS, random: Math.random, recorder: saves });
+      auth = createAuth({
+        config,
+        store,
+        publicUrl: () => publicUrl,
+        onSignedOut(token) {
+          for (const player of players) {
+            if (player.token === token) player.connection.close(CLOSE_POLICY, 'signed_out');
+          }
+        },
+      });
+      const port = await new Promise<number>((resolve, reject) => {
         http.once('error', reject);
         http.listen(config.port, config.host, () => {
           http.off('error', reject);
-          loop.start();
           resolve((http.address() as AddressInfo).port);
         });
       });
+      publicUrl ||= `http://127.0.0.1:${port}`;
+      loop.start();
+      heartbeat = setInterval(checkConnections, HEARTBEAT_MS);
+      heartbeat.unref();
+      return port;
     },
     async stop() {
       if (stopping) return;
@@ -152,22 +313,21 @@ export function createGameServer(config: Config): GameServer {
       loop.stop();
       clearInterval(heartbeat);
       report();
-      for (const connection of connections) connection.close(CLOSE_GOING_AWAY, 'maintenance');
+      // Each one leaving records where it was.
+      for (const { connection } of players) connection.close(CLOSE_GOING_AWAY, 'maintenance');
       await new Promise<void>((resolve) => {
         http.close(() => resolve());
         http.closeAllConnections();
       });
+      if (!(await saves.flush(FLUSH_MS))) log('error', 'save.lost_on_stop');
+      saves.stop();
+      await database.close();
     },
   };
 }
 
 function pathOf(request: IncomingMessage): string {
   return (request.url ?? '/').split('?', 1)[0] ?? '/';
-}
-
-function sendJson(response: ServerResponse, status: number, body: unknown): void {
-  response.writeHead(status, { 'content-type': 'application/json; charset=utf-8' });
-  response.end(JSON.stringify(body));
 }
 
 function refuseUpgrade(socket: Duplex, status: string): void {

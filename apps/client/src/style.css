@@ -17,6 +17,10 @@ body {
   outline: none;
 }
 
+#world[hidden] {
+  display: none;
+}
+
 #connection,
 #surroundings,
 #debug,
@@ -91,4 +95,100 @@ button {
 
 #notice button {
   margin-top: 1rem;
+}
+
+#entry {
+  position: fixed;
+  top: 50%;
+  left: 50%;
+  translate: -50% -50%;
+  box-sizing: border-box;
+  width: min(24rem, 92vw);
+  padding: 1.5rem;
+  border-radius: 0.75rem;
+  background: rgb(20 32 43 / 95%);
+  text-align: center;
+}
+
+#entry h1 {
+  margin: 0 0 1rem;
+  font-size: 1.4rem;
+}
+
+#entry-error {
+  color: #ffb4a1;
+}
+
+#entry-error:empty {
+  display: none;
+}
+
+#providers {
+  display: grid;
+  gap: 0.6rem;
+}
+
+#providers a {
+  display: block;
+  padding: 0.6rem 1.2rem;
+  border-radius: 0.4rem;
+  background: #f2b544;
+  color: #14202b;
+  font-weight: 600;
+  text-decoration: none;
+}
+
+#one-account,
+#name-hint {
+  font-size: 0.85rem;
+  opacity: 0.8;
+}
+
+#create {
+  display: grid;
+  gap: 0.6rem;
+}
+
+#create[hidden] {
+  display: none;
+}
+
+#name {
+  padding: 0.6rem;
+  border: 1px solid #6c7f91;
+  border-radius: 0.4rem;
+  background: #0e1821;
+  color: inherit;
+  font: inherit;
+  text-align: center;
+}
+
+#logout {
+  position: fixed;
+  right: 0.75rem;
+  bottom: 0.75rem;
+  padding: 0.35rem 0.8rem;
+  font-size: 0.8rem;
+}
+
+#logout[hidden] {
+  display: none;
+}
+
+#names {
+  position: fixed;
+  inset: 0;
+  overflow: hidden;
+  pointer-events: none;
+}
+
+#names span {
+  position: absolute;
+  translate: -50% -100%;
+  white-space: nowrap;
+  font-size: 0.75rem;
+  font-weight: 600;
+  text-shadow:
+    0 0 3px #000,
+    0 0 3px #000;
 }

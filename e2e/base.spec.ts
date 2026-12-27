@@ -1,10 +1,10 @@
 import { expect, test } from '@playwright/test';
-import { startServer } from '../tools/server-process.ts';
+import { startGame } from '../tools/game-server.ts';
+import { enterAsNewcomer } from './helpers.ts';
 
 test('the page connects, follows the tick and survives a restart', async ({ page }) => {
-  const server = await startServer();
-  await page.goto(server.url);
-  await expect(page.getByText('Conectado', { exact: true })).toBeVisible();
+  const server = await startGame();
+  await enterAsNewcomer(page, server.url);
   const tick = page.locator('#tick');
   const first = Number(await tick.textContent());
   await expect.poll(async () => Number(await tick.textContent())).toBeGreaterThanOrEqual(first + 3);
@@ -13,14 +13,15 @@ test('the page connects, follows the tick and survives a restart', async ({ page
   await expect(page.getByText('Sem conexão. Tentando de novo…')).toBeVisible();
   await expect(tick).toBeHidden();
 
-  const restarted = await startServer({ port: server.port });
+  await server.restart();
   await expect(page.getByText('Conectado', { exact: true })).toBeVisible({ timeout: 15_000 });
   await expect(tick).toBeVisible();
-  await restarted.stop();
+  await server.dispose();
 });
 
 test('a page of another version asks for a reload', async ({ page }) => {
-  const server = await startServer();
+  const server = await startGame();
+  await enterAsNewcomer(page, server.url);
   let connections = 0;
   await page.routeWebSocket('**/ws', (socket) => {
     connections += 1;
@@ -37,16 +38,23 @@ test('a page of another version asks for a reload', async ({ page }) => {
   expect(connections).toBe(1);
 
   await page.getByRole('button', { name: 'Recarregar' }).click();
-  await expect(page.getByText('Conectado', { exact: true })).toBeVisible();
-  await server.stop();
+  await expect(page.getByText('Conectado', { exact: true })).toBeVisible({ timeout: 30_000 });
+  await server.dispose();
 });
 
 test.describe('in another language', () => {
   test.use({ locale: 'en-US' });
   test('the page reads in English', async ({ page }) => {
-    const server = await startServer();
+    const server = await startGame();
     await page.goto(server.url);
-    await expect(page.getByText('Connected', { exact: true })).toBeVisible();
-    await server.stop();
+    await expect(page.getByText('Each service opens a separate account.')).toBeVisible();
+    await page.getByRole('link', { name: 'Log in with Discord' }).click();
+    await page.getByLabel('Name your character').fill('ab');
+    await page.getByRole('button', { name: 'Create character' }).click();
+    await expect(page.getByRole('alert').filter({ hasText: 'This name is not allowed.' })).toBeVisible();
+    await page.getByLabel('Name your character').fill('Visitor');
+    await page.getByRole('button', { name: 'Create character' }).click();
+    await expect(page.getByText('Connected', { exact: true })).toBeVisible({ timeout: 30_000 });
+    await server.dispose();
   });
 });

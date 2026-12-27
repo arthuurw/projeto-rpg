@@ -5,7 +5,7 @@ import { z } from 'zod';
 z.config({ jitless: true });
 
 /** Bumped whenever a client built before the change could no longer play. */
-export const PROTOCOL_VERSION = 2;
+export const PROTOCOL_VERSION = 3;
 
 /** Largest message a client may send, in bytes. */
 export const MAX_CLIENT_MESSAGE_BYTES = 4096;
@@ -18,8 +18,10 @@ const helloSchema = z.object({
   protocol: count,
   /** `CONTENT_VERSION` the page was built with. Absent in pages older than protocol 2. */
   content: z.string().max(64).optional(),
-  /** Random, one per page load: lets a page that lost its connection take its own player back. */
+  /** Random, one per page load: tells a page reconnecting from another one taking the character over. */
   tab: z.uuid().optional(),
+  /** Set once this page load has been in the world: it may not take the character from another page. */
+  resume: z.boolean().optional(),
 });
 
 const intentSchema = z.object({
@@ -32,7 +34,13 @@ const intentSchema = z.object({
 
 const clientMessageSchema = z.discriminatedUnion('type', [helloSchema, intentSchema]);
 
-const entitySchema = z.object({ id: z.string(), kind: z.literal('player'), x: z.int(), y: z.int() });
+const entitySchema = z.object({
+  id: z.string(),
+  kind: z.literal('player'),
+  x: z.int(),
+  y: z.int(),
+  name: z.string(),
+});
 
 const serverMessageSchema = z.discriminatedUnion('type', [
   z.object({
@@ -56,7 +64,7 @@ const serverMessageSchema = z.discriminatedUnion('type', [
   z.object({ type: z.literal('rejected'), seq: count, reason: z.enum(['out_of_map']) }),
   z.object({
     type: z.literal('closing'),
-    reason: z.enum(['version_mismatch', 'maintenance', 'session_taken']),
+    reason: z.enum(['version_mismatch', 'maintenance', 'session_taken', 'signed_out', 'no_character']),
   }),
 ]);
 

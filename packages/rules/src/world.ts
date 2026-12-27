@@ -7,6 +7,7 @@ export const TILES_PER_TICK = 2;
 
 export interface Player extends Tile {
   readonly id: string;
+  readonly name: string;
   /** Tiles still to walk. */
   path: Tile[];
 }
@@ -30,14 +31,21 @@ export function createWorld(map: WorldMap): World {
   return { map, players: new Map(), findPath: createPathfinder(map) };
 }
 
-/** Puts a new player on a free tile near the spawn. `random` returns numbers in [0, 1). */
-export function addPlayer(world: World, id: string, random: () => number): Player {
+/**
+ * Puts a player in the world: where they were, when the map still lets someone stand there, or on a
+ * free tile near the spawn. `random` returns numbers in [0, 1).
+ */
+export function addPlayer(
+  world: World,
+  { id, name, at }: { id: string; name: string; at?: Tile | null },
+  random: () => number,
+): Player {
   if (world.players.has(id)) throw new Error(`player ${id} is already in the world`);
   const { spawn } = world.map;
   const offset = () => Math.floor(random() * 5) - 2;
-  const wanted = { x: spawn.x + offset(), y: spawn.y + offset() };
+  const wanted = at ?? { x: spawn.x + offset(), y: spawn.y + offset() };
   const { x, y } = world.map.isWalkable(wanted.x, wanted.y) ? wanted : spawn;
-  const player: Player = { id, x, y, path: [] };
+  const player: Player = { id, name, x, y, path: [] };
   world.players.set(id, player);
   return player;
 }
