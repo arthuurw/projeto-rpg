@@ -1,4 +1,5 @@
 verified_sha: 1c6c9d7adbee36a0359a07922eb63cfed376165b
+fix_pass_sha: 242f67f
 
 # Revisão: Quest
 
