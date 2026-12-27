@@ -4,7 +4,10 @@ import { cleanText, createLimiter, maskWords } from '../src/speech.ts';
 it('covers the words of the list however they are written, and nothing else', () => {
   expect(maskWords('que MERDA, seu otário! merdaaaa, m3rd4')).toBe('que *****, seu ******! ********, *****');
   expect(maskWords('what the fuck is this shiiit')).toBe('what the **** is this ******');
-  const innocent = 'O cuco pegou o disputado custo da putrefação as is, Scunthorpe, classic, cocktail, 1055';
+  for (const word of ['puuta', 'PUTAA', 'merrda', 'caralhoo', 'fuuck', 'shiit', 'pusssy'])
+    expect(maskWords(word)).toBe('*'.repeat(word.length));
+  const innocent =
+    'O cuco pegou o disputado custo da putrefação as is, Scunthorpe, classic, cocktail, 1055, assado, carro, pessoa, passo, coop';
   expect(maskWords(innocent)).toBe(innocent);
 });
 

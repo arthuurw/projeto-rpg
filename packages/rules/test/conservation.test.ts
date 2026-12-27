@@ -120,6 +120,7 @@ it.each(Array.from({ length: 40 }, (_, seed) => seed))(
         const item = pick(['coin', 'bread', 'copper_ore', 'deck_knife', 'plank_shield', 'hammer']);
         return { action: 'offer', item, quantity: pick([0, 1, 5, 1_000_000]) };
       }
+      if (random() < 0.1) return { action: 'reopen_trade' };
       return { action: 'confirm', revision: exchange.revision };
     };
 

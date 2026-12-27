@@ -42,18 +42,20 @@ export interface SpokenMessage {
   x: number;
   y: number;
   text: string;
+  /** When it was said, which may be long before it can be written down. */
+  at: Date;
 }
 
 /** Nothing is kept of someone whose account was deleted while they were still connected. */
 export async function saveMessage(
   database: Queryable,
-  { characterId, x, y, text }: SpokenMessage,
+  { characterId, x, y, text, at }: SpokenMessage,
 ): Promise<void> {
   await database.query(
-    `INSERT INTO chat_message (character_id, x, y, text)
-     SELECT c.id, $2, $3, $4 FROM character c JOIN account a ON a.id = c.account_id
+    `INSERT INTO chat_message (character_id, x, y, text, at)
+     SELECT c.id, $2, $3, $4, $5 FROM character c JOIN account a ON a.id = c.account_id
      WHERE c.id = $1 AND a.provider <> 'deleted'`,
-    [characterId, x, y, text],
+    [characterId, x, y, text, at],
   );
 }
 

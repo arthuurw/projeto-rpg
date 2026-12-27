@@ -11,6 +11,8 @@ export interface Side {
   readonly player: Player;
   readonly offer: Map<string, number>;
   confirmed: boolean;
+  /** What the other gives has changed since this one last confirmed. */
+  unseen: boolean;
 }
 
 /**
@@ -23,8 +25,6 @@ export interface Exchange {
   stage: 'offer' | 'review';
   /** Grows with every change, so that a confirmation says what it is for. */
   revision: number;
-  /** Who changed their offer last, until somebody confirms. */
-  changedBy: string | null;
   /** Who has to free some space. */
   noRoom: string | null;
 }
@@ -53,12 +53,11 @@ export function propose(world: World, player: Player, targetId: string): Rejecti
 function open(a: Player, b: Player): void {
   halt(a);
   halt(b);
-  const side = (player: Player): Side => ({ player, offer: new Map(), confirmed: false });
+  const side = (player: Player): Side => ({ player, offer: new Map(), confirmed: false, unseen: false });
   const exchange: Exchange = {
     sides: [side(a), side(b)],
     stage: 'offer',
     revision: 1,
-    changedBy: null,
     noRoom: null,
   };
   for (const player of [a, b]) {
@@ -106,13 +105,21 @@ export function endExchange(player: Player, how: ExchangeEnd): void {
 export function offer(player: Player, item: string, quantity: number): RejectionReason | null {
   const { exchange } = player;
   if (!exchange) return 'not_there';
-  const [own] = sidesOf(exchange, player);
+  if (exchange.stage === 'review') return 'offer_closed';
+  const [own, other] = sidesOf(exchange, player);
   const amount = Math.min(quantity, countAvailable(player.inventory, item));
   if (amount === (own.offer.get(item) ?? 0)) return null;
   if (amount === 0) own.offer.delete(item);
   else own.offer.set(item, amount);
-  exchange.changedBy = player.id;
+  other.unseen = true;
   exchange.noRoom = null;
+  restart(exchange, 'offer');
+  return null;
+}
+
+/** From the last look back to the offers, as they were. */
+export function reopen({ exchange }: Player): RejectionReason | null {
+  if (exchange?.stage !== 'review') return 'not_there';
   restart(exchange, 'offer');
   return null;
 }
@@ -138,7 +145,7 @@ export function confirm(
   const [own] = sidesOf(exchange, player);
   if (exchange.stage === 'review' && !canChange) return 'busy';
   own.confirmed = true;
-  exchange.changedBy = null;
+  own.unseen = false;
   for (const { player: each } of exchange.sides) each.news.add('trade');
   if (!exchange.sides.every(({ confirmed }) => confirmed)) return null;
 

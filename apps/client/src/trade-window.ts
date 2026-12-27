@@ -26,6 +26,8 @@ export class TradeWindow {
   private readonly confirm = byId('trade-confirm') as HTMLButtonElement;
   private drawn = -1;
   private last: PrivateState['trade'];
+  /** What is on the screen, which is what a click is about. */
+  private shown: OpenTrade | null = null;
   private holdUntil = 0;
 
   constructor(options: TradeWindowOptions) {
@@ -34,6 +36,8 @@ export class TradeWindow {
     byId('trade-mine-title').textContent = text('trade.mine');
     byId('trade-cancel').textContent = text('trade.cancel');
     byId('trade-cancel').onclick = () => orders.go({ action: 'cancel_trade' });
+    byId('trade-back').textContent = text('trade.back');
+    byId('trade-back').onclick = () => orders.queue({ action: 'reopen_trade' });
     byId('asked-yes').textContent = text('trade.accept');
     byId('asked-no').textContent = text('trade.decline');
     byId('asked-yes').onclick = () => {
@@ -41,8 +45,7 @@ export class TradeWindow {
     };
     byId('asked-no').onclick = () => orders.go({ action: 'cancel_trade' });
     this.confirm.onclick = () => {
-      const trade = openTrade(state);
-      if (trade) orders.queue({ action: 'confirm', revision: trade.revision });
+      if (this.shown) orders.queue({ action: 'confirm', revision: this.shown.revision });
       // One click, one confirmation.
       this.holdUntil = this.now() + HOLD_MS;
     };
@@ -71,6 +74,7 @@ export class TradeWindow {
     this.announceEnd();
     const open = openTrade(state);
     this.panel.hidden = !open;
+    this.shown = open;
     if (open) {
       const before = this.last?.state === 'open' ? this.last : null;
       if (!before || needsAnotherLook(before, open)) this.holdUntil = this.now() + HOLD_MS;
@@ -93,7 +97,8 @@ export class TradeWindow {
     const review = trade.stage === 'review';
     byId('trade-title').textContent = `${text('trade.with')} ${trade.with}`;
     byId('trade-theirs-title').textContent = `${trade.with} ${text('trade.gives')}`;
-    byId('trade-theirs-box').className = trade.changed === 'theirs' ? 'changed' : '';
+    byId('trade-theirs-box').className = trade.changed ? 'changed' : '';
+    byId('trade-back').hidden = !review;
     this.drawSide(
       'mine',
       trade.mine,
@@ -143,7 +148,7 @@ export function needsAnotherLook(before: OpenTrade, now: OpenTrade): boolean {
 export function hintFor({ stage, noRoom, changed, confirmed }: OpenTrade): TextKey {
   if (noRoom) return noRoom === 'mine' ? 'trade.no_room_mine' : 'trade.no_room_theirs';
   if (confirmed.mine) return 'trade.waiting';
-  if (changed === 'theirs') return 'trade.changed';
+  if (changed) return 'trade.changed';
   if (confirmed.theirs) return 'trade.ready';
   return stage === 'review' ? 'trade.review' : 'trade.hint';
 }

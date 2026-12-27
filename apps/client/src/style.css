@@ -809,6 +809,7 @@ meter::-moz-meter-bar {
 }
 
 #trade-cancel,
+#trade-back,
 #asked-no {
   background: rgb(232 226 212 / 18%);
   color: inherit;

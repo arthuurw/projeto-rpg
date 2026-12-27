@@ -25,7 +25,16 @@ import {
   revive,
   settleGrave,
 } from './death.ts';
-import { confirm, decline, endExchange, expireRequests, offer, propose, settleExchange } from './exchange.ts';
+import {
+  confirm,
+  decline,
+  endExchange,
+  expireRequests,
+  offer,
+  propose,
+  reopen,
+  settleExchange,
+} from './exchange.ts';
 import { createPathfinder, type FindPath } from './pathfinding.ts';
 import { createPlayer, type LedgerLine, PLACES, type Player, type Snapshot } from './player.ts';
 import { advanceQuest, noteDefeat } from './quest.ts';
@@ -81,6 +90,7 @@ export type Action =
   | { action: 'confirm'; revision: number }
   | { action: 'cancel_trade' }
   | { action: 'quest'; quest: string }
+  | { action: 'reopen_trade' }
   | OwnAction;
 
 export const REJECTION_REASONS = [
@@ -111,6 +121,8 @@ export const REJECTION_REASONS = [
   /** The backpack stays as it is until the trade is over. */
   'trading',
   'offer_changed',
+  /** In the last look nothing changes; one has to go back first. */
+  'offer_closed',
   /** Not a refusal: the other was asked. */
   'trade_asked',
   /** What was asked for in the quest is still missing. */
@@ -385,6 +397,8 @@ function act(
       return confirm(player, action.revision, context);
     case 'quest':
       return advanceQuest(player, action.quest, stationOf(world, player.window));
+    case 'reopen_trade':
+      return reopen(player);
     case 'cancel_trade':
       return decline(player);
     case 'produce':

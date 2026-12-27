@@ -72,15 +72,23 @@ test('two people talk, trade in two stages, and one is reported and silenced', a
   await expect(ana.locator('#trade-theirs-value')).toHaveText('Valor de referência: 8');
 
   await ana.locator('#trade-confirm').click();
-  await expect(bia.locator('#trade-hint')).toHaveText('A outra pessoa já confirmou.');
+  await expect(ana.locator('#trade-hint')).toHaveText('Esperando a outra pessoa confirmar…');
   // A change at the last moment undoes it and is pointed out.
   await ana.locator('#trade-mine button').first().click();
   await expect(bia.locator('#trade-hint')).toHaveText('A oferta mudou. Confira de novo.');
-  await expect(ana.locator('#trade-confirm')).toBeEnabled();
+  // Nor does confirming right after hide it.
+  await ana.locator('#trade-confirm').click();
+  await expect(ana.locator('#trade-hint')).toHaveText('Esperando a outra pessoa confirmar…');
+  await expect(bia.locator('#trade-theirs-box')).toHaveClass('changed');
   await carried(ana, /Vintém/).click({ button: 'right' });
   await ana.locator('#menu').getByRole('button', { name: 'Oferecer 5' }).click();
   await expect(bia.locator('#trade-theirs')).toContainText('Vintém (5)');
 
+  for (const page of [ana, bia]) await page.locator('#trade-confirm').click();
+  for (const page of [ana, bia]) await expect(page.locator('#trade-confirm')).toHaveText('Trocar agora');
+  await ana.locator('#trade-back').click();
+  await expect(bia.locator('#trade-confirm')).toHaveText('Confirmar');
+  await expect(ana.locator('#trade-back')).toBeHidden();
   for (const page of [ana, bia]) await page.locator('#trade-confirm').click();
   for (const page of [ana, bia]) await expect(page.locator('#trade-confirm')).toHaveText('Trocar agora');
   for (const page of [ana, bia]) await page.locator('#trade-confirm').click();

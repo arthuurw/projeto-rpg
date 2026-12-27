@@ -78,7 +78,7 @@ describe('trading', () => {
     await ana.order({ action: 'offer', item: 'coin', quantity: 20 });
     await bia.order({ action: 'offer', item: 'deck_knife', quantity: 1 });
     await eventually(() =>
-      expect(ana.trade()).toMatchObject({ theirs: [{ item: 'deck_knife' }], changed: 'theirs' }),
+      expect(ana.trade()).toMatchObject({ theirs: [{ item: 'deck_knife' }], changed: true }),
     );
     for (const person of [ana, bia, ana, bia]) await confirm(person);
     await eventually(() => expect([ana.trade()?.state, bia.trade()?.state]).toEqual(['done', 'done']));
@@ -112,6 +112,21 @@ describe('trading', () => {
     expect(await world.server.stop()).toBe(true);
     expect(await auditOf(world.database.url)).toEqual([]);
   }, 40_000);
+
+  it('ends when one is put out of the world, instead of giving away what stays with them', async () => {
+    const { ana, bia } = await trading();
+    await ana.order({ action: 'offer', item: 'coin', quantity: 25 });
+    for (const person of [ana, bia, ana]) await confirm(person);
+    // Somebody else wrote the character: what the server remembers of it is worth nothing.
+    await database.query('UPDATE character SET version = version + 1 WHERE id = 1');
+    await eventually(() => expect(ana.messages.at(-1)).toMatchObject({ type: 'closing' }), 40_000);
+    await eventually(() => expect(bia.trade()?.state).toBe('cancelled'));
+    await confirm(bia);
+    expect(bia.reasons()).toEqual(['not_there']);
+    expect(bia.inventory()).toContain('25 coin');
+    await world.server.stop();
+    expect(await auditOf(world.database.url)).toEqual([]);
+  }, 60_000);
 
   it('leaves each thing with one of them when the server is killed around it', async () => {
     await world.server.stop();
@@ -194,18 +209,24 @@ describe('talking', () => {
     const log = new ChatLog({
       async query(_sql: string, values?: unknown[]) {
         if (away) throw new Error('connection refused');
-        written.push(values?.[3]);
+        written.push([values?.[3], values?.[4]]);
         return { rows: [], rowCount: 1 } as never;
       },
     });
-    const line = (text: string) => ({ characterId: '1', x: 0, y: 0, text });
+    const said = new Date('2026-12-27T12:00:00Z');
+    const line = (text: string) => ({ characterId: '1', x: 0, y: 0, text, at: said });
     for (const text of ['a', 'b']) log.add(line(text));
     expect(log.keepsUp).toBe(true);
     const clock = vi.spyOn(performance, 'now').mockReturnValue(performance.now() + 11_000);
     expect(log.keepsUp).toBe(false);
     clock.mockRestore();
     away = false;
-    await eventually(() => expect(written).toEqual(['a', 'b']));
+    await eventually(() =>
+      expect(written).toEqual([
+        ['a', said],
+        ['b', said],
+      ]),
+    );
     expect(log.keepsUp).toBe(true);
     await log.close();
   });

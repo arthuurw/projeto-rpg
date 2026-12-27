@@ -12,6 +12,7 @@ const DISGUISES: Record<string, string> = {
   $: 's',
 };
 const blocked = new Set([...words.pt, ...words.en].map(plain));
+const squeezed = new Set([...blocked].map(squeeze));
 
 /** One line without anything that could hide, reorder or pass for something else; empty if nothing is left. */
 export function cleanText(raw: string): string {
@@ -31,12 +32,16 @@ function plain(word: string): string {
     .replace(/[013457@$]/g, (sign) => DISGUISES[sign] ?? sign);
 }
 
+/** Each letter once in a row. */
+function squeeze(word: string): string {
+  return word.replace(/(.)\1+/g, '$1');
+}
+
 function isBlocked(word: string): boolean {
   const bare = plain(word);
   if (blocked.has(bare)) return true;
-  // Letters are only taken away from words that repeat one more than any real word does.
-  if (!/(.)\1\1/.test(bare)) return false;
-  return blocked.has(bare.replace(/(.)\1+/g, '$1$1')) || blocked.has(bare.replace(/(.)\1+/g, '$1'));
+  // Only for words that do repeat a letter: `as` is not `ass` with one missing.
+  return /(.)\1/.test(bare) && squeezed.has(squeeze(bare));
 }
 
 /** Covers the words of the list, and only when they stand by themselves. */

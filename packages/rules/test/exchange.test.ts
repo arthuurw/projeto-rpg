@@ -140,14 +140,26 @@ describe('trading', () => {
     const old = confirm(bia);
     arena.tick({ bia: old });
     arena.tick({ ana: offer('coin', 1) });
-    expect(ana.exchange).toMatchObject({ changedBy: 'ana', stage: 'offer' });
     expect(ana.exchange?.sides.map(({ confirmed }) => confirmed)).toEqual([false, false]);
+    const unseen = () => (bia.exchange ? sidesOf(bia.exchange, bia).map((side) => side.unseen) : []);
+    expect(unseen()).toEqual([true, true]);
+    // Whoever changed it cannot make the other's warning go away by confirming.
+    arena.tick({ ana: confirm(ana) });
+    expect(unseen()).toEqual([true, false]);
     expect(arena.reasonFor('bia', old)).toBe('offer_changed');
 
     agree();
     expect(ana.exchange?.stage).toBe('review');
+    expect(unseen()).toEqual([false, false]);
+    expect(arena.reasonFor('ana', offer('coin', 0))).toBe('offer_closed');
+    expect(ana.exchange?.stage).toBe('review');
+    const seen = confirm(bia);
+    expect(arena.reasonFor('ana', { action: 'reopen_trade' })).toBeNull();
+    expect(arena.reasonFor('bia', seen)).toBe('offer_changed');
     arena.tick({ ana: offer('coin', 0) });
-    expect(ana.exchange).toMatchObject({ changedBy: 'ana', stage: 'offer' });
+    expect(ana.exchange?.stage).toBe('offer');
+    expect(unseen()).toEqual([true, false]);
+    expect(arena.reasonFor('ana', { action: 'reopen_trade' })).toBe('not_there');
     expect(arena.pending).toEqual([]);
   });
 
