@@ -13,6 +13,17 @@ describe('client messages', () => {
     // What a page from before protocol 2 sends: it has to be understood to be told to reload.
     { type: 'hello', protocol: 1 },
     { type: 'intent', seq: 1, action: 'walk', target: { x: 3, y: 4 } },
+    { type: 'intent', seq: 2, action: 'move', from: 0, to: 27 },
+    { type: 'intent', seq: 3, action: 'equip', slot: 0 },
+    { type: 'intent', seq: 4, action: 'unequip', slot: 'weapon' },
+    { type: 'intent', seq: 5, action: 'drop', slot: 3 },
+    { type: 'intent', seq: 6, action: 'pick_up', target: 'g12' },
+    { type: 'intent', seq: 7, action: 'use', target: 'bank' },
+    { type: 'intent', seq: 8, action: 'close' },
+    { type: 'intent', seq: 9, action: 'deposit', slot: 3, quantity: 5 },
+    { type: 'intent', seq: 10, action: 'withdraw', slot: 199, quantity: 1 },
+    { type: 'intent', seq: 11, action: 'buy', item: 'bread', quantity: 1 },
+    { type: 'intent', seq: 12, action: 'sell', slot: 3, quantity: 1 },
   ];
 
   it.each(messages)('round-trips %o', (message) => {
@@ -29,6 +40,10 @@ describe('client messages', () => {
     ['null', 'null'],
     ['a tab that is not a uuid', '{"type":"hello","protocol":2,"tab":"mine"}'],
     ['a fractional tile', '{"type":"intent","seq":1,"action":"walk","target":{"x":1.5,"y":2}}'],
+    ['a negative amount', '{"type":"intent","seq":1,"action":"deposit","slot":0,"quantity":-5}'],
+    ['an amount of zero', '{"type":"intent","seq":1,"action":"sell","slot":0,"quantity":0}'],
+    ['a fraction', '{"type":"intent","seq":1,"action":"buy","item":"bread","quantity":0.5}'],
+    ['a negative space', '{"type":"intent","seq":1,"action":"drop","slot":-1}'],
     ['an unknown action', '{"type":"intent","seq":1,"action":"fly","target":{"x":1,"y":2}}'],
   ])('rejects %s', (_name, text) => {
     expect(parseClientMessage(text)).toBeNull();
@@ -36,22 +51,37 @@ describe('client messages', () => {
 });
 
 describe('server messages', () => {
+  const gear = { weapon: 'deck_knife', shield: null };
+  const inventory = [
+    { slot: 0, item: 'bread', quantity: 1 },
+    { slot: 3, item: 'coin', quantity: 25, locked: true as const },
+  ];
   const messages: ServerMessage[] = [
     {
       type: 'welcome',
       tick: 0,
       tickMs: 600,
       self: 'p1',
-      entities: [{ id: 'p1', kind: 'player', x: 1, y: 2, name: 'Ana' }],
+      entities: [{ id: 'p1', kind: 'player', x: 1, y: 2, name: 'Ana', gear }],
+      you: { inventory, equipment: [], bank: inventory, window: 'bank' },
     },
     { type: 'tick', tick: 1235, enter: [], move: [], leave: [] },
     {
       type: 'tick',
       tick: 1236,
       ack: 7,
-      enter: [{ id: 'p2', kind: 'player', x: 1, y: 2, name: 'Ana' }],
+      enter: [{ id: 'p2', kind: 'player', x: 1, y: 2, name: 'Ana', gear }],
       move: [{ id: 'p1', steps: [[2, 2]] }],
       leave: ['p3'],
+      gear: [{ id: 'p2', ...gear }],
+      you: { window: null },
+    },
+    {
+      type: 'tick',
+      tick: 1237,
+      enter: [{ id: 'g1', kind: 'item', x: 1, y: 2, item: 'bread', quantity: 1 }],
+      move: [],
+      leave: [],
     },
     { type: 'rejected', seq: 7, reason: 'out_of_map' },
     { type: 'closing', reason: 'session_taken' },

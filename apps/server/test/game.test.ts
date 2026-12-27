@@ -1,7 +1,10 @@
 import { buildMap } from '@rpg/content';
-import type { ServerMessage } from '@rpg/protocol';
+import type { Intent, ServerMessage } from '@rpg/protocol';
+import type { Action, OwnedStack } from '@rpg/rules';
 import { describe, expect, it } from 'vitest';
+import type { WriteRequest } from '../src/db/characters.ts';
 import { createGame } from '../src/game.ts';
+import type { WriteOutcome } from '../src/keeper.ts';
 
 const size = 60;
 const map = buildMap({
@@ -22,17 +25,32 @@ const map = buildMap({
   ],
   shapes: [],
   objects: [],
+  stations: [{ id: 'general_store', kind: 'shop', x: 40, y: 40, rotation: 0 }],
 });
 
-function setup() {
-  // 0.5 puts everyone exactly on the spawn.
-  const saved: Array<[string, { x: number; y: number; version: number }]> = [];
-  const played: string[] = [];
-  const recorder = {
-    position: (id: string, position: { x: number; y: number; version: number }) => saved.push([id, position]),
-    startPlaying: (id: string) => played.push(`start ${id}`),
-    stopPlaying: (id: string) => played.push(`stop ${id}`),
+/** A recorder whose answers the test gives, one by one; until then every write is on its way. */
+function recorderByHand() {
+  const writes: Array<WriteRequest & { answer: (outcome: WriteOutcome) => Promise<void> }> = [];
+  const started: string[] = [];
+  return {
+    writes,
+    started,
+    keepsUp: true,
+    startPlaying: (playSession: string) => started.push(playSession),
+    write: (request: WriteRequest) =>
+      new Promise<WriteOutcome>((resolve) => {
+        const answer = async (outcome: WriteOutcome) => {
+          resolve(outcome);
+          await new Promise((done) => setImmediate(done));
+        };
+        writes.push({ ...request, answer });
+      }),
   };
+}
+
+function setup() {
+  const recorder = recorderByHand();
+  // 0.5 puts everyone exactly on the spawn.
   const game = createGame({ map, tickMs: 600, random: () => 0.5, recorder });
   let tick = 0;
   let characters = 0;
@@ -41,6 +59,7 @@ function setup() {
   const join = (tab: string, arrival: Partial<Parameters<typeof game.join>[1]> = {}) => {
     const messages: ServerMessage[] = [];
     let replaced = 0;
+    let expelled = 0;
     const seat = game.join(
       {
         send: (message) => messages.push(message),
@@ -49,12 +68,16 @@ function setup() {
           // As a real connection does when it hangs up.
           seat.leave();
         },
+        expelled: () => {
+          expelled++;
+          seat.leave();
+        },
       },
       {
         characterId: arrival.characterId ?? byTab.get(tab) ?? String(++characters),
         name: 'Ana',
         position: null,
-        version: 0,
+        stacks: [],
         playSession: `play-${tab}`,
         ...arrival,
       },
@@ -66,6 +89,8 @@ function setup() {
       messages,
       last: () => messages.at(-1),
       wasReplaced: () => replaced > 0,
+      wasExpelled: () => expelled > 0,
+      act: (seq: number, action: Action) => seat.submit({ type: 'intent', seq, ...action } as Intent),
       walk: (seq: number, x: number, y: number) =>
         seat.submit({ type: 'intent', seq, action: 'walk', target: { x, y } }),
     };
@@ -73,7 +98,7 @@ function setup() {
   const run = (ticks = 1) => {
     for (let i = 0; i < ticks; i++) game.tick(++tick);
   };
-  return { game, join, run, saved, played };
+  return { game, join, run, recorder, writes: recorder.writes };
 }
 
 describe('game', () => {
@@ -86,7 +111,7 @@ describe('game', () => {
     expect(a.last()).toEqual({
       type: 'tick',
       tick: 1,
-      enter: [{ id: 'p2', kind: 'player', x: 10, y: 10, name: 'Ana' }],
+      enter: [{ id: 'p2', kind: 'player', x: 10, y: 10, name: 'Ana', gear: { weapon: null, shield: null } }],
       move: [],
       leave: [],
     });
@@ -172,7 +197,7 @@ describe('game', () => {
     b.walk(3, 26, 10);
     run(4);
     expect(a.messages.slice(-4).flatMap((m) => (m.type === 'tick' ? m.enter : []))).toEqual([
-      { id: 'p2', kind: 'player', x: 26, y: 10, name: 'Ana' },
+      { id: 'p2', kind: 'player', x: 26, y: 10, name: 'Ana', gear: { weapon: null, shield: null } },
     ]);
   });
 
@@ -191,35 +216,235 @@ describe('game', () => {
     expect(after.last()).toEqual({ type: 'tick', tick: 2, enter: [], move: [], leave: [] });
   });
 
-  it('records where a character left, with a newer version, and when it played', () => {
-    const { join, run, saved, played } = setup();
-    const a = join('a', { characterId: '7', position: { x: 20, y: 30 }, version: 4 });
+  it('writes a character down whole when it leaves, ending its play session', () => {
+    const { join, run, writes, recorder } = setup();
+    const a = join('a', { characterId: '7', position: { x: 20, y: 30 }, stacks: kit });
     expect(a.last()).toMatchObject({ self: 'p7', entities: [{ x: 20, y: 30 }] });
     a.walk(1, 22, 30);
     run();
     a.leave();
-    expect(saved).toEqual([['7', { x: 22, y: 30, version: 5 }]]);
-    expect(played).toEqual(['start play-a', 'stop play-a']);
+    expect(writes).toMatchObject([
+      {
+        characters: [{ characterId: '7', snapshot: { x: 22, y: 30, stacks: kit } }],
+        change: null,
+        ended: 'play-a',
+      },
+    ]);
+    expect(recorder.started).toEqual(['play-a']);
   });
 
-  it('saves a character every 30 s while it plays', () => {
-    const { join, run, saved } = setup();
+  it('saves a character every 30 s, one save at a time', async () => {
+    const { join, run, writes } = setup();
     join('a');
     run(49);
-    expect(saved).toEqual([]);
+    expect(writes).toHaveLength(0);
     run();
-    expect(saved).toEqual([['1', { x: 10, y: 10, version: 1 }]]);
-    run(50);
-    expect(saved.at(-1)).toEqual(['1', { x: 10, y: 10, version: 2 }]);
+    expect(writes).toHaveLength(1);
+    run(200);
+    expect(writes).toHaveLength(1);
+    await writes[0]?.answer('written');
+    run();
+    expect(writes).toHaveLength(2);
   });
 
   it('keeps one play session when another tab takes the character', () => {
-    const { game, join, played } = setup();
+    const { game, join, recorder } = setup();
     join('a', { characterId: '1' });
     expect(game.holder('1')).toBe('a');
     join('b', { characterId: '1' });
     expect(game.holder('1')).toBe('b');
     expect(game.playerCount).toBe(1);
-    expect(played).toEqual(['start play-a']);
+    expect(recorder.started).toEqual(['play-a']);
+  });
+});
+
+const kit: OwnedStack[] = [
+  { place: 'inventory', position: 0, item: 'deck_knife', quantity: 1 },
+  { place: 'inventory', position: 1, item: 'coin', quantity: 25 },
+];
+const drop = (slot: number) => ({ action: 'drop', slot }) as const;
+
+describe('things changing hands', () => {
+  it('shows a dropped item only after it is written down, first to its owner', async () => {
+    const { join, run, writes } = setup();
+    const a = join('a', { stacks: kit });
+    const b = join('b');
+    run();
+    a.act(1, drop(1));
+    run();
+    expect(a.last()).toMatchObject({
+      ack: 1,
+      enter: [],
+      you: {
+        inventory: [
+          { slot: 0, item: 'deck_knife' },
+          { slot: 1, item: 'coin', quantity: 25, locked: true },
+        ],
+      },
+    });
+    expect(writes).toMatchObject([
+      {
+        characters: [{ characterId: '1', snapshot: { stacks: [kit[0]] } }],
+        change: {
+          ledger: [
+            { reason: 'drop', from: 'character', fromId: '1', to: 'ground', item: 'coin', quantity: 25 },
+          ],
+        },
+      },
+    ]);
+    run(3);
+    expect(a.last()).toMatchObject({ enter: [] });
+    await writes[0]?.answer('written');
+    run();
+    expect(a.last()).toMatchObject({
+      enter: [{ kind: 'item', item: 'coin', quantity: 25, x: 10, y: 10 }],
+      you: { inventory: [{ slot: 0, item: 'deck_knife', quantity: 1 }] },
+    });
+    expect(b.last()).toMatchObject({ enter: [] });
+    run(99);
+    expect(b.last()).toMatchObject({ enter: [] });
+    run();
+    expect(b.last()).toMatchObject({ enter: [{ kind: 'item', item: 'coin' }] });
+  });
+
+  it('returns the item and says so when the database refuses', async () => {
+    const { join, run, writes } = setup();
+    const a = join('a', { stacks: kit });
+    a.act(5, drop(1));
+    run();
+    await writes[0]?.answer('refused');
+    run();
+    expect(a.messages.slice(-2)).toMatchObject([
+      { type: 'rejected', seq: 5, reason: 'not_saved' },
+      { type: 'tick', enter: [], you: { inventory: [{ slot: 0 }, { slot: 1, item: 'coin', quantity: 25 }] } },
+    ]);
+    expect(JSON.stringify(a.last())).not.toContain('locked');
+  });
+
+  it('postpones another change, and the periodic save, until the first is settled', async () => {
+    const { join, run, writes } = setup();
+    const a = join('a', { stacks: kit });
+    a.act(1, drop(1));
+    run();
+    a.act(2, drop(0));
+    run(60);
+    expect(writes).toHaveLength(1);
+    expect(a.last()).not.toHaveProperty('ack');
+    await writes[0]?.answer('written');
+    run();
+    expect(writes).toHaveLength(2);
+    expect(a.last()).toMatchObject({ ack: 2 });
+    expect(writes[1]?.characters[0]?.snapshot.stacks).toEqual([]);
+  });
+
+  it('refuses changes of hands while nothing can be written, and lets the rest go on', () => {
+    const { join, run, recorder } = setup();
+    recorder.keepsUp = false;
+    const a = join('a', { stacks: kit });
+    a.act(1, drop(1));
+    run();
+    expect(a.messages.at(-2)).toEqual({ type: 'rejected', seq: 1, reason: 'busy' });
+    a.act(2, { action: 'equip', slot: 0 });
+    run();
+    expect(a.last()).toMatchObject({ ack: 2, gear: [{ id: 'p1', weapon: 'deck_knife', shield: null }] });
+  });
+
+  it('keeps in the world, until it is settled, whoever leaves in the middle of a change', async () => {
+    const { game, join, run, writes } = setup();
+    const a = join('a', { stacks: kit });
+    a.act(1, drop(1));
+    run();
+    a.leave();
+    expect([game.isPresent('1'), game.holder('1')]).toEqual([true, null]);
+    expect(writes).toHaveLength(1);
+    await writes[0]?.answer('written');
+    run();
+    expect(game.isPresent('1')).toBe(false);
+    expect(writes[1]).toMatchObject({ ended: 'play-a', characters: [{ snapshot: { stacks: [kit[0]] } }] });
+  });
+
+  it('forgets the exit of who comes back before it is settled', async () => {
+    const { game, join, run, writes } = setup();
+    const a = join('a', { stacks: kit });
+    a.act(1, drop(1));
+    run();
+    a.leave();
+    const back = join('b', { characterId: '1' });
+    await writes[0]?.answer('written');
+    run(2);
+    expect([game.isPresent('1'), game.holder('1')]).toEqual([true, 'b']);
+    expect(writes).toHaveLength(1);
+    expect(back.last()).toMatchObject({ type: 'tick' });
+  });
+
+  it('hands over the newest state while the exit is still being written', async () => {
+    const { game, join, run, writes } = setup();
+    const a = join('a', { stacks: kit });
+    a.act(1, { action: 'equip', slot: 0 });
+    run();
+    a.leave();
+    expect(game.departed('1')).toMatchObject({
+      characterId: '1',
+      name: 'Ana',
+      stacks: [
+        { place: 'inventory', item: 'coin' },
+        { place: 'equipment', item: 'deck_knife' },
+      ],
+    });
+    await writes[0]?.answer('written');
+    expect(game.departed('1')).toBeNull();
+  });
+
+  it('throws away, unwritten, a character somebody else wrote', async () => {
+    const { game, join, run, writes } = setup();
+    const a = join('a', { stacks: kit });
+    a.act(1, drop(1));
+    run();
+    await writes[0]?.answer('stale');
+    run();
+    expect(a.wasExpelled()).toBe(true);
+    expect(game.isPresent('1')).toBe(false);
+    expect(writes).toHaveLength(1);
+  });
+
+  it('keeps the lines of a refused save for the next one', async () => {
+    const { join, run, writes } = setup();
+    const a = join('a', { stacks: kit, position: { x: 39, y: 40 } });
+    a.act(1, { action: 'use', target: 'general_store' });
+    run();
+    expect(a.last()).toMatchObject({ you: { window: 'general_store' } });
+    a.act(2, { action: 'buy', item: 'bread', quantity: 1 });
+    run(49);
+    expect(writes[0]?.characters[0]?.ledger).toMatchObject([
+      { reason: 'buy', item: 'coin', quantity: 4, fromId: '1', toId: 'general_store' },
+      { reason: 'buy', item: 'bread', quantity: 1, fromId: 'general_store', toId: '1' },
+    ]);
+    await writes[0]?.answer('refused');
+    run(50);
+    expect(writes[1]?.characters[0]?.ledger).toEqual(writes[0]?.characters[0]?.ledger);
+    await writes[1]?.answer('written');
+    run(50);
+    expect(writes[2]?.characters[0]?.ledger).toEqual([]);
+  });
+
+  it('ends only when everyone is out and written down', async () => {
+    const { game, join, run, writes } = setup();
+    const a = join('a', { stacks: kit });
+    const b = join('b');
+    a.act(1, drop(1));
+    run();
+    a.leave();
+    b.leave();
+    let over = false;
+    const drained = game.drained().then(() => {
+      over = true;
+    });
+    await writes[1]?.answer('written');
+    expect(over).toBe(false);
+    await writes[0]?.answer('written');
+    expect(over).toBe(false);
+    expect(writes).toHaveLength(3);
+    await writes[2]?.answer('written');
+    await drained;
   });
 });

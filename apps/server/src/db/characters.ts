@@ -1,0 +1,247 @@
+import { randomUUID } from 'node:crypto';
+import { type LedgerLine, nameKey, type OwnedStack, type Snapshot, STARTER_KIT } from '@rpg/rules';
+import pg from 'pg';
+import { type Job, Refused } from './writer.ts';
+
+export interface LoadedCharacter {
+  id: string;
+  name: string;
+  /** Where it was last saved; `null` before the first time in the world. */
+  position: { x: number; y: number } | null;
+  stacks: OwnedStack[];
+  version: number;
+}
+
+export type CreateResult = 'created' | 'name_taken' | 'has_character';
+
+/** One character as it is to be written, with what happened to its things since the last time. */
+export interface CharacterWrite {
+  characterId: string;
+  snapshot: Snapshot;
+  ledger: readonly LedgerLine[];
+}
+
+export interface WriteRequest {
+  /** Everyone involved: all of them are written, or none (D2). */
+  characters: readonly CharacterWrite[];
+  /** The change of hands this is about, if any. */
+  change: { id: string; ledger: readonly LedgerLine[] } | null;
+  /** Stretch of play that ends with this. */
+  ended: string | null;
+}
+
+/** Refusal: somebody else wrote one of the characters, which the server lock is there to prevent. */
+export const STALE = 'stale_version';
+
+/** Creates the character with what a newcomer receives, all recorded. */
+export function createCharacter(accountId: string, name: string): Job<CreateResult> {
+  return {
+    async run(client) {
+      let id: string;
+      try {
+        const { rows } = await client.query<{ id: string }>(
+          'INSERT INTO character (account_id, name, name_key) VALUES ($1, $2, $3) RETURNING id',
+          [accountId, name, nameKey(name)],
+        );
+        id = (rows[0] as { id: string }).id;
+      } catch (error) {
+        const constraint = error instanceof pg.DatabaseError ? error.constraint : undefined;
+        if (constraint === 'character_name_key_key') throw new Refused('name_taken' satisfies CreateResult);
+        if (constraint === 'character_account_id_key')
+          throw new Refused('has_character' satisfies CreateResult);
+        throw error;
+      }
+      await insertStacks(client, id, STARTER_KIT);
+      await insertLedger(
+        client,
+        randomUUID(),
+        STARTER_KIT.map(({ item, quantity }) => ({
+          item,
+          quantity,
+          reason: 'starter',
+          from: 'game',
+          fromId: null,
+          to: 'character',
+          toId: id,
+          origin: null,
+        })),
+      );
+      return 'created';
+    },
+    async recover(client) {
+      const { rows } = await client.query<{ name_key: string }>(
+        'SELECT name_key FROM character WHERE account_id = $1',
+        [accountId],
+      );
+      return rows[0]?.name_key === nameKey(name) ? 'created' : undefined;
+    },
+  };
+}
+
+export function loadCharacter(accountId: string): Job<LoadedCharacter | null> {
+  return {
+    async run(client) {
+      const found = await client.query<{
+        id: string;
+        name: string;
+        x: number | null;
+        y: number | null;
+        version: string;
+      }>('SELECT id, name, x, y, version FROM character WHERE account_id = $1', [accountId]);
+      const row = found.rows[0];
+      if (!row) return null;
+      const { rows } = await client.query<Omit<OwnedStack, 'quantity'> & { quantity: string }>(
+        'SELECT place, position, item, quantity FROM item_stack WHERE character_id = $1',
+        [row.id],
+      );
+      return {
+        id: row.id,
+        name: row.name,
+        position: row.x === null || row.y === null ? null : { x: row.x, y: row.y },
+        stacks: rows.map((stack) => ({ ...stack, quantity: Number(stack.quantity) })),
+        version: Number(row.version),
+      };
+    },
+  };
+}
+
+/**
+ * Writes whole characters over the version each one is known to have, with the ledger lines that
+ * explain them. `versions` is looked at when the job's turn comes, and advances when it is written.
+ */
+export function writeCharacters(request: WriteRequest, versions: Map<string, number>): Job<true> {
+  const { characters, change, ended } = request;
+  /** Version each character had when this started, so that a lost answer can be told from a lost write. */
+  let before: number[] = [];
+  return {
+    async run(client) {
+      before = characters.map(({ characterId }) => versions.get(characterId) ?? 0);
+      for (const [index, { characterId, snapshot, ledger }] of characters.entries()) {
+        const { rowCount } = await client.query(
+          `UPDATE character SET x = $3, y = $4, version = version + 1, saved_at = now()
+           WHERE id = $1 AND version = $2`,
+          [characterId, before[index], snapshot.x, snapshot.y],
+        );
+        if (rowCount !== 1) throw new Refused(STALE);
+        await client.query('DELETE FROM item_stack WHERE character_id = $1', [characterId]);
+        await insertStacks(client, characterId, snapshot.stacks);
+        await insertLedger(client, randomUUID(), ledger);
+      }
+      if (change) await insertLedger(client, change.id, change.ledger);
+      if (ended) {
+        await client.query('UPDATE play_session SET ended_at = now() WHERE id = $1 AND ended_at IS NULL', [
+          ended,
+        ]);
+      }
+      return true;
+    },
+    async recover(client) {
+      const first = characters[0];
+      if (!first) return true;
+      // All of them advanced together or not at all, so one answers for the rest.
+      const { rows } = await client.query<{ version: string }>(
+        'SELECT version FROM character WHERE id = $1',
+        [first.characterId],
+      );
+      return Number(rows[0]?.version) === (before[0] ?? 0) + 1 ? true : undefined;
+    },
+    written() {
+      characters.forEach(({ characterId }, index) => {
+        versions.set(characterId, (before[index] ?? 0) + 1);
+      });
+    },
+  };
+}
+
+export function startPlaying(playSession: string, characterId: string): Job<null> {
+  const startedAt = new Date();
+  return {
+    async run(client) {
+      await client.query(
+        'INSERT INTO play_session (id, character_id, started_at) VALUES ($1, $2, $3) ON CONFLICT DO NOTHING',
+        [playSession, characterId, startedAt],
+      );
+      return null;
+    },
+  };
+}
+
+/** After a crash nobody said goodbye: those sessions ended, for all we know, at the last save. */
+export const closeAbandonedPlaySessions: Job<null> = {
+  async run(client) {
+    await client.query(
+      `UPDATE play_session p SET ended_at = greatest(coalesce(c.saved_at, p.started_at), p.started_at)
+       FROM character c WHERE c.id = p.character_id AND p.ended_at IS NULL`,
+    );
+    return null;
+  },
+};
+
+async function insertStacks(client: pg.ClientBase, characterId: string, stacks: readonly OwnedStack[]) {
+  if (stacks.length === 0) return;
+  await client.query(
+    `INSERT INTO item_stack (character_id, place, position, item, quantity)
+     SELECT $1, * FROM unnest($2::text[], $3::integer[], $4::text[], $5::bigint[])`,
+    [
+      characterId,
+      stacks.map(({ place }) => place),
+      stacks.map(({ position }) => position),
+      stacks.map(({ item }) => item),
+      stacks.map(({ quantity }) => quantity),
+    ],
+  );
+}
+
+async function insertLedger(client: pg.ClientBase, changeId: string, lines: readonly LedgerLine[]) {
+  if (lines.length === 0) return;
+  await client.query(
+    `INSERT INTO value_ledger (change_id, reason, from_kind, from_id, to_kind, to_id, item, quantity, origin)
+     SELECT $1, * FROM unnest($2::text[], $3::text[], $4::text[], $5::text[], $6::text[], $7::text[],
+                              $8::bigint[], $9::uuid[])`,
+    [
+      changeId,
+      lines.map(({ reason }) => reason),
+      lines.map(({ from }) => from),
+      lines.map(({ fromId }) => fromId),
+      lines.map(({ to }) => to),
+      lines.map(({ toId }) => toId),
+      lines.map(({ item }) => item),
+      lines.map(({ quantity }) => quantity),
+      lines.map(({ origin }) => origin),
+    ],
+  );
+}
+
+export interface AuditDifference {
+  characterId: string;
+  item: string;
+  /** What the character has. */
+  held: number;
+  /** What came in minus what went out. */
+  recorded: number;
+}
+
+/** Compares what every character has with what the ledger says they should (D8). */
+export async function audit(client: Pick<pg.ClientBase, 'query'>): Promise<AuditDifference[]> {
+  // One statement sees one moment, so the server may go on writing meanwhile.
+  const { rows } = await client.query<{ id: string; item: string; held: string; recorded: string }>(`
+    WITH held AS (
+      SELECT character_id::text AS id, item, sum(quantity) AS quantity FROM item_stack GROUP BY 1, 2
+    ), moved AS (
+      SELECT to_id AS id, item, quantity FROM value_ledger WHERE to_kind = 'character'
+      UNION ALL
+      SELECT from_id, item, -quantity FROM value_ledger WHERE from_kind = 'character'
+    ), recorded AS (
+      SELECT id, item, sum(quantity) AS quantity FROM moved GROUP BY 1, 2
+    )
+    SELECT id, item, coalesce(held.quantity, 0) AS held, coalesce(recorded.quantity, 0) AS recorded
+    FROM held FULL JOIN recorded USING (id, item)
+    WHERE coalesce(held.quantity, 0) <> coalesce(recorded.quantity, 0)
+    ORDER BY id, item`);
+  return rows.map(({ id, item, held, recorded }) => ({
+    characterId: id,
+    item,
+    held: Number(held),
+    recorded: Number(recorded),
+  }));
+}

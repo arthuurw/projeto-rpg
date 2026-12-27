@@ -10,6 +10,8 @@ export interface RunningServer {
   readonly port: number;
   /** Asks the process to finish and returns everything it logged. */
   stop(): Promise<LogLine[]>;
+  /** Resolves with the exit code, or `null` when it was killed. */
+  readonly exited: Promise<number | null>;
   /** Ends the process on the spot, as a crash would. */
   kill(): Promise<void>;
 }
@@ -21,7 +23,7 @@ export async function startServer({ port = 0, env = {} }: { port?: number; env?:
     env: { ...process.env, ...env, PORT: String(port) },
     stdio: ['ignore', 'pipe', 'inherit'],
   });
-  const exited = once(child, 'exit');
+  const exited = once(child, 'exit').then(([code]) => code as number | null);
   const lines: LogLine[] = [];
   const actual = await new Promise<number>((resolve, reject) => {
     child.once('exit', (code) => reject(new Error(`server exited with ${code}`)));
@@ -34,6 +36,7 @@ export async function startServer({ port = 0, env = {} }: { port?: number; env?:
   const server: RunningServer = {
     url: `http://127.0.0.1:${actual}`,
     port: actual,
+    exited,
     async stop() {
       child.kill('SIGTERM');
       await exited;

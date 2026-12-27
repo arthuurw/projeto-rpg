@@ -337,11 +337,13 @@ export function settleChange(world: World, change: Change, written: boolean): Re
   }
   if (written && change.drops) {
     const id = `g${world.nextGroundId++}`;
+    // Seen for the first time in the tick about to run.
+    const appears = world.now + 1;
     world.ground.set(id, {
       ...change.drops,
       id,
-      publicAt: world.now + GROUND_PRIVATE_TICKS,
-      expiresAt: world.now + GROUND_TICKS,
+      publicAt: appears + GROUND_PRIVATE_TICKS,
+      expiresAt: appears + GROUND_TICKS,
     });
   }
   if (!written && change.picked && world.now < change.picked.expiresAt) {

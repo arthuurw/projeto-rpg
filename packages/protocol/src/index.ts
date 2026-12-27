@@ -5,7 +5,7 @@ import { z } from 'zod';
 z.config({ jitless: true });
 
 /** Bumped whenever a client built before the change could no longer play. */
-export const PROTOCOL_VERSION = 3;
+export const PROTOCOL_VERSION = 4;
 
 /** Largest message a client may send, in bytes. */
 export const MAX_CLIENT_MESSAGE_BYTES = 4096;
@@ -24,23 +24,97 @@ const helloSchema = z.object({
   resume: z.boolean().optional(),
 });
 
-const intentSchema = z.object({
-  type: z.literal('intent'),
-  /** Grows with each intent the client sends. */
-  seq: count,
-  action: z.literal('walk'),
-  target: tile,
-});
+/** Position in the inventory or in the bank, from 0. */
+const space = z.int().min(0).max(199);
+const quantity = z.int().min(1).max(1_000_000_000);
+/** Id of something in the content or in sight. */
+const id = z.string().min(1).max(64);
+const equipmentSlot = z.enum(['weapon', 'shield', 'head', 'body']);
+
+/** One order; the server takes one per tick, the latest. */
+const intent = <Action extends string, Shape extends z.ZodRawShape>(action: Action, shape: Shape) =>
+  z.object({
+    type: z.literal('intent'),
+    /** Grows with each intent the client sends. */
+    seq: count,
+    action: z.literal(action),
+    ...shape,
+  });
+
+const intentSchema = z.discriminatedUnion('action', [
+  intent('walk', { target: tile }),
+  /** Swaps two spaces of the inventory. */
+  intent('move', { from: space, to: space }),
+  intent('equip', { slot: space }),
+  intent('unequip', { slot: equipmentSlot }),
+  intent('drop', { slot: space }),
+  intent('pick_up', { target: id }),
+  /** Walks up to a counter and opens its window. */
+  intent('use', { target: id }),
+  intent('close', {}),
+  intent('deposit', { slot: space, quantity }),
+  intent('withdraw', { slot: space, quantity }),
+  intent('buy', { item: id, quantity }),
+  intent('sell', { slot: space, quantity }),
+]);
 
 const clientMessageSchema = z.discriminatedUnion('type', [helloSchema, intentSchema]);
 
-const entitySchema = z.object({
-  id: z.string(),
-  kind: z.literal('player'),
-  x: z.int(),
-  y: z.int(),
-  name: z.string(),
+/** What others see in someone's hands. */
+const gearSchema = z.object({ weapon: z.string().nullable(), shield: z.string().nullable() });
+
+const entitySchema = z.discriminatedUnion('kind', [
+  z.object({
+    id: z.string(),
+    kind: z.literal('player'),
+    x: z.int(),
+    y: z.int(),
+    name: z.string(),
+    gear: gearSchema,
+  }),
+  /** Something lying on the ground. */
+  z.object({
+    id: z.string(),
+    kind: z.literal('item'),
+    x: z.int(),
+    y: z.int(),
+    item: z.string(),
+    quantity: count,
+  }),
+]);
+
+const heldSchema = z.object({
+  slot: count,
+  item: z.string(),
+  quantity: count,
+  /** Changing hands right now: it is there, but cannot be touched. */
+  locked: z.literal(true).optional(),
 });
+
+/** What only the player gets to know; a part that is absent has not changed. */
+const privateSchema = z.object({
+  inventory: z.array(heldSchema).optional(),
+  equipment: z.array(heldSchema).optional(),
+  /** Only while the bank's window is open. */
+  bank: z.array(heldSchema).optional(),
+  /** Station whose window is open. */
+  window: z.string().nullable().optional(),
+});
+
+const rejectionReasonSchema = z.enum([
+  'out_of_map',
+  'empty_slot',
+  'cannot_equip',
+  'inventory_full',
+  'bank_full',
+  'not_enough_coins',
+  'not_sold',
+  'worthless',
+  'not_there',
+  'in_transit',
+  'busy',
+  'not_saved',
+]);
 
 const serverMessageSchema = z.discriminatedUnion('type', [
   z.object({
@@ -50,6 +124,7 @@ const serverMessageSchema = z.discriminatedUnion('type', [
     /** Id of the receiver's own player, which is also in `entities`. */
     self: z.string(),
     entities: z.array(entitySchema),
+    you: privateSchema,
   }),
   z.object({
     type: z.literal('tick'),
@@ -60,8 +135,11 @@ const serverMessageSchema = z.discriminatedUnion('type', [
     /** Tiles each entity went through during the tick, in order. */
     move: z.array(z.object({ id: z.string(), steps: z.array(z.tuple([z.int(), z.int()])).min(1) })),
     leave: z.array(z.string()),
+    /** Players who changed what they hold; absent when nobody did. */
+    gear: z.array(gearSchema.extend({ id: z.string() })).optional(),
+    you: privateSchema.optional(),
   }),
-  z.object({ type: z.literal('rejected'), seq: count, reason: z.enum(['out_of_map']) }),
+  z.object({ type: z.literal('rejected'), seq: count, reason: rejectionReasonSchema }),
   z.object({
     type: z.literal('closing'),
     reason: z.enum(['version_mismatch', 'maintenance', 'session_taken', 'signed_out', 'no_character']),
@@ -73,6 +151,10 @@ export type Intent = z.infer<typeof intentSchema>;
 export type ServerMessage = z.infer<typeof serverMessageSchema>;
 export type TickMessage = Extract<ServerMessage, { type: 'tick' }>;
 export type Entity = z.infer<typeof entitySchema>;
+export type Gear = z.infer<typeof gearSchema>;
+export type Held = z.infer<typeof heldSchema>;
+export type PrivateState = z.infer<typeof privateSchema>;
+export type RejectionReason = z.infer<typeof rejectionReasonSchema>;
 export type ClosingReason = Extract<ServerMessage, { type: 'closing' }>['reason'];
 
 /** Returns the message, or `null` when the text is not one this protocol declares. */

@@ -1,0 +1,80 @@
+import {
+  type CreateResult,
+  createCharacter,
+  type LoadedCharacter,
+  loadCharacter,
+  STALE,
+  startPlaying,
+  type WriteRequest,
+  writeCharacters,
+} from './db/characters.ts';
+import { Refused, type Writer } from './db/writer.ts';
+import { log } from './log.ts';
+
+/** Past this, what changes hands would only pile up; better to say so (TDD 4.4). */
+const MAX_WAIT_MS = 60_000;
+
+/**
+ * How a write ended: it is in the database; the database will never take it, and nothing was written;
+ * or somebody else wrote the character, so that what this process remembers is wrong.
+ */
+export type WriteOutcome = 'written' | 'refused' | 'stale';
+
+/** Where the game has everything written down. */
+export interface Recorder {
+  startPlaying(playSession: string, characterId: string): void;
+  /** Settles only when the fate of the write is known, however long that takes. */
+  write(request: WriteRequest): Promise<WriteOutcome>;
+  /** Whether what changes hands now can expect to be written down soon. */
+  readonly keepsUp: boolean;
+}
+
+/** Reads and writes characters, in order, keeping track of the version each one is at. */
+export class Keeper implements Recorder {
+  private readonly writer: Writer;
+  private readonly versions = new Map<string, number>();
+
+  constructor(writer: Writer) {
+    this.writer = writer;
+  }
+
+  get keepsUp(): boolean {
+    return this.writer.waitMs < MAX_WAIT_MS;
+  }
+
+  async create(accountId: string, name: string): Promise<CreateResult> {
+    try {
+      return await this.writer.enqueue(createCharacter(accountId, name));
+    } catch (error) {
+      if (error instanceof Refused) return error.reason as CreateResult;
+      throw error;
+    }
+  }
+
+  /** Waits for every write asked for before, so it never brings back an older state. */
+  load(accountId: string): Promise<LoadedCharacter | null> {
+    return this.writer.enqueue({
+      ...loadCharacter(accountId),
+      written: (character) => {
+        if (character) this.versions.set(character.id, character.version);
+      },
+    });
+  }
+
+  startPlaying(playSession: string, characterId: string): void {
+    this.writer.enqueue(startPlaying(playSession, characterId)).catch((error: unknown) => {
+      log('error', 'play_session.not_started', { character: characterId, message: String(error) });
+    });
+  }
+
+  async write(request: WriteRequest): Promise<WriteOutcome> {
+    try {
+      await this.writer.enqueue(writeCharacters(request, this.versions));
+      return 'written';
+    } catch (error) {
+      const characters = request.characters.map(({ characterId }) => characterId).join(', ');
+      log('error', 'write.refused', { characters, message: String(error) });
+      return error instanceof Refused && error.reason === STALE ? 'stale' : 'refused';
+    }
+  }
+}

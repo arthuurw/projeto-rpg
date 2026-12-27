@@ -8,9 +8,9 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import { createCharacter, logIn } from '../../../tools/player.ts';
 import { startServer } from '../../../tools/server-process.ts';
 import { readConfig } from '../src/config.ts';
+import { deleteAccount } from '../src/db/accounts.ts';
 import { createAttempts, identify } from '../src/oauth.ts';
 import { createGameServer } from '../src/server.ts';
-import { deleteAccount } from '../src/store.ts';
 import { hello, newPlayer, open, play, startWorld, type World } from './harness.ts';
 
 let world: World;
@@ -343,21 +343,25 @@ describe('leaving and coming back', () => {
     );
   }, 25_000);
 
-  it('does not let an old save undo a newer one', async () => {
+  it('lets go of a character somebody else wrote, instead of writing over it', async () => {
     world = await startWorld();
     const account = await newPlayer(world.url);
-    await (await database()).query('UPDATE character SET x = 41, y = 49, version = 100');
     const client = await play(world.url, account);
+    await (await database()).query('UPDATE character SET x = 41, y = 49, version = 100');
     client.socket.close();
-    await world.restart();
-    expect(await rows('SELECT version FROM character')).toEqual([{ version: '101' }]);
-    await (await database()).query('UPDATE character SET x = 1, version = 50 WHERE version < 50');
-    expect(await rows('SELECT x FROM character')).toEqual([{ x: 41 }]);
+    await client.closed;
+    await vi.waitFor(async () => {
+      const again = await play(world.url, account);
+      expect(welcomeOf(again.messages)).toMatchObject({ x: 41, y: 49 });
+    });
+    expect(await rows('SELECT x, version FROM character')).toEqual([{ x: 41, version: '100' }]);
   });
 
   it('lets only one server at a time use a database', async () => {
     world = await startWorld();
-    await expect(createGameServer(readConfig(world.env)).start()).rejects.toThrow('another server');
+    await expect(createGameServer(readConfig(world.env), { lockWaitMs: 300 }).start()).rejects.toThrow(
+      'another server',
+    );
   });
 
   it('stops writing when it loses the lock, and takes it again', async () => {

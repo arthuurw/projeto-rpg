@@ -15,8 +15,8 @@ log('info', 'server.started', { host: config.host, port });
 for (const signal of ['SIGINT', 'SIGTERM'] as const) {
   process.once(signal, async () => {
     log('info', 'server.stopping', { signal });
-    await server.stop();
-    log('info', 'server.stopped');
-    process.exit(0);
+    const written = await server.stop();
+    log('info', 'server.stopped', { written });
+    process.exit(written ? 0 : 1);
   });
 }
