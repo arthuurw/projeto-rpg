@@ -1,6 +1,7 @@
 import { COIN, EQUIPMENT_SLOTS, items, type Tile } from '@rpg/content';
 import { maxHealth, type Style } from './combat.ts';
 import { add, type Container, createContainer, outcome, type Stack } from './container.ts';
+import type { Exchange, ExchangeEnd } from './exchange.ts';
 import type { Experience } from './skills.ts';
 
 export const INVENTORY_SIZE = 28;
@@ -40,7 +41,8 @@ export interface LedgerLine extends Stack {
     | 'eat'
     | 'death'
     | 'reclaim'
-    | 'grave_expired';
+    | 'grave_expired'
+    | 'trade';
   from: Owner;
   fromId: string | null;
   to: Owner;
@@ -50,7 +52,11 @@ export interface LedgerLine extends Stack {
 }
 
 /** Something to be done on arrival, asked for by the intent numbered `seq`. */
-export type Goal = { kind: 'pick_up' | 'use' | 'gather' | 'open_grave'; target: string; seq: number };
+export type Goal = {
+  kind: 'pick_up' | 'use' | 'gather' | 'open_grave' | 'trade';
+  target: string;
+  seq: number;
+};
 
 /** What someone keeps doing, on their own, until it ends or they do something else. */
 export type Activity = {
@@ -71,7 +77,17 @@ export type Activity = {
 
 /** Parts of a player that only they get to know. */
 export type PrivatePart =
-  'inventory' | 'equipment' | 'bank' | 'window' | 'skills' | 'activity' | 'health' | 'style' | 'graves';
+  | 'inventory'
+  | 'equipment'
+  | 'bank'
+  | 'window'
+  | 'skills'
+  | 'activity'
+  | 'health'
+  | 'style'
+  | 'graves'
+  | 'trade'
+  | 'asked';
 
 export interface Player extends Tile {
   readonly id: string;
@@ -94,6 +110,11 @@ export interface Player extends Tile {
   combatUntil: number;
   /** Nobody is playing: the character is only waiting for a fight to end. */
   away: boolean;
+  /** Trade under way with somebody else. */
+  exchange: Exchange | null;
+  exchangeEnd: ExchangeEnd | null;
+  /** Who wants to trade with the player, until this tick. */
+  asked: { by: string; name: string; until: number } | null;
   /** Where a death on its way to be written down ends. */
   rebirth: Tile | null;
   /** Not before this tick, after a death could not be written down. */
@@ -145,6 +166,9 @@ export function createPlayer(
     attackAt: 0,
     combatUntil: 0,
     away: false,
+    exchange: null,
+    exchangeEnd: null,
+    asked: null,
     rebirth: null,
     retryDeathAt: 0,
     reborn: false,

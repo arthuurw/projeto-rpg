@@ -7,6 +7,7 @@ import {
   type Tile,
 } from '@rpg/content';
 import { available, isLocked, take } from './container.ts';
+import { endExchange } from './exchange.ts';
 import type { Player } from './player.ts';
 import { levelOf } from './skills.ts';
 import { stopWorking } from './work.ts';
@@ -225,6 +226,15 @@ export function chase(world: World, player: Player): void {
   player.path = isBeside(player, monster) ? [] : pathBeside(world, player, monster);
 }
 
+/** The same for whoever is on their way to trade. Returns whether the other is still around. */
+export function follow(world: World, player: Player): boolean {
+  if (player.goal?.kind !== 'trade') return true;
+  const other = world.players.get(player.goal.target);
+  if (!other || !canSee(player, other)) return false;
+  player.path = isBeside(player, other) ? [] : pathBeside(world, player, other);
+  return true;
+}
+
 /** The way to the first tile from which `to` is within reach. */
 function pathBeside(world: World, from: Tile, to: Tile): Tile[] {
   const path = world.findPath(from, to);
@@ -373,6 +383,7 @@ function strikeBack(world: World, monster: Monster, player: Player, random: () =
     max: maxHealth(player.xp),
   });
   stopWorking(player);
+  endExchange(player, 'cancelled');
   const idle = !player.fight && !player.goal && player.path.length === 0;
   if (idle && !player.away) player.fight = { target: monster.id, seq: 0 };
 }
