@@ -21,9 +21,16 @@ A aprovação do TDD vale como aprovação do `plan.md` (copie as palavras do do
 
 Mudar D1 a D8 ou ampliar o escopo exige novo ciclo. Pagar, publicar em produção, abrir o repositório ou abrir o jogo a pessoas cabe ao dono.
 
+## Ao concluir uma release
+
+Release é um marco do projeto no Linear. Com a última issue dela integrada, siga sem esperar instrução:
+
+1. **Valide** a release inteira: jogue no navegador cada comportamento do Design Doc, rode os testes de queda e de carga do TDD e meça os alvos que já tiverem dados. Defeito vira issue e é corrigido antes de seguir. Registre no Linear o que passou, o que falhou e o que ainda não dá para medir.
+2. **Proponha a continuação**: abra um novo ciclo a partir do que a validação mostrou, das pendências e do que ficou fora do escopo, e leve-o até a aprovação. Se o próximo marco já está aprovado e o portão dele foi cumprido, construa-o.
+
 ## Ao iniciar uma sessão
 
-Comece sem esperar instrução, pelo primeiro que existir no Linear: issue em andamento; próxima issue aprovada, pela ordem numérica; documento à espera de aprovação (apresente e pare); próximo item do backlog (novo ciclo).
+Comece sem esperar instrução, pelo primeiro que existir no Linear: issue em andamento; próxima issue aprovada, pela ordem numérica; release concluída sem validação; documento à espera de aprovação (apresente e pare); próximo item do backlog (novo ciclo).
 
 Atualize cada issue ao começar e ao integrar, com o link do pull request, e corrija o documento que a construção desmentir.
 
