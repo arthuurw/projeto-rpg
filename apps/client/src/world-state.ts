@@ -1,4 +1,5 @@
-import type { Entity, Held, Look, PrivateState, ServerMessage } from '@rpg/protocol';
+import { monsters } from '@rpg/content';
+import type { Entity, Held, Look, PrivateState, ServerMessage, TickMessage } from '@rpg/protocol';
 import { Motion } from './motion.ts';
 
 export interface EntityState {
@@ -8,10 +9,17 @@ export interface EntityState {
   x: number;
   y: number;
   look: Look;
+  /** Key of the kind of monster; `null` for people. */
+  readonly monster: string | null;
+  /** As of the last blow seen; `null` while nothing is known. */
+  health: { now: number; max: number } | null;
   readonly motion: Motion;
 }
 
 export type Activity = NonNullable<PrivateState['activity']>;
+
+export type Hit = NonNullable<TickMessage['hits']>[number];
+export type Grave = NonNullable<PrivateState['graves']>[number];
 
 export type GroundItem = Extract<Entity, { kind: 'item' }>;
 
@@ -19,7 +27,7 @@ export type GroundItem = Extract<Entity, { kind: 'item' }>;
 export class WorldState {
   tick = 0;
   selfId = '';
-  /** People in sight. */
+  /** People and monsters in sight. */
   readonly entities = new Map<string, EntityState>();
   /** Things lying in sight. */
   readonly ground = new Map<string, GroundItem>();
@@ -33,11 +41,17 @@ export class WorldState {
   /** Experience by skill. */
   skills: Readonly<Record<string, number>> = {};
   activity: Activity | null = null;
+  health = { now: 0, max: 0 };
+  /** What fighting trains. */
+  style = '';
+  graves: readonly Grave[] = [];
+  /** Blows since someone last looked, for them to empty. */
+  readonly hits: Hit[] = [];
   /** Experience earned since someone last looked, for them to empty. */
   readonly gains: Array<{ skill: string; before: number; after: number }> = [];
   /** Grows whenever something only the player knows changes, so that panels know when to redraw. */
   revision = 0;
-  private tickMs = 600;
+  tickMs = 600;
 
   get self(): EntityState | undefined {
     return this.entities.get(this.selfId);
@@ -63,6 +77,11 @@ export class WorldState {
           this.spent.delete(id);
         }
         for (const entity of message.enter) this.add(entity);
+        for (const hit of message.hits ?? []) {
+          const entity = this.entities.get(hit.target);
+          if (entity) entity.health = { now: hit.health, max: hit.max };
+          this.hits.push(hit);
+        }
         for (const { id, steps } of message.move) {
           const entity = this.entities.get(id);
           const last = steps.at(-1);
@@ -92,13 +111,17 @@ export class WorldState {
     }
   }
 
-  private learn({ inventory, equipment, bank, window, skills, activity }: PrivateState): void {
+  private learn(you: PrivateState): void {
+    const { inventory, equipment, bank, window, skills, activity, health, style, graves } = you;
     if (inventory) this.inventory = inventory;
     if (equipment) this.equipment = equipment;
     if (bank) this.bank = bank;
     if (window !== undefined) this.window = window;
     if (skills) this.skills = skills;
     if (activity !== undefined) this.activity = activity;
+    if (health) this.health = health;
+    if (style) this.style = style;
+    if (graves) this.graves = graves;
     this.revision += 1;
   }
 
@@ -111,7 +134,16 @@ export class WorldState {
       this.spent.set(entity.id, entity.node);
       return;
     }
-    const { id, name, x, y, look } = entity;
-    this.entities.set(id, { id, name, x, y, look, motion: new Motion({ x, y }) });
+    const { id, x, y } = entity;
+    const motion = new Motion({ x, y });
+    if (entity.kind === 'monster') {
+      const { monster, health: now } = entity;
+      const look = { weapon: null, shield: null, doing: null };
+      const health = { now, max: monsters[monster]?.health ?? now };
+      this.entities.set(id, { id, name: '', x, y, look, motion, monster, health });
+      return;
+    }
+    const { name, look } = entity;
+    this.entities.set(id, { id, name, x, y, look, motion, monster: null, health: null });
   }
 }

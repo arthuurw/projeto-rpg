@@ -232,6 +232,19 @@ function ovenGeometry(): THREE.BufferGeometry {
   ]);
 }
 
+/** A cross of driftwood over a mound. */
+export function createGravestone(): THREE.Mesh {
+  const geometry = merged([
+    colored(
+      new THREE.SphereGeometry(0.45, 7, 4, 0, Math.PI * 2, 0, Math.PI / 2).scale(1, 0.4, 0.7),
+      0x7a6248,
+    ),
+    colored(new THREE.BoxGeometry(0.12, 0.95, 0.1).translate(0, 0.5, -0.12), 0xb8a487),
+    colored(new THREE.BoxGeometry(0.55, 0.12, 0.1).rotateZ(0.08).translate(0, 0.68, -0.1), 0xb8a487),
+  ]);
+  return new THREE.Mesh(geometry, new THREE.MeshLambertMaterial({ vertexColors: true, flatShading: true }));
+}
+
 /** What the hand holds while working; the handle runs along the hand's grip. */
 export function toolFor(skill: string | null): THREE.Object3D | null {
   if (skill === 'mining')

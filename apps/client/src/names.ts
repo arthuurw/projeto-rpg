@@ -1,7 +1,9 @@
 export interface Label {
   id: string;
   name: string;
-  kind: 'player' | 'item' | 'station' | 'node';
+  kind: 'player' | 'item' | 'station' | 'node' | 'monster' | 'grave' | 'damage' | 'miss';
+  /** Share of health left, for a bar under the name. */
+  health?: number | undefined;
   /** Where it goes on the page, in pixels. */
   x: number;
   y: number;
@@ -12,7 +14,7 @@ export function createNames(container: HTMLElement) {
   const labels = new Map<string, HTMLSpanElement>();
   return (visible: Iterable<Label>): void => {
     const present = new Set<string>();
-    for (const { id, name, kind, x, y } of visible) {
+    for (const { id, name, kind, health, x, y } of visible) {
       present.add(id);
       let label = labels.get(id);
       if (!label) {
@@ -22,6 +24,8 @@ export function createNames(container: HTMLElement) {
         labels.set(id, label);
         container.append(label);
       }
+      showHealth(label, health);
+      if (label.firstChild?.nodeValue !== name && label.firstChild) label.firstChild.nodeValue = name;
       label.style.left = `${x}px`;
       label.style.top = `${y}px`;
     }
@@ -31,4 +35,17 @@ export function createNames(container: HTMLElement) {
       labels.delete(id);
     }
   };
+}
+
+function showHealth(label: HTMLElement, share: number | undefined): void {
+  let bar = label.querySelector('meter');
+  if (share === undefined) {
+    bar?.remove();
+    return;
+  }
+  if (!bar) {
+    bar = document.createElement('meter');
+    label.append(bar);
+  }
+  if (bar.value !== share) bar.value = share;
 }
