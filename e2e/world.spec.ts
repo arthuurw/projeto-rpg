@@ -90,9 +90,19 @@ test('the camera turns, zooms, and clicks still land on the right tile', async (
   await page.mouse.move(300, 300, { steps: 5 });
   await page.mouse.up({ button: 'middle' });
   await expect.poll(async () => Math.abs((await mark()).x - start.x)).toBeGreaterThan(50);
-  const dragged = await mark();
+
+  /** Width of the plaza on screen: shrinks as the camera moves away, wherever it is looking from. */
+  const plazaWidth = () =>
+    page.evaluate(() => {
+      const { screenOf } = Reflect.get(window, 'rpg') as Debug;
+      const [west, east] = [screenOf({ x: 40, y: 47 }), screenOf({ x: 50, y: 47 })];
+      return Math.hypot(east.x - west.x, east.y - west.y);
+    });
+  await page.waitForTimeout(500);
+  const near = await plazaWidth();
   await page.mouse.wheel(0, 600);
-  await expect.poll(async () => Math.abs((await mark()).y - dragged.y)).toBeGreaterThan(5);
+  await expect.poll(plazaWidth).toBeLessThan(near * 0.95);
+  await page.waitForTimeout(500);
   const zoomed = await mark();
   await page.keyboard.down('ArrowRight');
   await page.waitForTimeout(400);
