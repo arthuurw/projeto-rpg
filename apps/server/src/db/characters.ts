@@ -113,9 +113,11 @@ export function loadCharacter(accountId: string): Job<LoadedCharacter | null> {
         health: number | null;
         combat_style: string;
         version: string;
-      }>('SELECT id, name, x, y, health, combat_style, version FROM character WHERE account_id = $1', [
-        accountId,
-      ]);
+        fell_away: string | null;
+      }>(
+        'SELECT id, name, x, y, health, combat_style, version, fell_away FROM character WHERE account_id = $1',
+        [accountId],
+      );
       const row = found.rows[0];
       if (!row) return null;
       const { rows } = await client.query<Omit<OwnedStack, 'quantity'> & { quantity: string }>(
@@ -138,6 +140,7 @@ export function loadCharacter(accountId: string): Job<LoadedCharacter | null> {
         xp: Object.fromEntries(skills.rows.map(({ skill, xp }) => [skill, Number(xp)])),
         quests: Object.fromEntries(quests.rows.map(({ quest, ...progress }) => [quest, progress])),
         health: row.health,
+        fellAway: row.fell_away === 'grave' || row.fell_away === 'nothing' ? row.fell_away : null,
         style: STYLES.find((style) => style === row.combat_style) ?? 'attack',
         version: Number(row.version),
       };
@@ -158,10 +161,18 @@ export function writeCharacters(request: WriteRequest, { versions, recorded }: W
       before = characters.map(({ characterId }) => versions.get(characterId) ?? 0);
       for (const [index, { characterId, snapshot, ledger }] of characters.entries()) {
         const { rowCount } = await client.query(
-          `UPDATE character SET x = $3, y = $4, health = $5, combat_style = $6, version = version + 1,
+          `UPDATE character SET x = $3, y = $4, health = $5, combat_style = $6, fell_away = $7, version = version + 1,
              saved_at = now()
            WHERE id = $1 AND version = $2`,
-          [characterId, before[index], snapshot.x, snapshot.y, snapshot.health, snapshot.style],
+          [
+            characterId,
+            before[index],
+            snapshot.x,
+            snapshot.y,
+            snapshot.health,
+            snapshot.style,
+            snapshot.fellAway ?? null,
+          ],
         );
         if (rowCount !== 1) throw new Refused(STALE);
         await client.query('DELETE FROM item_stack WHERE character_id = $1', [characterId]);

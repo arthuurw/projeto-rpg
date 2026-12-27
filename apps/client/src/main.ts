@@ -41,6 +41,7 @@ document.documentElement.lang = language;
 canvas.ariaLabel = text('world');
 minimap.ariaLabel = text('minimap');
 element('tick-label').textContent = text('tick');
+element('hint').textContent = text('hint.walk');
 reload.textContent = text('reload');
 reload.addEventListener('click', () => location.reload());
 const logout = element<HTMLButtonElement>('logout');
@@ -72,6 +73,8 @@ const opinion = element<HTMLButtonElement>('opinion');
 opinion.textContent = text('feedback.give');
 opinion.addEventListener('click', openFeedback);
 closeFeedback.addEventListener('click', dismissFeedback);
+// It would go back to the button, where Enter opens it again instead of talking.
+dialog.addEventListener('close', () => opinion.blur());
 dialog.addEventListener('cancel', (event) => {
   event.preventDefault();
   dismissFeedback();
@@ -209,6 +212,7 @@ function start(stage: Stage, state: WorldState): Orders {
       drawMinimap(state);
     }
     showMaintenance(state);
+    showFirstStep(state);
     panels.refresh();
     tradeWindow.refresh();
     chat.refresh();
@@ -218,6 +222,18 @@ function start(stage: Stage, state: WorldState): Orders {
   };
   refresh();
   return orders;
+}
+
+/** Where someone who has done nothing yet was when they arrived; the first step puts the hint away. */
+let arrived: Tile | null = null;
+let knowsHow = false;
+
+function showFirstStep({ self, quests, skills }: WorldState): void {
+  if (self && !arrived) arrived = { x: self.x, y: self.y };
+  const hasPlayed = quests.length > 0 || Object.values(skills).some((xp) => xp > 0);
+  knowsHow ||=
+    hasPlayed || (self !== undefined && arrived !== null && (self.x !== arrived.x || self.y !== arrived.y));
+  element('hint').hidden = knowsHow || !self;
 }
 
 function showMaintenance({ maintenanceAt }: WorldState): void {
@@ -255,7 +271,7 @@ async function play(): Promise<void> {
   const stage = await Stage.load(canvas, worldMap, state);
   // Only then the server is called: it does not wait long for a page that opens a connection and says nothing.
   await stage.drawn();
-  if (leaving.signal.aborted) return;
+  if (leaving.signal.aborted) return stage.stop();
   const orders = start(stage, state);
   // Lets the browser tests click on a tile, cross the map and look at what the page knows.
   if (debugging) {

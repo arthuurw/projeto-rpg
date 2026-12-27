@@ -47,16 +47,21 @@ test('the last lamp, from the first word to the hood', async ({ page }) => {
   await page.setViewportSize({ width: 1200, height: 760 });
   await enterAsNewcomer(page, game.url);
   await open(page);
+  await expect(page.getByText('Clique no chão para andar.')).toBeVisible();
   await expect(mark(page)).toHaveText('!');
   await page.locator('#journal-tab').click();
   await expect(page.locator('#journal')).toContainText('Nenhuma missão aceita');
 
   await talk(page);
+  await expect(page.getByText('Clique no chão para andar.')).toBeHidden();
   await expect(page.locator('#goods')).toContainText('última candeia acesa?');
   await page.locator('#counter-close').click();
   await expect(page.locator('#journal')).toContainText('Nenhuma missão aceita');
+  await page.locator('#inventory-tab').click();
   await talk(page);
   await answer(page).click();
+  // Accepting shows what to do next.
+  await expect(page.locator('#journal')).toBeVisible();
   await expect(page.locator('#journal')).toContainText('Lanterna de cobre: 0/1');
   await expect(page.locator('#journal')).toContainText('Mina da Encosta, a nordeste');
   await expect(answer(page)).toBeDisabled();

@@ -215,6 +215,37 @@ describe('graves', () => {
   });
 });
 
+it('tells whoever was away that they fell, once', async () => {
+  const account = await newPlayer(world.url);
+  await database.query("DELETE FROM item_stack WHERE item = 'coin' OR position > 1");
+  // Beside where a sailor appears.
+  await place(80, 46, 6);
+  const ana = await enter(world.url, account);
+  await eventually(() =>
+    expect(
+      ana.messages.some(
+        (message) => message.type === 'tick' && message.hits?.some(({ by }) => by.startsWith('m')),
+      ),
+    ).toBe(true),
+  );
+  ana.socket.close();
+  await eventually(async () => {
+    expect(await database.query('SELECT fell_away FROM character')).toEqual([{ fell_away: 'nothing' }]);
+    expect(await database.query('SELECT FROM play_session WHERE ended_at IS NULL')).toEqual([]);
+  }, 70_000);
+  const told = async () => {
+    const back = await enter(world.url, account);
+    const [welcome] = back.messages;
+    back.socket.close();
+    await eventually(async () =>
+      expect(await database.query('SELECT FROM play_session WHERE ended_at IS NULL')).toEqual([]),
+    );
+    return welcome?.type === 'welcome' && welcome.you.fell;
+  };
+  expect(await told()).toBe('nothing');
+  expect(await told()).toBeUndefined();
+}, 90_000);
+
 it('leaves each thing in one place when the server is killed around a death', async () => {
   await world.server.stop();
   const env = { ...world.env, PORT: '0' };

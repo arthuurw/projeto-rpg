@@ -70,6 +70,58 @@ test('rearranges the backpack by dragging', async ({ browser }) => {
   await expect(spaces.nth(0)).not.toHaveAttribute('title');
 });
 
+test('buys only what was asked for: talking, other windows and the row itself', async ({ browser }) => {
+  const ana = await newcomer(browser, 'Ana');
+  const bread = () => carried(ana, 'Pão');
+  await clickNamed(ana, 'Bigorna', 40);
+  const counter = ana.locator('#counter');
+  await expect(counter.getByRole('heading', { name: 'Bigorna' })).toBeVisible({ timeout: 15_000 });
+  await counter.getByRole('button', { name: 'tudo', exact: true }).click();
+  await expect(counter.getByRole('button', { name: 'tudo', exact: true })).toHaveAttribute(
+    'aria-pressed',
+    'true',
+  );
+  await ana.keyboard.press('Escape');
+  await expect(counter).toBeHidden();
+
+  await clickNamed(ana, 'Armazém do Cais', 40);
+  await expect(counter.getByRole('heading', { name: 'Armazém do Cais' })).toBeVisible({ timeout: 15_000 });
+  await expect(counter.getByRole('button', { name: '1', exact: true })).toHaveAttribute(
+    'aria-pressed',
+    'true',
+  );
+  // The name of the thing, and not its picture.
+  await counter.locator('#goods').getByText('Pão', { exact: true }).click();
+  await expect(bread()).toHaveCount(4);
+  await counter.locator('#goods').getByRole('button', { name: 'Pão' }).click();
+  await expect(bread()).toHaveCount(5);
+  await ana.keyboard.press('Enter');
+  await ana.keyboard.type('tem alguem ai');
+  await ana.keyboard.press('Enter');
+  await expect(ana.locator('#chat-lines')).toContainText('tem alguem ai');
+  await expect(bread()).toHaveCount(5);
+  await expect(carried(ana, 'Vintém (17)')).toBeVisible();
+
+  // Dragging one thing over another leaves the keyboard to the conversation too.
+  await carried(ana, 'Faca de convés').dragTo(bread().first());
+  await ana.keyboard.press('Enter');
+  await expect(ana.locator('#chat-input')).toBeFocused();
+  await ana.keyboard.press('Escape');
+  await expect(bread()).toHaveCount(5);
+
+  // The menu opens where it was asked for.
+  const row = counter.locator('#goods').getByRole('button', { name: 'Martelo' });
+  await row.click({ button: 'right' });
+  const [menu, asked] = [await ana.locator('#menu').boundingBox(), await row.boundingBox()];
+  expect(Math.abs((menu?.y ?? 0) - ((asked?.y ?? 0) + (asked?.height ?? 0)))).toBeLessThan(3);
+  await ana.keyboard.press('Escape');
+
+  await ana.getByRole('button', { name: 'Dar opinião' }).click();
+  await ana.keyboard.press('Escape');
+  await ana.keyboard.press('Enter');
+  await expect(ana.locator('#chat-input')).toBeFocused();
+});
+
 test('stores, takes back, buys and sells, quick clicks all counting', async ({ browser }) => {
   const ana = await newcomer(browser, 'Ana');
   await clickNamed(ana, 'Casa dos Baús', 40);

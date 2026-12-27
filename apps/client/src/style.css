@@ -484,7 +484,8 @@ button {
   opacity: 0.45;
 }
 
-#activity {
+#activity,
+#hint {
   position: fixed;
   bottom: 0.75rem;
   left: 50%;
@@ -497,8 +498,21 @@ button {
   font-size: 0.85rem;
 }
 
-#activity[hidden] {
+#hint {
+  bottom: 3.2rem;
+}
+
+#activity[hidden],
+#hint[hidden] {
   display: none;
+}
+
+.pressable {
+  cursor: pointer;
+}
+
+.pressable:hover {
+  background: rgb(255 255 255 / 6%);
 }
 
 #gains {
@@ -559,26 +573,16 @@ meter {
   border: 0;
   border-radius: 4px;
   overflow: hidden;
-  background: #5a2420;
+  background: linear-gradient(to right, #6fbf5a var(--share, 0%), #5a2420 0);
 }
 
-meter::-webkit-meter-inner-element,
-meter::-webkit-meter-bar {
-  display: block;
-  height: 100%;
-  border: 0;
-  border-radius: 0;
-  background: #5a2420;
-}
-
-meter::-webkit-meter-optimum-value,
-meter::-webkit-meter-suboptimum-value,
-meter::-webkit-meter-even-less-good-value {
-  background: #6fbf5a;
+/* Painted by its own background: the pieces inside are laid out differently by each browser. */
+meter::-webkit-meter-inner-element {
+  display: none;
 }
 
 meter::-moz-meter-bar {
-  background: #6fbf5a;
+  background: none;
 }
 
 #names meter {

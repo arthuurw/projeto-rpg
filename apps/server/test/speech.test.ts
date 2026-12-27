@@ -1,5 +1,5 @@
 import { expect, it } from 'vitest';
-import { cleanText, createLimiter, maskWords } from '../src/speech.ts';
+import { cleanText, createLimiter, isAcceptableName, maskWords } from '../src/speech.ts';
 
 it('covers the words of the list however they are written, and nothing else', () => {
   expect(maskWords('que MERDA, seu otário! merdaaaa, m3rd4')).toBe('que *****, seu ******! ********, *****');
@@ -26,4 +26,24 @@ it('lets a few through in each stretch of time, for each person', () => {
     true,
   ]);
   expect([allows('a', 1005), allows('a', 1006)]).toEqual([true, false]);
+});
+
+it('refuses names nobody should have to read, and those of whoever runs the game', () => {
+  for (const name of [
+    'Caralho',
+    'O Merda',
+    'Me rda',
+    'Puta123',
+    'M3rda',
+    'admin',
+    'Moderador 1',
+    'Suporte',
+    'Moderadora',
+    'Quitéria',
+  ]) {
+    expect(isAcceptableName(name), name).toBe(false);
+  }
+  for (const name of ['Ana', 'João 2', 'Assis', 'Computador', 'Piranha', 'Modesto', 'Visitante 10']) {
+    expect(isAcceptableName(name), name).toBe(true);
+  }
 });

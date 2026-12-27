@@ -49,6 +49,40 @@ export function maskWords(text: string): string {
   return text.replace(/[\p{L}\p{M}\p{N}@$]+/gu, (word) => (isBlocked(word) ? '*'.repeat(word.length) : word));
 }
 
+/** Names that would pass for whoever runs the game, or for someone of the town. */
+const OFFICIAL = new Set([
+  'adm',
+  'admin',
+  'admins',
+  'administrador',
+  'administradora',
+  'administrator',
+  'equipe',
+  'gm',
+  'mod',
+  'mods',
+  'moderador',
+  'moderadora',
+  'moderator',
+  'operador',
+  'operadora',
+  'operator',
+  'quiteria',
+  'sistema',
+  'staff',
+  'suporte',
+  'support',
+  'system',
+]);
+
+/** Shown over a head for everyone to see, so it follows the rules of what is said, spaces or not. */
+export function isAcceptableName(name: string): boolean {
+  const words = name.split(/[^\p{L}\p{M}]+/u);
+  return ![...name.split(' '), ...words, name.replace(/\s+/g, '')].some(
+    (word) => isBlocked(word) || OFFICIAL.has(plain(word)),
+  );
+}
+
 /** At most `most` in any stretch of `windowMs`, for each key. */
 export function createLimiter(most: number, windowMs: number): (key: string, now: number) => boolean {
   const recent = new Map<string, number[]>();

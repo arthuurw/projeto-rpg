@@ -47,5 +47,11 @@ function showHealth(label: HTMLElement, share: number | undefined): void {
     bar = document.createElement('meter');
     label.append(bar);
   }
-  if (bar.value !== share) bar.value = share;
+  if (bar.value !== share || !bar.style.length) fillMeter(bar, share);
+}
+
+/** The style sheet paints as much of it as `--share`. */
+export function fillMeter(bar: HTMLMeterElement, value: number): void {
+  bar.value = value;
+  bar.style.setProperty('--share', `${(100 * value) / bar.max}%`);
 }

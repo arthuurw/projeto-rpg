@@ -160,6 +160,10 @@ export function fighterProgress(random: () => number, goal = 30, limitHours = 40
       if (stack && !['coin', 'fishing_line'].includes(stack.item))
         tick({ action: 'sell', slot, quantity: 28 });
     });
+    // It may have stayed in a grave, on the way back.
+    if (!ana.inventory.slots.some((stack) => stack?.item === 'fishing_line')) {
+      tick({ action: 'buy', item: 'fishing_line', quantity: 1 });
+    }
     const fish = level('fishing') >= 15 && level('cooking') >= 15 ? 'seabass' : 'sardine';
     const shoal = worldMap.nodes.find(({ resource }) => resource === `${fish}_shoal`);
     goTo({ action: 'gather', target: shoal?.id ?? '' });

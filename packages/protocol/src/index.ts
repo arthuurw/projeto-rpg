@@ -5,7 +5,7 @@ import { z } from 'zod';
 z.config({ jitless: true });
 
 /** Bumped whenever a client built before the change could no longer play. */
-export const PROTOCOL_VERSION = 9;
+export const PROTOCOL_VERSION = 10;
 
 /** Longest thing one can say, in characters. */
 export const MAX_SPEECH_LENGTH = 120;
@@ -202,6 +202,8 @@ const privateSchema = z.object({
   /** Experience by skill; a skill that is absent has none. */
   skills: z.record(z.string(), count).optional(),
   health: z.object({ now: count, max: count }).optional(),
+  /** What a death while nobody was connected left behind; told once. */
+  fell: z.enum(['nothing', 'grave']).optional(),
   style: z.string().optional(),
   /** What the player left where they died, wherever it is. */
   graves: z.array(graveSchema).optional(),

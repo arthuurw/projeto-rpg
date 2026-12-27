@@ -299,8 +299,8 @@ export function createGame({
 
   function writeDown(departure: Departure): void {
     const { memory, playSession } = departure;
-    const { characterId, stacks, xp, health, style, quests, ledger } = memory;
-    const snapshot = { ...(memory.position as Tile), stacks, xp, health, style, quests };
+    const { characterId, stacks, xp, health, style, quests, fellAway, ledger } = memory;
+    const snapshot = { ...(memory.position as Tile), stacks, xp, health, style, quests, fellAway };
     departure.retryTick = Number.POSITIVE_INFINITY;
     const character = { characterId, snapshot, ledger: ledger ?? [] };
     void recorder
@@ -426,9 +426,11 @@ export function createGame({
         graves: viewGraves(player),
         asked: viewAsked(player),
         quests: viewQuests(player),
+        ...(player.fellAway && { fell: player.fellAway }),
         ...(isAtBank(player) && { bank: view(player.bank) }),
       },
     });
+    player.fellAway = null;
   }
 
   function isAtBank({ window }: Player): boolean {
@@ -537,8 +539,16 @@ export function createGame({
       const { characterId, name, position, ledger = [], playSession } = arrival;
       const present = takeOver(client, characterId, tab);
       if (present) return present;
-      const { stacks, xp, health, style, quests } = arrival;
-      const snapshot = { ...(position ?? birthTile(map, random)), stacks, xp, health, style, quests };
+      const { stacks, xp, health, style, quests, fellAway } = arrival;
+      const snapshot = {
+        ...(position ?? birthTile(map, random)),
+        stacks,
+        xp,
+        health,
+        style,
+        quests,
+        fellAway,
+      };
       const session: Session = {
         client,
         player: addPlayer(world, { id: playerIdOf(characterId), name }, snapshot),

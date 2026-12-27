@@ -10,7 +10,9 @@ import {
   monsterLevel,
   outcome,
   type Player,
+  SIGHT,
   snapshotOf,
+  WANDER,
   xpForLevel,
 } from '../src/index.ts';
 import { Arena, carrying, contents, sketch } from './arena.ts';
@@ -271,6 +273,18 @@ describe('monsters', () => {
   });
 });
 
+it('whoever does the first quest is out of reach of the stronger drowned', () => {
+  const at = (monster: string) => worldMap.spawns.filter((spawn) => spawn.monster === monster);
+  // Both wander from where they appear, and one fights from the tile beside.
+  const reach = WANDER + SIGHT + WANDER + 1;
+  for (const prey of at('drowned_deckhand')) {
+    for (const hunter of [...at('drowned_sailor'), ...at('drowned_bosun')]) {
+      const apart = Math.max(Math.abs(prey.x - hunter.x), Math.abs(prey.y - hunter.y));
+      expect(apart, `${prey.id} and ${hunter.id}`).toBeGreaterThanOrEqual(reach);
+    }
+  }
+});
+
 describe('dying', () => {
   /** Someone about to die of the next blow, who carries these. */
   function doomed(...things: string[]) {
@@ -290,6 +304,28 @@ describe('dying', () => {
     graves(arena).map(({ contents: { slots } }) =>
       slots.flatMap((s) => (s ? `${s.quantity} ${s.item}` : [])),
     );
+
+  it('is remembered for whoever was not there to see it', () => {
+    for (const [left, ...things] of [
+      ['nothing', '1 bread'],
+      ['grave', '25 coin', '1 deck_knife'],
+    ] as const) {
+      const { arena, ana, die } = doomed(...things);
+      ana.away = true;
+      die();
+      // As it is written down with the grave, before coming back.
+      expect(snapshotOf(ana).fellAway).toBe(left);
+      arena.settle();
+      arena.tick();
+      expect(ana.health).toBe(10);
+      expect(snapshotOf(ana).fellAway).toBe(left);
+      const seen = doomed(...things);
+      seen.die();
+      seen.arena.settle();
+      seen.arena.tick();
+      expect(snapshotOf(seen.ana).fellAway).toBeNull();
+    }
+  });
 
   it('keeps the three most valuable units, and buries the rest where one fell', () => {
     const { arena, ana, die } = doomed('25 coin', '1 deck_knife');
