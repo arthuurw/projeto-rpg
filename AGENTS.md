@@ -36,7 +36,7 @@ Atualize cada issue ao começar e ao integrar, com o link do pull request, e cor
 
 **Uma sessão por issue.** Outras sessões, inclusive agendadas, só enxergam o que está no GitHub e no Linear. Antes de construir, comente na issue que começou, com a hora UTC, e envie a branch; depois, faça push a cada fatia. Issue com atividade nas últimas 3 horas, sem comentário de encerramento, é de outra sessão. Antes de integrar, rode `git fetch` e veja se `main` já traz o mesmo trabalho.
 
-**Lição aprendida vira texto.** Registre-a quando acontecer, no lugar que evita a repetição: regra de trabalho, aqui; decisão técnica, em `.specs/STATE.md`; regra do jogo ou arquitetura, no Design Doc ou no TDD; comportamento só do agendamento, na tarefa agendada.
+**Lição aprendida vira texto.** Registre-a quando acontecer, no lugar que evita a repetição: regra de trabalho, aqui; decisão técnica, em `.specs/STATE.md`; regra do jogo ou arquitetura, no Design Doc ou no TDD; comportamento só do agendamento, no resumo final, porque só o dono edita a tarefa agendada.
 
 ## Ambiente de nuvem
 
