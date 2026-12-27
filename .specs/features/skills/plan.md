@@ -2,7 +2,7 @@
 
 **Approved**: plano não apresentado ao dono. A construção se apoia no `AGENTS.md`, que estende a aprovação do TDD (seção 16, 2026-12-26) ao `plan.md`
 **Settled mid-build:** none
-**Review:**
+**Review:** sent at 7f02b91
 **Fix pass:**
 **Break the plan:** round 1 - critical: 0 - high: 6 - ritmo furado por ordens repetidas (3); novato sem dinheiro para as ferramentas e beco sem saída (20, 21); ritmo medido sem vestir (14 e Differences); veio vazio invisível para quem chega depois (4); volta de versão barrava quem tivesse item novo (22, door 4); experiência fora do caminho de quem volta antes da gravação (12)
 
