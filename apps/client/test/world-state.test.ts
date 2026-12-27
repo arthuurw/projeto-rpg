@@ -1,3 +1,4 @@
+import type { ServerMessage } from '@rpg/protocol';
 import { expect, it } from 'vitest';
 import { WorldState } from '../src/world-state.ts';
 
@@ -133,4 +134,32 @@ it('knows monsters, how hurt everyone is and what the player left behind', () =>
   const born = { ...player('p1', 45, 47) };
   state.apply({ type: 'tick', tick: 3, enter: [born], move: [], leave: [], you: { graves: [grave] } });
   expect([state.self?.x, state.self?.motion.x, state.graves]).toEqual([45, 45, [grave]]);
+});
+
+it('hears of a death even when nothing was drawn meanwhile, and tells an old grave from a new one', () => {
+  const state = new WorldState();
+  const grave = (id: string) => ({ id, x: 1, y: 1, expiresAt: 9, items: [] });
+  const news = (you: object) =>
+    state.apply({ type: 'tick', tick: 1, enter: [], move: [], leave: [], you } as ServerMessage);
+  const [dead, whole] = [
+    { now: 0, max: 10 },
+    { now: 10, max: 10 },
+  ];
+  // Left with no health, as someone who comes back in the middle of it.
+  state.apply({
+    type: 'welcome',
+    tick: 1,
+    tickMs: 600,
+    self: 'p1',
+    entities: [],
+    you: { health: dead, graves: [] },
+  });
+  news({ graves: [grave('a')] });
+  news({ health: whole });
+  expect(state.deaths).toEqual([{ grave: true }]);
+  news({ health: { now: 3, max: 10 } });
+  news({ health: dead });
+  news({ health: whole });
+  expect(state.deaths).toEqual([{ grave: true }, { grave: false }]);
+  expect(state.isDead).toBe(false);
 });

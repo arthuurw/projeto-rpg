@@ -53,10 +53,6 @@ export class Panels {
   /** What the amount was chosen for: it does not go along to the next window. */
   private amountFor: string | null = null;
   private drawn = -1;
-  /** Waiting for the way back to town. */
-  private wasDead = false;
-  /** Graves there were before the last death. */
-  private gravesBefore: ReadonlySet<string> = new Set();
 
   constructor(options: PanelsOptions) {
     this.options = options;
@@ -171,24 +167,17 @@ export class Panels {
 
   private noticeDeath(): void {
     const { state, text, toast } = this.options;
-    // Nothing is known before the first news.
-    const dead = state.health.max > 0 && state.health.now === 0;
     const notice = byId('fallen');
-    notice.hidden = !dead;
-    if (dead) notice.textContent = text('dead');
-    // An older grave says nothing about this death.
-    else if (this.wasDead) {
-      const isNew = state.graves.some(({ id }) => !this.gravesBefore.has(id));
-      toast(text(isNew ? 'died.grave' : 'died.nothing'), 12_000);
-    }
+    notice.hidden = !state.isDead;
+    if (state.isDead) notice.textContent = text('dead');
+    for (const { grave } of state.deaths.splice(0))
+      toast(text(grave ? 'died.grave' : 'died.nothing'), 12_000);
     if (state.fellAway === 'nothing') toast(text('died.away_nothing'), 15_000);
     // Back too late for it.
     if (state.fellAway === 'grave') {
       toast(text(state.graves.length > 0 ? 'died.away_grave' : 'died.away_late'), 15_000);
     }
     state.fellAway = null;
-    if (!dead) this.gravesBefore = new Set(state.graves.map(({ id }) => id));
-    this.wasDead = dead;
   }
 
   private drawSkills(): void {

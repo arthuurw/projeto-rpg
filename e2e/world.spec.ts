@@ -49,6 +49,13 @@ const selfTile = (page: Page) =>
     return self ? { x: self.x, y: self.y } : null;
   });
 
+/** Close to the middle of the screen, where no panel, nor Quitéria, is in front of it. */
+async function threeStepsAside(page: Page): Promise<Tile> {
+  const here = await selfTile(page);
+  if (!here) throw new Error('not in the world');
+  return { x: here.x > 45 ? here.x - 3 : here.x + 3, y: here.y };
+}
+
 const tilesSeen = (page: Page) =>
   page.evaluate(() =>
     [...(Reflect.get(window, 'rpg') as Debug).state.entities].map(([id, { x, y }]) => ({ id, x, y })),
@@ -60,10 +67,7 @@ test('two people walk the same world and see each other', async ({ browser }) =>
   await expect(ana.locator('#region')).toHaveText('Porto Candeia');
   await expect.poll(async () => (await tilesSeen(ana)).length).toBe(2);
 
-  // Three steps from where she was born, so that no panel, nor Quitéria, is in front of it.
-  const born = await selfTile(ana);
-  if (!born) throw new Error('not in the world');
-  const target = { x: born.x > 45 ? born.x - 3 : born.x + 3, y: born.y };
+  const target = await threeStepsAside(ana);
   await clickTile(ana, target);
   await expect.poll(() => selfTile(ana), { timeout: 10_000 }).toEqual(target);
   await expect.poll(async () => (await tilesSeen(bia)).map(({ x, y }) => ({ x, y }))).toContainEqual(target);
@@ -113,8 +117,9 @@ test('the camera turns, zooms, and clicks still land on the right tile', async (
   await page.keyboard.up('ArrowRight');
   await page.waitForTimeout(500);
 
-  await clickTile(page, { x: 48, y: 50 });
-  await expect.poll(() => selfTile(page), { timeout: 10_000 }).toEqual({ x: 48, y: 50 });
+  const target = await threeStepsAside(page);
+  await clickTile(page, target);
+  await expect.poll(() => selfTile(page), { timeout: 10_000 }).toEqual(target);
 });
 
 test('comes back to a clean world after the server restarts', async ({ browser }) => {
