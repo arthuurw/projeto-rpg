@@ -1,6 +1,6 @@
 import { type Browser, type BrowserContext, expect, type Page, test } from '@playwright/test';
 import { type Game, startGame } from '../tools/game-server.ts';
-import { atRest, enterAsNewcomer } from './helpers.ts';
+import { atRest, enterAsNewcomer, walk } from './helpers.ts';
 
 let game: Game;
 let contexts: BrowserContext[] = [];
@@ -20,6 +20,8 @@ async function newcomer(browser: Browser, name: string): Promise<Page> {
   await enterAsNewcomer(page, game.url, name);
   await page.goto(`${game.url}/?debug`);
   await expect(page.getByText('Conectado', { exact: true })).toBeVisible({ timeout: 30_000 });
+  // From where some are born, a counter may be behind a panel.
+  await walk(page, { x: 45, y: 46 });
   return page;
 }
 
@@ -29,10 +31,6 @@ const choose = async (page: Page, item: string, action: string) => {
   await carried(page, item).first().click({ button: 'right' });
   await page.locator('#menu').getByRole('button', { name: action, exact: true }).click();
 };
-async function clickTile(page: Page, tile: { x: number; y: number }) {
-  const { x, y } = await page.evaluate((t) => Reflect.get(window, 'rpg').screenOf(t), tile);
-  await page.mouse.click(x, y);
-}
 
 /** Clicks over whatever has this name written above it. */
 async function clickNamed(page: Page, name: string, below: number) {
@@ -73,6 +71,7 @@ test('rearranges the backpack by dragging', async ({ browser }) => {
 test('buys only what was asked for: talking, other windows and the row itself', async ({ browser }) => {
   const ana = await newcomer(browser, 'Ana');
   const bread = () => carried(ana, 'Pão');
+  await walk(ana, { x: 48, y: 44 });
   await clickNamed(ana, 'Bigorna', 40);
   const counter = ana.locator('#counter');
   await expect(counter.getByRole('heading', { name: 'Bigorna' })).toBeVisible({ timeout: 15_000 });
@@ -139,9 +138,8 @@ test('stores, takes back, buys and sells, quick clicks all counting', async ({ b
   await counter.getByRole('button', { name: 'Fechar' }).click();
   await expect(counter).toBeHidden();
 
-  // Back to the middle of the plaza, from where the store is not behind the backpack.
-  await clickTile(ana, { x: 46, y: 45 });
-  await ana.waitForTimeout(4000);
+  // From where the store is not behind the backpack.
+  await walk(ana, { x: 46, y: 45 });
   await clickNamed(ana, 'Armazém do Cais', 40);
   await expect(counter.getByRole('heading', { name: 'Armazém do Cais' })).toBeVisible({ timeout: 15_000 });
   await counter.getByRole('button', { name: '1', exact: true }).click();

@@ -57,8 +57,13 @@ export class WorldState {
   readonly hits: Hit[] = [];
   /** Experience earned since someone last looked, for them to empty. */
   readonly gains: Array<{ skill: string; before: number; after: number }> = [];
+  /** Deaths to be told, each with whether it left a new grave. */
+  readonly deaths: Array<{ grave: boolean }> = [];
   /** What a death while nobody was here left behind; to be told once. */
   fellAway: 'nothing' | 'grave' | null = null;
+  /** Graves there were while alive, and those there were when death came; `null` for the living. */
+  private known: string[] = [];
+  private gravesBefore: ReadonlySet<string> | null = null;
   /** When the game is going to stop, by `performance.now()`. */
   maintenanceAt: number | null = null;
   /** Grows whenever something only the player knows changes, so that panels know when to redraw. */
@@ -159,7 +164,28 @@ export class WorldState {
     if (asked !== undefined) this.asked = asked;
     if (quests) this.quests = quests;
     if (fell) this.fellAway = fell;
+    this.noticeDeath();
     this.revision += 1;
+  }
+
+  /**
+   * As it is heard, and not as it is drawn: they are on the ground for a tick, and a slow page may draw
+   * nothing in that time. An older grave says nothing about this death.
+   */
+  private noticeDeath(): void {
+    if (this.isDead) {
+      this.gravesBefore ??= new Set(this.known);
+      return;
+    }
+    const before = this.gravesBefore;
+    if (before) this.deaths.push({ grave: this.graves.some(({ id }) => !before.has(id)) });
+    this.gravesBefore = null;
+    this.known = this.graves.map(({ id }) => id);
+  }
+
+  get isDead(): boolean {
+    // Nothing is known before the first news.
+    return this.health.max > 0 && this.health.now === 0;
   }
 
   private add(entity: Entity): void {
