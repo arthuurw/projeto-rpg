@@ -101,7 +101,7 @@ describe('the webhook', () => {
   }
 
   it('is told in order, without calling anyone, and again after being asked to wait', async () => {
-    const lines = vi.spyOn(console, 'log').mockImplementation(() => {});
+    const lines = vi.spyOn(process.stdout, 'write').mockReturnValue(true);
     const { url, received, close } = await webhook([429, { 'retry-after': '0.05' }]);
     const alerts = new Alerts(url);
     alerts.send({ id: 'disk', severity: 'medium', message: 'disco em 90%' });
@@ -113,17 +113,19 @@ describe('the webhook', () => {
       '**[CRÍTICA] ledger**: não confere',
     ]);
     expect(received[0]?.allowed_mentions).toEqual({ parse: [] });
+    expect(JSON.stringify(lines.mock.calls)).toContain('alert.not_sent');
     expect(JSON.stringify(lines.mock.calls)).not.toContain('secret-token');
     close();
   });
 
   it('is given up on when it no longer exists, and tried later when it is only down', async () => {
-    const lines = vi.spyOn(console, 'log').mockImplementation(() => {});
+    const lines = vi.spyOn(process.stdout, 'write').mockReturnValue(true);
     const { url, close } = await webhook([404], [500]);
     expect(await post(url, 'x')).toBeNull();
     expect(await post(url, 'x')).toBeGreaterThan(0);
     close();
     expect(await post('http://127.0.0.1:1/secret-token', 'x')).toBeGreaterThan(0);
+    expect(JSON.stringify(lines.mock.calls)).toContain('alert.not_sent');
     expect(JSON.stringify(lines.mock.calls)).not.toContain('secret-token');
   });
 });
