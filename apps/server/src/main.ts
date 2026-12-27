@@ -1,0 +1,17 @@
+import { readConfig } from './config.ts';
+import { log } from './log.ts';
+import { createGameServer } from './server.ts';
+
+const config = readConfig(process.env);
+const server = createGameServer(config);
+const port = await server.start();
+log('info', 'server.started', { host: config.host, port });
+
+for (const signal of ['SIGINT', 'SIGTERM'] as const) {
+  process.once(signal, async () => {
+    log('info', 'server.stopping', { signal });
+    await server.stop();
+    log('info', 'server.stopped');
+    process.exit(0);
+  });
+}
