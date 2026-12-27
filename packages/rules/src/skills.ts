@@ -7,7 +7,7 @@ export type Experience = Partial<Record<Skill, number>>;
 
 /** Total experience at which a level begins. */
 export function xpForLevel(level: number): number {
-  return Math.round(60 * (Math.min(level, MAX_LEVEL) - 1) ** 2.2);
+  return Math.round(45 * (Math.min(level, MAX_LEVEL) - 1) ** 2.2);
 }
 
 export function levelAt(xp: number): number {

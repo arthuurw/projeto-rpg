@@ -60,7 +60,16 @@ describe('handshake', () => {
           look: { weapon: null, shield: null, doing: null },
         },
       ],
-      you: { inventory: expect.any(Array), equipment: [], window: null, skills: {}, activity: null },
+      you: {
+        inventory: expect.any(Array),
+        equipment: [],
+        window: null,
+        skills: {},
+        activity: null,
+        health: { now: 10, max: 10 },
+        style: 'attack',
+        graves: [],
+      },
     });
     const first = welcome?.type === 'welcome' ? welcome.tick : Number.NaN;
     expect(ticks).toEqual(

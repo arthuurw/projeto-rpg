@@ -19,6 +19,11 @@
     <section id="surroundings">
       <canvas id="minimap" width="240" height="240" role="img"></canvas>
       <p id="region"></p>
+      <div id="condition">
+        <meter id="health"></meter>
+        <output id="health-text" aria-live="off"></output>
+        <fieldset id="styles"></fieldset>
+      </div>
       <div id="tabs">
         <button id="inventory-tab" type="button" aria-pressed="true"></button>
         <button id="skills-tab" type="button" aria-pressed="false"></button>
@@ -39,6 +44,8 @@
       <p id="counter-hint"></p>
     </section>
     <div id="menu" hidden></div>
+    <ul id="graves"></ul>
+    <p id="fallen" role="alert" hidden></p>
     <div id="gains" aria-hidden="true"></div>
     <p id="activity" hidden></p>
     <p id="toast" role="status"></p>

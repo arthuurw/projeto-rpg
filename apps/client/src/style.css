@@ -374,7 +374,7 @@ button {
 
 #toast {
   position: fixed;
-  bottom: 3.5rem;
+  bottom: 8rem;
   left: 50%;
   z-index: 2;
   translate: -50% 0;
@@ -513,4 +513,150 @@ button {
     opacity: 0;
     transform: translateY(-2.5rem);
   }
+}
+
+#names .monster {
+  color: #ffb4a1;
+}
+
+#names .grave {
+  color: #d9c9f0;
+}
+
+#names .damage,
+#names .miss {
+  font-size: 1.15rem;
+  font-weight: 700;
+  color: #ff8a70;
+}
+
+#names .miss {
+  font-size: 0.8rem;
+  color: #d7e6ea;
+}
+
+meter {
+  display: block;
+  appearance: none;
+  width: 100%;
+  height: 8px;
+  border: 0;
+  border-radius: 4px;
+  overflow: hidden;
+  background: #5a2420;
+}
+
+meter::-webkit-meter-inner-element,
+meter::-webkit-meter-bar {
+  display: block;
+  height: 100%;
+  border: 0;
+  border-radius: 0;
+  background: #5a2420;
+}
+
+meter::-webkit-meter-optimum-value,
+meter::-webkit-meter-suboptimum-value,
+meter::-webkit-meter-even-less-good-value {
+  background: #6fbf5a;
+}
+
+meter::-moz-meter-bar {
+  background: #6fbf5a;
+}
+
+#names meter {
+  width: 3.4rem;
+  height: 6px;
+  margin: 2px auto 0;
+}
+
+#condition {
+  position: relative;
+  margin-top: 0.4rem;
+}
+
+#health {
+  height: 1.05rem;
+}
+
+#health-text {
+  position: absolute;
+  top: 0;
+  left: 0;
+  width: 100%;
+  font-size: 0.75rem;
+  font-weight: 600;
+  line-height: 1.05rem;
+  text-align: center;
+  text-shadow: 0 0 3px #000;
+}
+
+#styles {
+  min-width: 0;
+  margin-inline: 0;
+  padding: 0;
+  border: 0;
+  display: flex;
+  gap: 3px;
+  margin-top: 0.3rem;
+}
+
+#styles button {
+  flex: 1;
+  padding: 0.2rem 0;
+  background: rgb(232 226 212 / 12%);
+  color: inherit;
+  font-size: 0.68rem;
+}
+
+#styles button[aria-pressed="true"] {
+  background: #b9532f;
+}
+
+#graves {
+  position: fixed;
+  bottom: 3.4rem;
+  left: 0.75rem;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+#graves li {
+  display: flex;
+  align-items: center;
+  gap: 0.6rem;
+  margin-top: 0.3rem;
+  padding: 0.35rem 0.6rem;
+  border-radius: 0.5rem;
+  background: rgb(20 32 43 / 90%);
+  font-size: 0.8rem;
+}
+
+#graves time {
+  color: #ffb4a1;
+  font-variant-numeric: tabular-nums;
+}
+
+#graves button {
+  padding: 0.2rem 0.5rem;
+  font-size: 0.75rem;
+}
+
+#fallen {
+  position: fixed;
+  inset: 0;
+  z-index: 1;
+  display: grid;
+  place-items: center;
+  margin: 0;
+  background: rgb(60 8 8 / 45%);
+  font-size: 2rem;
+  font-weight: 600;
+  pointer-events: none;
+}
+
+#fallen[hidden] {
+  display: none;
 }

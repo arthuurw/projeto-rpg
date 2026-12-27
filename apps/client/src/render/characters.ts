@@ -5,6 +5,9 @@ import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { clone } from 'three/addons/utils/SkeletonUtils.js';
 import barbarianUrl from '../assets/models/barbarian.glb?url';
+import bosunUrl from '../assets/models/drowned_bosun.glb?url';
+import deckhandUrl from '../assets/models/drowned_deckhand.glb?url';
+import sailorUrl from '../assets/models/drowned_sailor.glb?url';
 import gearUrl from '../assets/models/gear.glb?url';
 import knightUrl from '../assets/models/knight.glb?url';
 import mageUrl from '../assets/models/mage.glb?url';
@@ -22,13 +25,24 @@ const TURN_RATE = 14;
 type Hand = 'weapon' | 'shield';
 const HANDS: Record<Hand, string> = { weapon: 'handslotr', shield: 'handslotl' };
 
-export type Pose = 'Idle' | 'Running_A' | '1H_Melee_Attack_Chop' | 'Use_Item';
+export type Pose = 'Idle' | 'Running_A' | 'Walking_A' | '1H_Melee_Attack_Chop' | 'Use_Item' | 'Death_A';
+/** Done once, over whatever the character is doing. */
+export type Gesture = '1H_Melee_Attack_Chop' | 'Unarmed_Melee_Attack_Punch_A' | 'Hit_A';
+
+/** By the `model` of the monster; the sea has been at them. */
+const MONSTERS: Record<string, string> = {
+  drowned_deckhand: deckhandUrl,
+  drowned_sailor: sailorUrl,
+  drowned_bosun: bosunUrl,
+};
+const DROWNED = 0x9fd8cf;
 
 /** How each skill looks from the outside; the others are done standing still. */
 const WORK: Record<string, Pose> = {
   mining: '1H_Melee_Attack_Chop',
   smithing: '1H_Melee_Attack_Chop',
   cooking: 'Use_Item',
+  dead: 'Death_A',
 };
 
 export function poseFor(doing: string | null): Pose {
@@ -38,6 +52,7 @@ export function poseFor(doing: string | null): Pose {
 export interface CharacterLibrary {
   /** The same person always looks the same; `model` picks one of the bodies instead. */
   create(id: string, model?: number): Character;
+  createMonster(model: string): Character;
 }
 
 export async function loadCharacters(): Promise<CharacterLibrary> {
@@ -48,10 +63,26 @@ export async function loadCharacters(): Promise<CharacterLibrary> {
   if (!motions || !gear) throw new Error('no motions or gear');
   const clips = new Map(motions.animations.map((clip) => [clip.name, clip]));
   const bodies = models.map(({ scene }) => mergeBody(scene));
+  const monsters = new Map(
+    await Promise.all(
+      Object.entries(MONSTERS).map(async ([model, url]) => {
+        const body = mergeBody((await loader.loadAsync(url)).scene);
+        body.traverse((child) => {
+          if (child instanceof THREE.SkinnedMesh) child.material.color.set(DROWNED);
+        });
+        return [model, body] as const;
+      }),
+    ),
+  );
   return {
     create(id, model = hash(id)) {
       const body = bodies[model % bodies.length];
       if (!body) throw new Error('no character models');
+      return new Character(clone(body), clips, gear.scene);
+    },
+    createMonster(model) {
+      const body = monsters.get(model);
+      if (!body) throw new Error(`no monster looks like ${model}`);
       return new Character(clone(body), clips, gear.scene);
     },
   };
@@ -63,6 +94,8 @@ export class Character {
   private readonly clips: ReadonlyMap<string, THREE.AnimationClip>;
   private action: THREE.AnimationAction | null = null;
   private pose: Pose | null = null;
+  /** Seconds left of the gesture being made. */
+  private gesturing = 0;
   private readonly body: THREE.Object3D;
   private readonly shapes: THREE.Object3D;
   /** What is in each hand, by item. */
@@ -82,13 +115,29 @@ export class Character {
   }
 
   play(pose: Pose): void {
-    if (pose === this.pose) return;
-    const clip = this.clips.get(pose);
-    if (!clip) throw new Error(`no motion called ${pose}`);
-    const next = this.mixer.clipAction(clip).reset().play();
-    if (this.action) next.crossFadeFrom(this.action, FADE_SECONDS, false);
-    this.action = next;
+    if (pose === this.pose || (this.gesturing > 0 && pose === 'Idle')) return;
+    this.start(pose, pose === 'Death_A');
     this.pose = pose;
+    this.gesturing = 0;
+  }
+
+  /** Once, and then back to standing; nothing interrupts a death. */
+  gesture(name: Gesture): void {
+    if (this.pose === 'Death_A') return;
+    this.gesturing = this.start(name, true);
+    this.pose = null;
+  }
+
+  private start(name: string, once: boolean): number {
+    const clip = this.clips.get(name);
+    if (!clip) throw new Error(`no motion called ${name}`);
+    const next = this.mixer.clipAction(clip).reset();
+    next.setLoop(once ? THREE.LoopOnce : THREE.LoopRepeat, Number.POSITIVE_INFINITY);
+    next.clampWhenFinished = once;
+    next.play();
+    if (this.action && this.action !== next) next.crossFadeFrom(this.action, FADE_SECONDS, false);
+    this.action = next;
+    return clip.duration;
   }
 
   /** Puts things in the character's hands; cheap when nothing changed. */
@@ -112,6 +161,7 @@ export class Character {
   }
 
   update(elapsedSeconds: number, heading: number): void {
+    this.gesturing -= elapsedSeconds;
     const turn =
       THREE.MathUtils.euclideanModulo(heading - this.object.rotation.y + Math.PI, Math.PI * 2) - Math.PI;
     this.object.rotation.y += turn * Math.min(1, TURN_RATE * elapsedSeconds);
@@ -191,6 +241,12 @@ function cleanGeometry(geometry: THREE.BufferGeometry): THREE.BufferGeometry {
     ['skinWeight', Float32Array],
   ] as const) {
     const source = geometry.getAttribute(name);
+    if (!source) {
+      // Parts painted in one colour, such as the eyes of the drowned: any spot of the texture will do.
+      const { count } = geometry.getAttribute('position');
+      clean.setAttribute(name, new THREE.BufferAttribute(new ArrayType(count * 2), 2));
+      continue;
+    }
     const values = new ArrayType(source.count * source.itemSize);
     for (let i = 0; i < source.count; i++) {
       for (let j = 0; j < source.itemSize; j++) values[i * source.itemSize + j] = source.getComponent(i, j);

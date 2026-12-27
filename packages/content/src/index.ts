@@ -1,5 +1,6 @@
 import itemsData from '../data/items.json' with { type: 'json' };
 import mapData from '../data/map.json' with { type: 'json' };
+import monstersData from '../data/monsters.json' with { type: 'json' };
 import recipesData from '../data/recipes.json' with { type: 'json' };
 import resourcesData from '../data/resources.json' with { type: 'json' };
 import shopsData from '../data/shops.json' with { type: 'json' };
@@ -8,6 +9,7 @@ import pt from '../data/texts.pt.json' with { type: 'json' };
 import { fingerprint } from './fingerprint.ts';
 import { type Items, itemsSchema, type Shops, shopsSchema } from './items.ts';
 import { buildMap, mapSchema, TERRAINS } from './map.ts';
+import { type MonsterKinds, monstersSchema } from './monsters.ts';
 import { type Recipes, type Resources, recipesSchema, resourcesSchema } from './skills.ts';
 
 export * from './items.ts';
@@ -17,17 +19,20 @@ export {
   type MapObject,
   type Region,
   type ResourceNode,
+  type Spawn,
   type Station,
   type Terrain,
   type Tile,
   type WorldMap,
 } from './map.ts';
+export type { MonsterKind, MonsterKinds } from './monsters.ts';
 export { type Recipe, type Resource, SKILLS, type Skill } from './skills.ts';
 
 export const items: Items = itemsSchema.parse(itemsData);
 export const shops: Shops = shopsSchema.parse(shopsData);
 export const resources: Resources = resourcesSchema.parse(resourcesData);
 export const recipes: Recipes = recipesSchema.parse(recipesData);
+export const monsters: MonsterKinds = monstersSchema.parse(monstersData);
 export const worldMap = buildMap(mapSchema.parse(mapData));
 
 /** Texts by key, in each language. */
@@ -45,6 +50,7 @@ export const CONTENT_VERSION = contentVersion(
   shopsData,
   resourcesData,
   recipesData,
+  monstersData,
 );
 
 /** Takes everything that decides what people see or where they can go. */

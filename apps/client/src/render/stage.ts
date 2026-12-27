@@ -1,14 +1,14 @@
-import type { Station, Tile, WorldMap } from '@rpg/content';
+import { monsters, type Station, type Tile, type WorldMap } from '@rpg/content';
 import * as THREE from 'three';
 import type { Label } from '../names.ts';
-import type { WorldState } from '../world-state.ts';
+import type { EntityState, Hit, WorldState } from '../world-state.ts';
 import { type Character, type CharacterLibrary, loadCharacters, poseFor } from './characters.ts';
 import { GroundItems } from './ground-items.ts';
 import { Orbit } from './orbit.ts';
 import { loadScenery } from './scenery.ts';
 import { Sharpness } from './sharpness.ts';
 import { createTerrain, type TerrainView, WATER_LEVEL } from './terrain.ts';
-import { Workplaces } from './workplaces.ts';
+import { createGravestone, Workplaces } from './workplaces.ts';
 
 const SKY = 0xa9cbd8;
 const MAX_SHADOWS = 256;
@@ -19,6 +19,11 @@ const ITEM_LABEL_HEIGHT = 0.8;
 const CLERKS: Partial<Record<Station['kind'], number>> = { bank: 2, shop: 0 };
 /** Places to work are only named from this close, in tiles; there are many of them. */
 const NODE_LABEL_REACH = 7;
+/** Seconds a fallen monster stays where it fell. */
+const FALLEN_SECONDS = 2.5;
+/** Seconds after a blow during which those in it face each other and show their health. */
+const FIGHT_SECONDS = 6;
+const DAMAGE_SECONDS = 1;
 /** Longest frame to simulate, so that returning to a hidden tab does not jump. */
 const MAX_FRAME_SECONDS = 0.25;
 
@@ -29,12 +34,25 @@ export interface FrameInfo {
 }
 
 export type Pick =
-  { kind: 'tile'; tile: Tile } | { kind: 'item'; id: string } | { kind: 'station' | 'node'; id: string };
+  | { kind: 'tile'; tile: Tile }
+  | { kind: 'item'; id: string }
+  | { kind: 'station' | 'node' | 'monster' | 'grave'; id: string };
 
 export interface StageTexts {
   item: (id: string) => string;
   station: (id: string) => string;
   resource: (id: string) => string;
+  monster: (kind: string) => string;
+  grave: string;
+  miss: string;
+}
+
+/** A blow that is still on show. */
+interface Splat {
+  id: string;
+  damage: number;
+  at: THREE.Vector3;
+  age: number;
 }
 
 /** Draws the world and turns clicks into what was clicked on. */
@@ -61,6 +79,15 @@ export class Stage {
   private readonly library: CharacterLibrary;
   private readonly items: GroundItems;
   private readonly workplaces: Workplaces;
+  /** Where a click on each monster lands; bodies in motion are poor targets. */
+  private readonly targets = new THREE.Group();
+  private readonly graves = new Map<string, THREE.Object3D>();
+  /** Who each one is fighting, and for how many more seconds it matters. */
+  private readonly fights = new Map<string, { foe: string; left: number }>();
+  /** Seconds since each monster fell. */
+  private readonly fallen = new Map<string, number>();
+  private splats: Splat[] = [];
+  private splatCount = 0;
   private readonly clerks: Array<{ character: Character; heading: number }>;
 
   static async load(canvas: HTMLCanvasElement, map: WorldMap, state: WorldState): Promise<Stage> {
@@ -108,6 +135,8 @@ export class Stage {
     this.workplaces = new Workplaces(map, terrain.heightAt);
     this.scene.add(this.workplaces.group);
     this.pickable.push(...this.workplaces.targets);
+    this.scene.add(this.targets);
+    this.pickable.push(this.targets);
     this.clerks = map.stations.flatMap((station) => this.addClerk(station) ?? []);
 
     canvas.addEventListener('click', (event) => {
@@ -139,19 +168,29 @@ export class Stage {
     const { left, top, width, height } = this.renderer.domElement.getBoundingClientRect();
     const point = new THREE.Vector3();
     const labels: Label[] = [];
-    const place = (id: string, kind: Label['kind'], name: string, above: number) => {
+    const place = (id: string, kind: Label['kind'], name: string, above: number, health?: number) => {
       point.y += above;
       point.project(this.camera);
       if (point.z > 1) return;
       const x = left + ((point.x + 1) / 2) * width;
       const y = top + ((1 - point.y) / 2) * height;
-      labels.push({ id, kind, name, x, y });
+      labels.push({ id, kind, name, x, y, health });
     };
-    for (const { id, name } of this.state.entities.values()) {
+    for (const { id, name, monster, health } of this.state.entities.values()) {
       const character = this.characters.get(id);
       if (!character) continue;
       point.copy(character.object.position);
-      place(id, 'player', name, NAME_HEIGHT);
+      const share = health && this.fights.has(id) ? health.now / health.max : undefined;
+      if (monster) place(id, 'monster', texts.monster(monster), NAME_HEIGHT, share);
+      else place(id, 'player', name, NAME_HEIGHT, share);
+    }
+    for (const { id, damage, at, age } of this.splats) {
+      point.copy(at);
+      place(id, damage > 0 ? 'damage' : 'miss', damage > 0 ? String(damage) : texts.miss, 1.2 + age * 0.8);
+    }
+    for (const { id, x, y } of this.state.graves) {
+      point.set(x, this.terrain.heightAt(x, y), y);
+      place(id, 'grave', texts.grave, 1.1);
     }
     for (const { id, kind, x, y } of this.map.stations) {
       point.set(x, this.terrain.heightAt(x, y), y);
@@ -230,6 +269,8 @@ export class Stage {
     if (object instanceof THREE.Sprite) return { kind: 'item', id: object.name };
     if (object.userData.station) return { kind: 'station', id: object.name };
     if (object.userData.node) return { kind: 'node', id: object.name };
+    if (object.userData.monster) return { kind: 'monster', id: object.name };
+    if (object.userData.grave) return { kind: 'grave', id: object.name };
     const tile = { x: Math.round(point.x), y: Math.round(point.z) };
     return this.map.contains(tile.x, tile.y) ? { kind: 'tile', tile } : null;
   }
@@ -266,28 +307,47 @@ export class Stage {
 
   private updateCharacters(elapsed: number): void {
     const { entities } = this.state;
+    this.showHits(elapsed);
     for (const [id, character] of this.characters) {
       if (entities.has(id)) continue;
+      const since = this.fallen.get(id);
+      if (since !== undefined && since < FALLEN_SECONDS) {
+        this.fallen.set(id, since + elapsed);
+        character.play('Death_A');
+        character.update(elapsed, character.object.rotation.y);
+        continue;
+      }
+      this.fallen.delete(id);
+      this.targets.getObjectByName(id)?.removeFromParent();
       character.dispose();
       this.scene.remove(character.object);
       this.characters.delete(id);
     }
     const matrix = new THREE.Matrix4();
     let count = 0;
-    for (const { id, motion, look } of entities.values()) {
+    for (const entity of entities.values()) {
+      const { id, motion, look, monster } = entity;
       let character = this.characters.get(id);
       if (!character) {
-        character = this.library.create(id);
+        character = monster ? this.addMonster(id, monster) : this.library.create(id);
         this.characters.set(id, character);
         this.scene.add(character.object);
       }
       motion.update(elapsed * 1000);
       character.object.position.set(motion.x, this.terrain.heightAt(motion.x, motion.y), motion.y);
       const doing = motion.moving ? null : look.doing;
-      character.play(motion.moving ? 'Running_A' : poseFor(doing));
+      const pace = monster && !this.fights.has(id) ? 'Walking_A' : 'Running_A';
+      character.play(motion.moving ? pace : poseFor(doing));
       character.hold({ ...look, doing });
-      const work = doing && this.workplaces.nearest(doing, motion.x, motion.y, this.map.stations);
-      character.update(elapsed, work ? Math.atan2(work.x - motion.x, work.y - motion.y) : motion.heading);
+      const { x: mx, y: my } = motion;
+      const work = doing && this.workplaces.nearest(doing, mx, my, this.map.stations);
+      const facing = motion.moving ? null : work || this.foeOf(entity);
+      character.update(elapsed, facing ? Math.atan2(facing.x - mx, facing.y - my) : motion.heading);
+      if (monster)
+        this.targets
+          .getObjectByName(id)
+          ?.position.copy(character.object.position)
+          .setY(character.object.position.y + 0.9);
       if (count < MAX_SHADOWS) {
         const { x, y, z } = character.object.position;
         this.shadows.setMatrixAt(count++, matrix.makeTranslation(x, y + 0.02, z));
@@ -299,9 +359,69 @@ export class Stage {
       if (count < MAX_SHADOWS) this.shadows.setMatrixAt(count++, matrix.makeTranslation(x, y + 0.02, z));
     }
     this.items.update(this.state.ground);
+    this.updateGraves();
     this.workplaces.update(elapsed, new Set(this.state.spent.values()));
     this.shadows.count = count;
     this.shadows.instanceMatrix.needsUpdate = true;
+  }
+
+  private addMonster(id: string, kind: string): Character {
+    this.targets.getObjectByName(id)?.removeFromParent();
+    const target = new THREE.Mesh(new THREE.CylinderGeometry(0.6, 0.6, 1.8));
+    target.visible = false;
+    target.name = id;
+    target.userData.monster = true;
+    this.targets.add(target);
+    return this.library.createMonster(monsters[kind]?.model ?? '');
+  }
+
+  /** Blows since the last frame, and what is left on show of the ones before. */
+  private showHits(elapsed: number): void {
+    for (const [id, fight] of this.fights) {
+      fight.left -= elapsed;
+      if (fight.left <= 0) this.fights.delete(id);
+    }
+    for (const splat of this.splats) splat.age += elapsed;
+    this.splats = this.splats.filter(({ age }) => age < DAMAGE_SECONDS);
+    for (const hit of this.state.hits.splice(0)) this.showHit(hit);
+  }
+
+  private showHit({ by, target, damage, health }: Hit): void {
+    this.fights.set(by, { foe: target, left: FIGHT_SECONDS });
+    this.fights.set(target, { foe: by, left: FIGHT_SECONDS });
+    const armed = this.state.entities.get(by)?.look.weapon;
+    this.characters.get(by)?.gesture(armed ? '1H_Melee_Attack_Chop' : 'Unarmed_Melee_Attack_Punch_A');
+    const struck = this.characters.get(target);
+    if (!struck) return;
+    if (damage > 0 && health > 0) struck.gesture('Hit_A');
+    if (health === 0) this.fallen.set(target, 0);
+    const at = struck.object.position.clone();
+    this.splats.push({ id: `hit${++this.splatCount}`, damage, at, age: 0 });
+  }
+
+  private foeOf({ id }: EntityState): { x: number; y: number } | null {
+    const fight = this.fights.get(id);
+    return (fight && this.state.entities.get(fight.foe)?.motion) ?? null;
+  }
+
+  private updateGraves(): void {
+    const present = new Set(this.state.graves.map(({ id }) => id));
+    for (const [id, stone] of this.graves) {
+      if (present.has(id)) continue;
+      stone.removeFromParent();
+      this.pickable.splice(this.pickable.indexOf(stone), 1);
+      this.graves.delete(id);
+    }
+    for (const { id, x, y } of this.state.graves) {
+      if (this.graves.has(id)) continue;
+      const stone = createGravestone();
+      stone.name = id;
+      stone.userData.grave = true;
+      stone.position.set(x, this.terrain.heightAt(x, y), y);
+      this.graves.set(id, stone);
+      this.scene.add(stone);
+      this.pickable.push(stone);
+    }
   }
 
   private followSelf(elapsed: number): void {
@@ -310,7 +430,8 @@ export class Stage {
       const { x, y, z } = self.object.position;
       const target = new THREE.Vector3(x, y + 1, z);
       // Glides after the player, but starts right on them when the world (re)appears.
-      if (this.focusedId === this.state.selfId) this.focus.lerp(target, Math.min(1, elapsed * 10));
+      const near = this.focus.distanceTo(target) < 12;
+      if (this.focusedId === this.state.selfId && near) this.focus.lerp(target, Math.min(1, elapsed * 10));
       else this.focus.copy(target);
       this.focusedId = this.state.selfId;
     } else if (this.focusedId === '') {

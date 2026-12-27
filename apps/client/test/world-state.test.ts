@@ -99,3 +99,34 @@ it('knows which veins are spent, and what was earned but not what one already ha
     { skill: 'cooking', before: 0, after: 5 },
   ]);
 });
+
+it('knows monsters, how hurt everyone is and what the player left behind', () => {
+  const state = new WorldState();
+  const crab = { id: 'm1', kind: 'monster' as const, x: 2, y: 2, monster: 'drowned_sailor', health: 20 };
+  const you = { health: { now: 9, max: 10 }, style: 'strength', graves: [] };
+  state.apply({
+    type: 'welcome',
+    tick: 1,
+    tickMs: 600,
+    self: 'p1',
+    entities: [player('p1', 1, 1), crab],
+    you,
+  });
+  expect(state.entities.get('m1')).toMatchObject({ monster: 'drowned_sailor', health: { now: 20, max: 24 } });
+  const hit = { by: 'm1', target: 'p1', damage: 9, health: 0, max: 10 };
+  state.apply({
+    type: 'tick',
+    tick: 2,
+    enter: [],
+    move: [],
+    leave: ['m1'],
+    hits: [hit],
+    you: { health: { now: 0, max: 10 } },
+  });
+  expect([state.hits, state.self?.health, state.health.now]).toEqual([[hit], { now: 0, max: 10 }, 0]);
+  expect(state.entities.has('m1')).toBe(false);
+  const grave = { id: 'g', x: 1, y: 1, expiresAt: 1500, items: [{ item: 'coin', quantity: 3 }] };
+  const born = { ...player('p1', 45, 47) };
+  state.apply({ type: 'tick', tick: 3, enter: [born], move: [], leave: [], you: { graves: [grave] } });
+  expect([state.self?.x, state.self?.motion.x, state.graves]).toEqual([45, 45, [grave]]);
+});

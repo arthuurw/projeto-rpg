@@ -10,6 +10,9 @@ Todo arquivo de arte do jogo aparece aqui, com fonte, autor e licença. Só entr
 | `apps/client/src/assets/models/mage.glb`             | KayKit Adventurers 1.0, commit `672074b`                                                                                | Kay Lousberg | CC0     |
 | `apps/client/src/assets/models/motions.glb`          | KayKit Adventurers 1.0, commit `672074b`                                                                                | Kay Lousberg | CC0     |
 | `apps/client/src/assets/models/rogue.glb`            | KayKit Adventurers 1.0, commit `672074b`                                                                                | Kay Lousberg | CC0     |
+| `apps/client/src/assets/models/drowned_bosun.glb`    | [KayKit Skeletons 1.0](https://github.com/KayKit-Game-Assets/KayKit-Character-Pack-Skeletons-1.0), commit `15b62b9`     | Kay Lousberg | CC0     |
+| `apps/client/src/assets/models/drowned_deckhand.glb` | KayKit Skeletons 1.0, commit `15b62b9`                                                                                  | Kay Lousberg | CC0     |
+| `apps/client/src/assets/models/drowned_sailor.glb`   | KayKit Skeletons 1.0, commit `15b62b9`                                                                                  | Kay Lousberg | CC0     |
 | `apps/client/src/assets/models/scenery.glb`          | [KayKit Medieval Hexagon 1.0](https://github.com/KayKit-Game-Assets/KayKit-Medieval-Hexagon-Pack-1.0), commit `84fa4e9` | Kay Lousberg | CC0     |
 | `apps/client/src/assets/models/gear.glb`             | KayKit Adventurers 1.0, commit `672074b`                                                                                | Kay Lousberg | CC0     |
 | `apps/client/src/assets/icons/bread.svg`             | feito para este projeto                                                                                                 | Projeto RPG  | CC0     |

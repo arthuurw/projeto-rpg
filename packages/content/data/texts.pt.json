@@ -59,5 +59,8 @@
   "skill.defence": "Defesa",
   "skill.vitality": "Vida",
   "item.seaweed": "Alga",
-  "resource.seaweed_bed": "Algas na areia"
+  "resource.seaweed_bed": "Algas na areia",
+  "monster.drowned_deckhand": "Grumete Afogado",
+  "monster.drowned_sailor": "Marujo Afogado",
+  "monster.drowned_bosun": "Contramestre Afogado"
 }

@@ -1,0 +1,49 @@
+{
+  "drowned_deckhand": {
+    "model": "drowned_deckhand",
+    "health": 6,
+    "attack": 2,
+    "strength": 2,
+    "defence": 1,
+    "speed": 5,
+    "aggressive": false,
+    "respawnTicks": 40,
+    "loot": [
+      { "item": "coin", "quantity": [2, 6], "chance": 1 },
+      { "item": "raw_sardine", "quantity": [1, 1], "chance": 0.3 },
+      { "item": "copper_ore", "quantity": [1, 1], "chance": 0.15 }
+    ]
+  },
+  "drowned_sailor": {
+    "model": "drowned_sailor",
+    "health": 24,
+    "attack": 14,
+    "strength": 13,
+    "defence": 12,
+    "speed": 5,
+    "aggressive": true,
+    "respawnTicks": 50,
+    "loot": [
+      { "item": "coin", "quantity": [10, 24], "chance": 1 },
+      { "item": "cooked_sardine", "quantity": [1, 2], "chance": 0.4 },
+      { "item": "iron_ore", "quantity": [1, 2], "chance": 0.25 },
+      { "item": "copper_helm", "quantity": [1, 1], "chance": 0.04 }
+    ]
+  },
+  "drowned_bosun": {
+    "model": "drowned_bosun",
+    "health": 50,
+    "attack": 28,
+    "strength": 27,
+    "defence": 26,
+    "speed": 5,
+    "aggressive": true,
+    "respawnTicks": 70,
+    "loot": [
+      { "item": "coin", "quantity": [30, 70], "chance": 1 },
+      { "item": "cooked_seabass", "quantity": [1, 2], "chance": 0.4 },
+      { "item": "tide_ore", "quantity": [1, 2], "chance": 0.2 },
+      { "item": "iron_shield", "quantity": [1, 1], "chance": 0.03 }
+    ]
+  }
+}
