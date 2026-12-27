@@ -304,6 +304,18 @@ export class Stage {
     return closest;
   }
 
+  /**
+   * Once the world has been drawn. The first time takes the browser away for seconds on a slow machine, and
+   * nothing else gets done meanwhile.
+   */
+  drawn(): Promise<void> {
+    return new Promise((resolve) => {
+      let left = 2;
+      const next = () => (left-- > 0 ? requestAnimationFrame(next) : resolve());
+      next();
+    });
+  }
+
   /** For good: drawing a world nobody sees holds back whatever the page does next. */
   stop(): void {
     this.renderer.setAnimationLoop(null);

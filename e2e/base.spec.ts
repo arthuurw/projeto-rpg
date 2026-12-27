@@ -62,3 +62,32 @@ test.describe('in another language', () => {
     await server.dispose();
   });
 });
+
+test('a machine that takes long to draw the first time still connects at once', async ({ page }) => {
+  const server = await startGame();
+  // Longer than the server waits for a page to say hello.
+  await page.addInitScript(() => {
+    const said: string[] = [];
+    Object.assign(window, { said });
+    const { linkProgram } = WebGL2RenderingContext.prototype;
+    let slow = true;
+    WebGL2RenderingContext.prototype.linkProgram = function (program) {
+      if (slow) {
+        slow = false;
+        for (const until = performance.now() + 7000; performance.now() < until; );
+      }
+      linkProgram.call(this, program);
+    };
+    document.addEventListener('DOMContentLoaded', () => {
+      const notice = document.getElementById('notice-text');
+      if (!notice) return;
+      new MutationObserver(() => said.push(notice.textContent ?? '')).observe(notice, { childList: true });
+    });
+  });
+  await enterAsNewcomer(page, server.url);
+  expect(await page.evaluate(() => Reflect.get(window, 'said'))).not.toContain(
+    'Sem conexão. Tentando de novo…',
+  );
+  await page.close();
+  await server.dispose();
+});
