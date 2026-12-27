@@ -41,9 +41,11 @@ Atualize cada issue ao começar e ao integrar, com o link do pull request, e cor
 
 **Uma sessão por issue.** Outras sessões, inclusive agendadas, só enxergam o que está no GitHub e no Linear. Antes de construir, comente na issue que começou, com a hora UTC, e envie a branch; depois, faça push a cada fatia. Issue com atividade nas últimas 3 horas, sem comentário de encerramento, é de outra sessão. Antes de integrar, rode `git fetch` e veja se `main` já traz o mesmo trabalho.
 
+**Branch validada sai.** Branch está validada quando o pull request dela foi integrado e o CI de `main` ficou verde com ela. Apague-a então no GitHub e na cópia local, e faça o mesmo com as validadas que sessões anteriores deixaram. Só entram as listadas por `git branch -r --merged origin/main`, fora `main` e as que têm pull request aberto; as demais ainda guardam trabalho.
+
 **Disjuntor.** Ao parar, comente na issue o encerramento e diga se houve **avanço**: fatia nova enviada, ou teste que falhava e passou. No terceiro encerramento seguido sem avanço na mesma issue, abra `OPE-22` (status Todo), comente nela a issue, o erro exato e o que já foi tentado, e pare. Só o dono fecha `OPE-22`.
 
-**Lição aprendida vira texto.** Registre-a quando acontecer, no lugar que evita a repetição: regra de trabalho, aqui, em pull request do dono (ver Guardas); decisão técnica, em `.specs/STATE.md`; regra do jogo ou arquitetura, no Design Doc ou no TDD; comportamento só do agendamento, no resumo final, porque só o dono edita a tarefa agendada.
+**Lição aprendida vira texto.** Registre-a quando acontecer, no lugar que evita a repetição: regra de trabalho, aqui, em pull request só dela (ver Guardas); decisão técnica, em `.specs/STATE.md`; regra do jogo ou arquitetura, no Design Doc ou no TDD; comportamento só do agendamento, no resumo final, porque só o dono edita a tarefa agendada.
 
 ## Ambiente de nuvem
 
@@ -58,6 +60,6 @@ Atualize cada issue ao começar e ao integrar, com o link do pull request, e cor
 - **Conteúdo original.** Você tende a reproduzir o RuneScape de memória: crie nomes, textos, mapas e números próprios e confira a semelhança. Arte de terceiros, só CC0 com fonte anotada. Use o codinome "Projeto RPG"; o nome do time no Linear lembra a marca da Jagex.
 - **Item nunca tem dois donos.** Mudança de dono segue D2, D3 e D8 e traz teste de queda no meio da gravação.
 - **A régua fica no lugar.** Teste vermelho se resolve no código. Teste só muda quando o comportamento aprovado mudou ou o próprio teste está errado, com o motivo no pull request; apagar, pular ou afrouxar teste ou etapa do CI para passar é decisão do dono.
-- **Regras da fábrica são do dono.** Mudança em `.github/`, `.claude/`, `tools/guard.ts` ou `AGENTS.md` vai em pull request só dela, que o dono integra; siga com o resto do trabalho enquanto espera. Agendamentos, só o dono cria ou altera.
+- **Regras da fábrica mudam à vista.** Mudança em `.github/`, `.claude/`, `tools/guard.ts` ou `AGENTS.md` vai em pull request só dela, com o fato que a motivou. Revisada por um agente que não a escreveu e com o CI verde, integre-a sem esperar o dono, e abra o resumo final com ela. Agendamentos, só o dono cria ou altera.
 - **Travas.** `tools/guard.ts` roda antes de cada comando e recusa push em `main`, force-push, exposição do repositório e integração sem CI verde. Recusa é resposta final: resolva a causa, ou registre o bloqueio na issue.
 - **Idioma.** Documentos, issues e pull requests em português; código em inglês.
