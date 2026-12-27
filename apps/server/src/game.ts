@@ -1,6 +1,6 @@
 import { randomUUID } from 'node:crypto';
-import { EQUIPMENT_SLOTS, items, type Tile, type WorldMap } from '@rpg/content';
-import type { Entity, Gear, Held, Intent, PrivateState, ServerMessage, TickMessage } from '@rpg/protocol';
+import { EQUIPMENT_SLOTS, items, type ResourceNode, type Tile, type WorldMap } from '@rpg/content';
+import type { Entity, Held, Intent, Look, PrivateState, ServerMessage, TickMessage } from '@rpg/protocol';
 import {
   type Action,
   addPlayer,
@@ -10,6 +10,7 @@ import {
   canSee,
   canSeeItem,
   createWorld,
+  type Experience,
   type GroundItem,
   halt,
   type LedgerLine,
@@ -20,6 +21,7 @@ import {
   type Snapshot,
   settleChange,
   snapshotOf,
+  workingAt,
 } from '@rpg/rules';
 import type { CharacterWrite } from './db/characters.ts';
 import { characterIdOf, playerIdOf } from './ids.ts';
@@ -49,6 +51,7 @@ export interface Arrival {
   /** Where it was last saved; `null` for someone who has never been in the world. */
   position: { x: number; y: number } | null;
   stacks: OwnedStack[];
+  xp: Experience;
   /** What happened to those things and is not known to be written down yet. */
   ledger?: readonly LedgerLine[];
   /** Id of the stretch of play that starts now. */
@@ -83,6 +86,8 @@ interface Session {
   intent: Intent | null;
   /** Ids the client currently knows about. */
   seen: Set<string>;
+  /** What others see of the player, as of the last tick. */
+  look: string;
 }
 
 interface Settlement {
@@ -195,8 +200,8 @@ export function createGame({ map, tickMs, random, recorder }: GameOptions): Game
   function depart(session: Session): void {
     const { characterId, player, playSession } = session;
     remove(session);
-    const { x, y, stacks } = snapshotOf(player);
-    const memory = { characterId, name: player.name, position: { x, y }, stacks, ledger: player.ledger };
+    const { x, y, stacks, xp } = snapshotOf(player);
+    const memory = { characterId, name: player.name, position: { x, y }, stacks, xp, ledger: player.ledger };
     const departure = { memory, playSession, refusals: 0, retryTick: Number.POSITIVE_INFINITY };
     leaving.set(characterId, departure);
     writeDown(departure);
@@ -204,8 +209,8 @@ export function createGame({ map, tickMs, random, recorder }: GameOptions): Game
 
   function writeDown(departure: Departure): void {
     const { memory, playSession } = departure;
-    const { characterId, stacks, ledger } = memory;
-    const snapshot = { ...(memory.position as Tile), stacks };
+    const { characterId, stacks, xp, ledger } = memory;
+    const snapshot = { ...(memory.position as Tile), stacks, xp };
     departure.retryTick = Number.POSITIVE_INFINITY;
     const character = { characterId, snapshot, ledger: ledger ?? [] };
     void recorder.write({ characters: [character], change: null, ended: playSession }).then((outcome) => {
@@ -270,8 +275,12 @@ export function createGame({ map, tickMs, random, recorder }: GameOptions): Game
     return seat(session, client);
   }
 
-  function visibleTo(viewer: Player): Array<Player | GroundItem> {
+  function visibleTo(viewer: Player): Thing[] {
     return [
+      ...map.nodes
+        .filter(({ id }) => world.spent.has(id))
+        .filter((node) => canSee(viewer, node))
+        .map(asSpent),
       ...[...world.players.values()].filter((other) => canSee(viewer, other)),
       ...[...world.ground.values()].filter((item) => canSeeItem(world, viewer, item)),
     ];
@@ -292,6 +301,8 @@ export function createGame({ map, tickMs, random, recorder }: GameOptions): Game
         inventory: view(player.inventory),
         equipment: view(player.equipment),
         window: player.window,
+        skills: { ...player.xp },
+        activity: viewActivity(player),
         ...(isAtBank(player) && { bank: view(player.bank) }),
       },
     });
@@ -310,6 +321,8 @@ export function createGame({ map, tickMs, random, recorder }: GameOptions): Game
       ...(player.news.has('equipment') && { equipment: view(equipment) }),
       ...(player.news.has('bank') && isAtBank(player) && { bank: view(bank) }),
       ...(player.news.has('window') && { window }),
+      ...(player.news.has('skills') && { skills: { ...player.xp } }),
+      ...(player.news.has('activity') && { activity: viewActivity(player) }),
     };
     player.news.clear();
     return you;
@@ -319,13 +332,13 @@ export function createGame({ map, tickMs, random, recorder }: GameOptions): Game
   function describe(
     session: Session,
     moves: ReadonlyMap<string, ReadonlyArray<{ x: number; y: number }>>,
-    regeared: ReadonlySet<string>,
+    changed: ReadonlySet<string>,
   ) {
     const visible = visibleTo(session.player);
     const known = session.seen;
     session.seen = new Set(visible.map(({ id }) => id));
     const message: TickMessage = { type: 'tick', tick: currentTick, enter: [], move: [], leave: [] };
-    const gear: NonNullable<TickMessage['gear']> = [];
+    const look: NonNullable<TickMessage['look']> = [];
     for (const other of visible) {
       const steps = moves.get(other.id);
       if (!known.has(other.id)) {
@@ -333,10 +346,10 @@ export function createGame({ map, tickMs, random, recorder }: GameOptions): Game
         continue;
       }
       if (steps) message.move.push({ id: other.id, steps: steps.map(({ x, y }) => [x, y]) });
-      if (regeared.has(other.id) && !isGroundItem(other)) gear.push({ id: other.id, ...gearOf(other) });
+      if (changed.has(other.id) && isPlayer(other)) look.push({ id: other.id, ...lookOf(other) });
     }
     for (const id of known) if (!session.seen.has(id)) message.leave.push(id);
-    if (gear.length > 0) message.gear = gear;
+    if (look.length > 0) message.look = look;
     const you = news(session.player);
     if (you) message.you = you;
     return message;
@@ -355,10 +368,10 @@ export function createGame({ map, tickMs, random, recorder }: GameOptions): Game
     departed: (characterId) => leaving.get(characterId)?.memory ?? null,
     takeOver,
 
-    join(client, { characterId, name, position, stacks, ledger = [], playSession }, tab) {
+    join(client, { characterId, name, position, stacks, xp, ledger = [], playSession }, tab) {
       const present = takeOver(client, characterId, tab);
       if (present) return present;
-      const snapshot: Snapshot = { ...(position ?? birthTile(map, random)), stacks };
+      const snapshot: Snapshot = { ...(position ?? birthTile(map, random)), stacks, xp };
       const session: Session = {
         client,
         player: addPlayer(world, { id: playerIdOf(characterId), name }, snapshot),
@@ -369,7 +382,9 @@ export function createGame({ map, tickMs, random, recorder }: GameOptions): Game
         saving: false,
         intent: null,
         seen: new Set(),
+        look: '',
       };
+      session.look = JSON.stringify(lookOf(session.player));
       session.player.ledger.push(...ledger);
       sessions.set(characterId, session);
       // From here on what they were is part of what they are.
@@ -391,13 +406,16 @@ export function createGame({ map, tickMs, random, recorder }: GameOptions): Game
       });
       for (const change of changes) write(change);
       for (const rejection of rejections) reject(rejection);
-      const regeared = new Set(
-        [...world.players.values()].filter(({ news }) => news.has('equipment')).map(({ id }) => id),
-      );
+      const changed = new Set<string>();
+      for (const session of sessions.values()) {
+        const look = JSON.stringify(lookOf(session.player));
+        if (look !== session.look) changed.add(session.player.id);
+        session.look = look;
+      }
       for (const session of [...sessions.values()]) {
         const { client, intent, player } = session;
         if (client) {
-          const message = describe(session, moves, regeared);
+          const message = describe(session, moves, changed);
           if (intent && !postponed.has(player.id)) {
             message.ack = intent.seq;
             session.intent = null;
@@ -420,23 +438,39 @@ export function createGame({ map, tickMs, random, recorder }: GameOptions): Game
   };
 }
 
-function isGroundItem(thing: Player | GroundItem): thing is GroundItem {
-  return 'origin' in thing;
+type Spent = Extract<Entity, { kind: 'spent' }>;
+/** Whatever can be in sight. */
+type Thing = Player | GroundItem | Spent;
+
+function isPlayer(thing: Thing): thing is Player {
+  return 'inventory' in thing;
 }
 
-function toEntity(thing: Player | GroundItem): Entity {
+function asSpent({ id, x, y }: ResourceNode): Spent {
+  return { id: `n${id}`, kind: 'spent', x, y, node: id };
+}
+
+function toEntity(thing: Thing): Entity {
+  if (!isPlayer(thing) && 'kind' in thing) return thing;
   const { id, x, y } = thing;
-  if (isGroundItem(thing)) return { id, kind: 'item', x, y, item: thing.item, quantity: thing.quantity };
-  return { id, kind: 'player', x, y, name: thing.name, gear: gearOf(thing) };
+  if (isPlayer(thing)) return { id, kind: 'player', x, y, name: thing.name, look: lookOf(thing) };
+  return { id, kind: 'item', x, y, item: thing.item, quantity: thing.quantity };
 }
 
 /** Only what has a shape to show; the rest is the wearer's business. */
-function gearOf({ equipment }: Player): Gear {
+function lookOf(player: Player): Look {
   const shown = (slot: 'weapon' | 'shield') => {
-    const item = equipment.slots[EQUIPMENT_SLOTS.indexOf(slot)]?.item;
+    const item = player.equipment.slots[EQUIPMENT_SLOTS.indexOf(slot)]?.item;
     return item && items[item]?.model ? item : null;
   };
-  return { weapon: shown('weapon'), shield: shown('shield') };
+  return { weapon: shown('weapon'), shield: shown('shield'), doing: workingAt(player) };
+}
+
+function viewActivity({ activity }: Player): PrivateState['activity'] {
+  if (!activity) return null;
+  if (activity.kind === 'gather') return { kind: 'gather', node: activity.node, waiting: activity.waiting };
+  const { recipe, done, total } = activity;
+  return { kind: 'produce', recipe, done, total };
 }
 
 function view({ slots, leaving, arriving }: Container): Held[] {

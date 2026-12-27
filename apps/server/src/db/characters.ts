@@ -1,5 +1,13 @@
 import { randomUUID } from 'node:crypto';
-import { type LedgerLine, nameKey, type OwnedStack, type Snapshot, STARTER_KIT } from '@rpg/rules';
+import { SKILLS, type Skill } from '@rpg/content';
+import {
+  type Experience,
+  type LedgerLine,
+  nameKey,
+  type OwnedStack,
+  type Snapshot,
+  STARTER_KIT,
+} from '@rpg/rules';
 import pg from 'pg';
 import { characterIdOf, playerIdOf } from '../ids.ts';
 import { type Job, Refused } from './writer.ts';
@@ -10,6 +18,7 @@ export interface LoadedCharacter {
   /** Where it was last saved; `null` before the first time in the world. */
   position: { x: number; y: number } | null;
   stacks: OwnedStack[];
+  xp: Experience;
   version: number;
 }
 
@@ -107,11 +116,16 @@ export function loadCharacter(accountId: string): Job<LoadedCharacter | null> {
         'SELECT place, position, item, quantity FROM item_stack WHERE character_id = $1',
         [row.id],
       );
+      const skills = await client.query<{ skill: Skill; xp: string }>(
+        'SELECT skill, xp FROM character_skill WHERE character_id = $1',
+        [row.id],
+      );
       return {
         id: row.id,
         name: row.name,
         position: row.x === null || row.y === null ? null : { x: row.x, y: row.y },
         stacks: rows.map((stack) => ({ ...stack, quantity: Number(stack.quantity) })),
+        xp: Object.fromEntries(skills.rows.map(({ skill, xp }) => [skill, Number(xp)])),
         version: Number(row.version),
       };
     },
@@ -138,6 +152,7 @@ export function writeCharacters(request: WriteRequest, { versions, recorded }: W
         if (rowCount !== 1) throw new Refused(STALE);
         await client.query('DELETE FROM item_stack WHERE character_id = $1', [characterId]);
         await insertStacks(client, characterId, snapshot.stacks);
+        await writeSkills(client, characterId, snapshot.xp);
         const missing = ledger.filter((line) => !recorded.has(line));
         await insertLedger(client, randomUUID(), missing);
       }
@@ -191,6 +206,17 @@ export const closeAbandonedPlaySessions: Job<null> = {
     return null;
   },
 };
+
+async function writeSkills(client: pg.ClientBase, characterId: string, xp: Experience) {
+  const skills = SKILLS.filter((skill) => xp[skill]);
+  if (skills.length === 0) return;
+  await client.query(
+    `INSERT INTO character_skill (character_id, skill, xp)
+     SELECT $1, * FROM unnest($2::text[], $3::bigint[])
+     ON CONFLICT (character_id, skill) DO UPDATE SET xp = excluded.xp`,
+    [characterId, skills, skills.map((skill) => xp[skill])],
+  );
+}
 
 async function insertStacks(client: pg.ClientBase, characterId: string, stacks: readonly OwnedStack[]) {
   if (stacks.length === 0) return;

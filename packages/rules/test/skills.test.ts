@@ -286,7 +286,7 @@ describe('wearing by level', () => {
 
 describe('a newcomer', () => {
   it('gets from the starter kit to wearing a copper sword without selling anything', () => {
-    const town = sketch('SG...', 'M....', 'F....', '.....', '.....');
+    const town = sketch('SG...', '.....', 'M....', '.F...', '.....');
     const arena = new Arena(town.map);
     arena.random = () => 0.3;
     const ana = arena.add('ana', undefined, [...STARTER_KIT]);

@@ -78,6 +78,7 @@ function setup() {
         name: 'Ana',
         position: null,
         stacks: [],
+        xp: {},
         playSession: `play-${tab}`,
         ...arrival,
       },
@@ -111,7 +112,16 @@ describe('game', () => {
     expect(a.last()).toEqual({
       type: 'tick',
       tick: 1,
-      enter: [{ id: 'p2', kind: 'player', x: 10, y: 10, name: 'Ana', gear: { weapon: null, shield: null } }],
+      enter: [
+        {
+          id: 'p2',
+          kind: 'player',
+          x: 10,
+          y: 10,
+          name: 'Ana',
+          look: { weapon: null, shield: null, doing: null },
+        },
+      ],
       move: [],
       leave: [],
     });
@@ -197,7 +207,14 @@ describe('game', () => {
     b.walk(3, 26, 10);
     run(4);
     expect(a.messages.slice(-4).flatMap((m) => (m.type === 'tick' ? m.enter : []))).toEqual([
-      { id: 'p2', kind: 'player', x: 26, y: 10, name: 'Ana', gear: { weapon: null, shield: null } },
+      {
+        id: 'p2',
+        kind: 'player',
+        x: 26,
+        y: 10,
+        name: 'Ana',
+        look: { weapon: null, shield: null, doing: null },
+      },
     ]);
   });
 
@@ -355,7 +372,7 @@ describe('things changing hands', () => {
     expect(a.last()).toMatchObject({ ack: 6 });
     a.act(2, { action: 'equip', slot: 0 });
     run();
-    expect(a.last()).toMatchObject({ ack: 2, gear: [{ id: 'p1', weapon: 'deck_knife', shield: null }] });
+    expect(a.last()).toMatchObject({ ack: 2, look: [{ id: 'p1', weapon: 'deck_knife', shield: null }] });
   });
 
   it('keeps in the world, until it is settled, whoever leaves in the middle of a change', async () => {
