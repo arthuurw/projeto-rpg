@@ -17,6 +17,10 @@ body {
   outline: none;
 }
 
+#world[hidden] {
+  display: none;
+}
+
 #connection,
 #surroundings,
 #debug,
