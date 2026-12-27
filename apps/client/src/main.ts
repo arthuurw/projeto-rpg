@@ -1,5 +1,6 @@
 import './style.css';
-import { type Tile, worldMap } from '@rpg/content';
+import { monsters, type Tile, worldMap } from '@rpg/content';
+import { monsterLevel } from '@rpg/rules';
 import { type ConnectionStatus, connect, type Socket } from './connection.ts';
 import { enterGame, fetchMe } from './entry.ts';
 import { contentText, pickLanguage, translator } from './i18n.ts';
@@ -89,6 +90,8 @@ function start(stage: Stage, state: WorldState): Orders {
   stage.onPick = (pick) => {
     if (pick.kind === 'tile') orders.go({ action: 'walk', target: pick.tile });
     else if (pick.kind === 'item') orders.go({ action: 'pick_up', target: pick.id });
+    else if (pick.kind === 'monster') orders.go({ action: 'attack', target: pick.id });
+    else if (pick.kind === 'grave') orders.go({ action: 'open_grave', target: pick.id });
     else if (pick.kind === 'node') orders.go({ action: 'gather', target: pick.id });
     else orders.go({ action: 'use', target: pick.id });
   };
@@ -97,6 +100,12 @@ function start(stage: Stage, state: WorldState): Orders {
     item: (id: string) => inLanguage(`item.${id}`),
     station: (id: string) => inLanguage(`station.${id}`),
     resource: (id: string) => inLanguage(`resource.${id}`),
+    monster: (kind: string) => {
+      const level = monsters[kind] ? monsterLevel(monsters[kind]) : 0;
+      return `${inLanguage(`monster.${kind}`)} (${text('level')} ${level})`;
+    },
+    grave: text('grave'),
+    miss: text('miss'),
   };
 
   const drawMinimap = createMinimap(minimap, worldMap);

@@ -1,6 +1,6 @@
 import { COIN, EQUIPMENT_SLOTS, items, recipes, type Skill, shops, worldMap } from '@rpg/content';
 import type { Held } from '@rpg/protocol';
-import { INVENTORY_SIZE, levelAt } from '@rpg/rules';
+import { INVENTORY_SIZE, levelAt, STYLES } from '@rpg/rules';
 import type { TextKey } from './i18n.ts';
 import { iconOf } from './icons.ts';
 import type { Order, Orders } from './orders.ts';
@@ -22,7 +22,7 @@ export interface PanelsOptions {
   text: (key: TextKey) => string;
   /** Text of a content key, such as `item.bread`. */
   contentText: (key: string) => string;
-  toast: (message: string) => void;
+  toast: (message: string, forMs?: number) => void;
 }
 
 /**
@@ -37,6 +37,8 @@ export class Panels {
   private readonly menu = byId('menu');
   private amount = 1;
   private drawn = -1;
+  /** Waiting for the way back to town. */
+  private wasDead = false;
 
   constructor(options: PanelsOptions) {
     this.options = options;
@@ -57,6 +59,7 @@ export class Panels {
   /** To be called every frame; only does something when there is news. */
   refresh(): void {
     const { state } = this.options;
+    this.countDown();
     if (state.revision === this.drawn) return;
     this.drawn = state.revision;
     this.drawInventory();
@@ -64,6 +67,9 @@ export class Panels {
     this.drawCounter();
     this.drawSkills();
     this.drawActivity();
+    this.drawCondition();
+    this.drawGraves();
+    this.noticeDeath();
     this.announceGains();
   }
 
@@ -83,6 +89,69 @@ export class Panels {
         }
       };
     }
+  }
+
+  private drawCondition(): void {
+    const { state, text, contentText, orders } = this.options;
+    const { now, max } = state.health;
+    const bar = byId('health') as HTMLMeterElement;
+    bar.ariaLabel = text('health');
+    bar.max = Math.max(1, max);
+    bar.value = now;
+    byId('health-text').textContent = `${now} / ${max}`;
+    byId('styles').ariaLabel = text('styles');
+    update(
+      byId('styles'),
+      STYLES.map((style) => {
+        const button = create('button', contentText(`skill.${style}`));
+        button.type = 'button';
+        button.title = text('styles');
+        button.ariaPressed = String(state.style === style);
+        button.onclick = () => orders.queue({ action: 'style', style });
+        return button;
+      }),
+    );
+  }
+
+  private drawGraves(): void {
+    const { state, text, contentText, orders } = this.options;
+    update(
+      byId('graves'),
+      state.graves.map(({ id, x, y, expiresAt, items: held }) => {
+        const line = create('li');
+        const name = contentText(`region.${worldMap.regionAt(x, y).id}`);
+        const left = create('time');
+        left.dataset.expires = String(expiresAt);
+        const fetch = create('button', text('do.fetch'));
+        fetch.type = 'button';
+        fetch.onclick = () => orders.go({ action: 'open_grave', target: id });
+        line.title = held
+          .map(({ item, quantity }) => `${contentText(`item.${item}`)} (${quantity})`)
+          .join('\n');
+        line.append(create('span', `${text('grave')}: ${name}`), left, fetch);
+        return line;
+      }),
+    );
+    this.countDown();
+  }
+
+  private countDown(): void {
+    const { state } = this.options;
+    for (const left of byId('graves').querySelectorAll('time')) {
+      const seconds = Math.max(0, ((Number(left.dataset.expires) - state.tick) * state.tickMs) / 1000);
+      const shown = `${Math.floor(seconds / 60)}:${String(Math.floor(seconds % 60)).padStart(2, '0')}`;
+      if (left.textContent !== shown) left.textContent = shown;
+    }
+  }
+
+  private noticeDeath(): void {
+    const { state, text, toast } = this.options;
+    const dead = state.health.now === 0;
+    const notice = byId('fallen');
+    notice.hidden = !dead;
+    if (dead) notice.textContent = text('dead');
+    else if (this.wasDead) toast(text(state.graves.length > 0 ? 'died.grave' : 'died.nothing'), 12_000);
+    this.wasDead = dead;
   }
 
   private drawSkills(): void {
@@ -141,18 +210,21 @@ export class Panels {
     const equip: Choice[] = items[item]?.slot
       ? [{ label: text('do.equip'), order: { action: 'equip', slot } }]
       : [];
+    const eat: Choice[] = items[item]?.heals
+      ? [{ label: text('do.eat'), order: { action: 'eat', slot } }]
+      : [];
     const drop: Choice = { label: text('do.drop'), order: { action: 'drop', slot } };
     const counter = this.station;
     if (counter?.kind === 'bank') {
       const deposit = this.amounts('do.deposit', (quantity) => ({ action: 'deposit', slot, quantity }));
-      return [...deposit, ...equip, drop];
+      return [...deposit, ...equip, ...eat, drop];
     }
     // Offered even for what is worth nothing: the server says so, which beats a missing choice.
     if (counter?.kind === 'shop' && item !== COIN) {
       const sell = this.amounts('do.sell', (quantity) => ({ action: 'sell', slot, quantity }));
-      return [...sell, ...equip, drop];
+      return [...sell, ...equip, ...eat, drop];
     }
-    return [...equip, drop];
+    return [...equip, ...eat, drop];
   }
 
   /** The same action for each amount, the chosen one first. */
@@ -358,14 +430,14 @@ export class Panels {
 }
 
 /** Says for a few seconds why something did not happen. */
-export function createToast(element: HTMLElement): (message: string) => void {
+export function createToast(element: HTMLElement): (message: string, forMs?: number) => void {
   let timer: ReturnType<typeof setTimeout> | undefined;
-  return (message) => {
+  return (message, forMs = 4000) => {
     element.textContent = message;
     clearTimeout(timer);
     timer = setTimeout(() => {
       element.textContent = '';
-    }, 4000);
+    }, forMs);
   };
 }
 
