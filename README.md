@@ -88,6 +88,7 @@ própria máquina (`OPS_PORT`). As ordens valem em até 15 s, sem reiniciar. Pub
 ```sh
 npm run operator -- close entrance                 # e open; também trades
 npm run operator -- audit                          # o que cada um tem confere com o livro-razão?
+npm run operator -- feedback --days 30             # opiniões dos jogadores, sem nome nem conta, em Markdown
 npm run operator -- reports --days 7               # denúncias, com o que o denunciado disse em volta
 npm run operator -- mute "Nome" --hours 24         # sem --hours, não tem fim
 npm run operator -- ban "Nome"

@@ -12,7 +12,9 @@ import { newPlayer, play, startWorld, type World } from './harness.ts';
 let world: World;
 let client: pg.Client;
 beforeEach(async () => {
-  world = await startWorld();
+  // Where it is around noon now, so that people can have played for a while today at any time.
+  const ahead = 12 - new Date().getUTCHours();
+  world = await startWorld({ GAME_TIME_ZONE: `Etc/GMT${ahead > 0 ? '-' : '+'}${Math.abs(ahead)}` });
   client = new pg.Client({ connectionString: world.database.url });
   await client.connect();
 });
@@ -23,7 +25,13 @@ afterEach(async () => {
 
 const read = async ({ cookie }: Account) => {
   const response = await fetch(`${world.url}/feedback`, { headers: { cookie } });
-  return { status: response.status, body: await response.json() };
+  return {
+    status: response.status,
+    body: (await response.json()) as {
+      today: ({ revision: string } & Record<string, unknown>) | null;
+      offer: boolean;
+    },
+  };
 };
 const post = (path: string, { cookie }: Account, body: unknown = {}, origin = world.url) =>
   fetch(`${world.url}${path}`, {
@@ -47,7 +55,7 @@ describe('giving an opinion', () => {
     expect(today).toMatchObject({ fun: 4, willReturn: null, liked: 'o farol \n à noite', disliked: null });
     expect((await read(bia)).body.today).toBeNull();
 
-    expect(await send(ana, { willReturn: 'no', basedOn: today.revision })).toBe(204);
+    expect(await send(ana, { willReturn: 'no', basedOn: today?.revision })).toBe(204);
     expect((await read(ana)).body.today).toMatchObject({ fun: null, willReturn: 'no', liked: null });
     expect((await client.query('SELECT FROM feedback')).rowCount).toBe(1);
   });
@@ -70,7 +78,9 @@ describe('giving an opinion', () => {
     for (const wrong of [{}, { fun: 6 }, { fun: '3' }, { liked: ' \n ' }, { liked: 'x'.repeat(1001) }]) {
       expect(parseAnswers(wrong), JSON.stringify(wrong)).toBeNull();
     }
-    expect(parseAnswers({ liked: 'x'.repeat(1000), disliked: 'a\u202eb\u0000' })).toMatchObject({ disliked: 'ab' });
+    expect(parseAnswers({ liked: 'x'.repeat(1000), disliked: 'a\u202eb\u0000' })).toMatchObject({
+      disliked: 'ab',
+    });
     expect(await send(ana, { fun: 9 })).toBe(400);
     expect(await send(ana, 'nonsense')).toBe(400);
     const statuses = [];
@@ -81,7 +91,7 @@ describe('giving an opinion', () => {
   });
 
   it('says nothing of what was written in the log, even when it cannot be kept', async () => {
-    const lines = vi.spyOn(console, 'log').mockImplementation(() => {});
+    const lines = vi.spyOn(process.stdout, 'write').mockReturnValue(true);
     const ana = await logIn(world.url);
     await send(ana, { liked: 'palavra-secreta' });
     await client.query('ALTER TABLE feedback RENAME TO away');
@@ -105,11 +115,6 @@ describe('being asked on the way out', () => {
   it('takes 20 minutes on the same day, and neither an answer nor a refusal', async () => {
     const ana = await newPlayer(world.url, 'Ana');
     const offer = async () => (await read(ana)).body.offer;
-    const { rows } = await client.query<{ early: boolean }>(
-      `SELECT now() - date_trunc('day', now(), 'America/Sao_Paulo') < interval '30 minutes' AS early`,
-    );
-    // Just after midnight nobody can have played 20 minutes yet.
-    if (rows[0]?.early) return;
     await client.query(
       `INSERT INTO play_session (id, character_id, started_at, ended_at)
        SELECT gen_random_uuid(), id, now() - interval '3 days', now() - interval '2 days' FROM character`,
@@ -211,7 +216,10 @@ it('has a page of its own, and logging in goes back to it, and to nowhere else',
     const start = await fetch(`${world.url}/auth/github?from=${encodeURIComponent(from)}`, manual);
     const state = start.headers.getSetCookie()[0]?.split(';', 1)[0] ?? '';
     const authorize = await fetch(start.headers.get('location') ?? '', manual);
-    const callback = await fetch(authorize.headers.get('location') ?? '', { ...manual, headers: { cookie: state } });
+    const callback = await fetch(authorize.headers.get('location') ?? '', {
+      ...manual,
+      headers: { cookie: state },
+    });
     expect(callback.headers.get('location')).toBe(back);
   }
 });

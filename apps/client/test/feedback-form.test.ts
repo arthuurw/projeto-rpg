@@ -18,7 +18,9 @@ const draft = (some: Partial<Answers>, basedOn: string | null = null, account = 
 it('starts with what was sent today, or with the draft that was going to replace it', () => {
   expect(startingAnswers({ account: '1', today: null }, null)).toEqual(answers({}));
   expect(startingAnswers({ account: '1', today }, null)).toMatchObject({ fun: 4, liked: 'o farol' });
-  expect(startingAnswers({ account: '1', today }, draft({ liked: 'o mar' }, 'r1'))).toEqual(answers({ liked: 'o mar' }));
+  expect(startingAnswers({ account: '1', today }, draft({ liked: 'o mar' }, 'r1'))).toEqual(
+    answers({ liked: 'o mar' }),
+  );
 });
 
 it('shows nobody the draft of someone else', () => {
@@ -33,8 +35,10 @@ it('puts both together when an answer was sent from somewhere else meanwhile', (
     liked: 'o farol\n\no mar',
     disliked: 'a fila',
   });
-  expect(startingAnswers({ account: '1', today }, draft({ fun: 2, liked: 'o farol e o mar' }))).toMatchObject({
-    fun: 2,
-    liked: 'o farol e o mar',
-  });
+  expect(startingAnswers({ account: '1', today }, draft({ fun: 2, liked: 'o farol e o mar' }))).toMatchObject(
+    {
+      fun: 2,
+      liked: 'o farol e o mar',
+    },
+  );
 });
