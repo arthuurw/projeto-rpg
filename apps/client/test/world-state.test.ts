@@ -1,14 +1,14 @@
 import { expect, it } from 'vitest';
 import { WorldState } from '../src/world-state.ts';
 
-const gear = { weapon: null, shield: null };
+const look = { weapon: null, shield: null, doing: null };
 const player = (id: string, x: number, y: number) => ({
   id,
   kind: 'player' as const,
   x,
   y,
   name: 'Ana',
-  gear,
+  look,
 });
 
 it('follows who enters, moves and leaves', () => {
@@ -63,15 +63,39 @@ it('keeps apart people, things on the ground and what only the player knows', ()
     enter: [thing],
     move: [],
     leave: [],
-    gear: [{ id: 'p1', weapon: 'deck_knife', shield: null }],
+    look: [{ id: 'p1', weapon: 'deck_knife', shield: null, doing: 'mining' }],
     you: { window: 'bank', bank: [bread] },
   });
   expect([...state.entities.keys()]).toEqual(['p1']);
   expect([...state.ground.values()]).toEqual([thing]);
-  expect(state.self?.gear.weapon).toBe('deck_knife');
+  expect(state.self?.look).toEqual({ weapon: 'deck_knife', shield: null, doing: 'mining' });
   expect([state.window, state.bank, state.inventory]).toEqual(['bank', [bread], [bread]]);
   const { revision } = state;
   state.apply({ type: 'tick', tick: 3, enter: [], move: [], leave: ['g1'] });
   expect(state.ground.size).toBe(0);
   expect(state.revision).toBe(revision);
+});
+
+it('knows which veins are spent, and what was earned but not what one already had', () => {
+  const state = new WorldState();
+  const vein = { id: 'n1', kind: 'spent' as const, x: 2, y: 2, node: 'copper_vein_1' };
+  const you = { skills: { mining: 100 }, activity: { kind: 'gather' as const, node: 'x', waiting: false } };
+  state.apply({
+    type: 'welcome',
+    tick: 1,
+    tickMs: 600,
+    self: 'p1',
+    entities: [player('p1', 1, 1), vein],
+    you,
+  });
+  expect([...state.spent.values()]).toEqual(['copper_vein_1']);
+  expect(state.gains).toEqual([]);
+  const later = { skills: { mining: 118, cooking: 5 }, activity: null };
+  state.apply({ type: 'tick', tick: 2, enter: [], move: [], leave: ['n1'], you: later });
+  expect(state.spent.size).toBe(0);
+  expect(state.activity).toBeNull();
+  expect(state.gains).toEqual([
+    { skill: 'mining', before: 100, after: 118 },
+    { skill: 'cooking', before: 0, after: 5 },
+  ]);
 });

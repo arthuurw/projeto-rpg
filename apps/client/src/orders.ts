@@ -13,6 +13,8 @@ export class Orders {
   private readonly send: (intent: Intent) => void;
   private waiting: Order[] = [];
   private seq = 0;
+  /** The last orders sent, to tell what a refusal is about. */
+  private readonly sent = new Map<number, Order>();
   /** Number of the order the server has not answered yet. */
   private unanswered: number | null = null;
 
@@ -28,6 +30,10 @@ export class Orders {
   queue(order: Order): void {
     this.waiting.push(order);
     this.next();
+  }
+
+  about(seq: number): Order | undefined {
+    return this.sent.get(seq);
   }
 
   /** To be told of everything the server says. */
@@ -51,6 +57,8 @@ export class Orders {
   private dispatch(order: Order): void {
     this.seq += 1;
     this.unanswered = this.seq;
+    this.sent.set(this.seq, order);
+    this.sent.delete(this.seq - 50);
     this.send({ type: 'intent', seq: this.seq, ...order } as Intent);
   }
 }

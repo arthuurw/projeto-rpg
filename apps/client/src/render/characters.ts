@@ -1,5 +1,5 @@
 import { items } from '@rpg/content';
-import type { Gear } from '@rpg/protocol';
+import type { Look } from '@rpg/protocol';
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
@@ -10,6 +10,7 @@ import knightUrl from '../assets/models/knight.glb?url';
 import mageUrl from '../assets/models/mage.glb?url';
 import motionsUrl from '../assets/models/motions.glb?url';
 import rogueUrl from '../assets/models/rogue.glb?url';
+import { toolFor } from './workplaces.ts';
 
 /** The models are about 2.2 units tall; this makes a person fit a door and a tile. */
 const SCALE = 0.72;
@@ -18,9 +19,21 @@ const FADE_SECONDS = 0.15;
 const TURN_RATE = 14;
 
 /** Bones, under the names the loader gives them. */
-const HANDS: Record<keyof Gear, string> = { weapon: 'handslotr', shield: 'handslotl' };
+type Hand = 'weapon' | 'shield';
+const HANDS: Record<Hand, string> = { weapon: 'handslotr', shield: 'handslotl' };
 
-export type Pose = 'Idle' | 'Running_A';
+export type Pose = 'Idle' | 'Running_A' | '1H_Melee_Attack_Chop' | 'Use_Item';
+
+/** How each skill looks from the outside; the others are done standing still. */
+const WORK: Record<string, Pose> = {
+  mining: '1H_Melee_Attack_Chop',
+  smithing: '1H_Melee_Attack_Chop',
+  cooking: 'Use_Item',
+};
+
+export function poseFor(doing: string | null): Pose {
+  return (doing && WORK[doing]) || 'Idle';
+}
 
 export interface CharacterLibrary {
   /** The same person always looks the same; `model` picks one of the bodies instead. */
@@ -53,7 +66,7 @@ export class Character {
   private readonly body: THREE.Object3D;
   private readonly shapes: THREE.Object3D;
   /** What is in each hand, by item. */
-  private readonly held: Record<keyof Gear, { item: string | null; object: THREE.Object3D | null }> = {
+  private readonly held: Record<Hand, { item: string | null; object: THREE.Object3D | null }> = {
     weapon: { item: null, object: null },
     shield: { item: null, object: null },
   };
@@ -79,14 +92,20 @@ export class Character {
   }
 
   /** Puts things in the character's hands; cheap when nothing changed. */
-  hold(gear: Gear): void {
+  hold(look: Look): void {
     for (const hand of ['weapon', 'shield'] as const) {
-      const item = gear[hand];
+      const working = look.doing && toolFor(look.doing) ? look.doing : null;
+      // Work takes both hands: the tool in one, nothing in the other.
+      const item = working ? (hand === 'weapon' ? `tool:${working}` : null) : look[hand];
       const held = this.held[hand];
       if (held.item === item) continue;
       held.object?.removeFromParent();
       const shape = item && items[item]?.model;
-      const object = shape ? (this.shapes.getObjectByName(shape)?.clone() ?? null) : null;
+      const object = item?.startsWith('tool:')
+        ? toolFor(item.slice('tool:'.length))
+        : shape
+          ? (this.shapes.getObjectByName(shape)?.clone() ?? null)
+          : null;
       if (object) this.body.getObjectByName(HANDS[hand])?.add(object);
       this.held[hand] = { item, object };
     }

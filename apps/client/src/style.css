@@ -203,7 +203,6 @@ button {
   overflow-y: auto;
 }
 
-#surroundings h2,
 #counter h2 {
   margin: 0.5rem 0 0.3rem;
   font-size: 0.85rem;
@@ -321,7 +320,7 @@ button {
   min-height: 42px;
 }
 
-#goods.shop > div {
+#goods:not(.bank) > div {
   display: grid;
   grid-template-columns: 38px 1fr auto;
   align-items: center;
@@ -396,4 +395,122 @@ button {
 
 #names .station {
   color: #f2cc5b;
+}
+
+#names .node {
+  font-weight: 400;
+  font-size: 0.72rem;
+  color: #d7e6ea;
+}
+
+#tabs {
+  display: flex;
+  gap: 3px;
+  margin: 0.5rem 0 0.4rem;
+}
+
+#tabs button {
+  flex: 1;
+  padding: 0.25rem 0;
+  background: rgb(232 226 212 / 12%);
+  color: inherit;
+  font-size: 0.75rem;
+}
+
+#tabs button[aria-pressed="true"] {
+  background: #f2b544;
+  color: #14202b;
+}
+
+#skills div {
+  text-align: left;
+  display: grid;
+  grid-template-columns: 1fr auto;
+  align-items: baseline;
+  margin-bottom: 0.45rem;
+  font-size: 0.8rem;
+}
+
+#skills progress {
+  grid-column: 1 / -1;
+  appearance: none;
+  width: 100%;
+  height: 5px;
+  border: 0;
+  border-radius: 3px;
+  overflow: hidden;
+  background: rgb(232 226 212 / 15%);
+}
+
+#skills progress::-webkit-progress-bar {
+  background: rgb(232 226 212 / 15%);
+}
+
+#skills progress::-webkit-progress-value {
+  background: #7fb069;
+}
+
+#skills progress::-moz-progress-bar {
+  background: #7fb069;
+}
+
+#goods small {
+  display: block;
+  font-size: 0.7rem;
+  opacity: 0.9;
+}
+
+#goods .missing {
+  color: #ffb4a1;
+}
+
+#goods .out-of-reach .space img {
+  opacity: 0.45;
+}
+
+#activity {
+  position: fixed;
+  bottom: 0.75rem;
+  left: 50%;
+  z-index: 1;
+  translate: -50% 0;
+  margin: 0;
+  padding: 0.35rem 0.9rem;
+  border-radius: 0.5rem;
+  background: rgb(20 32 43 / 85%);
+  font-size: 0.85rem;
+}
+
+#activity[hidden] {
+  display: none;
+}
+
+#gains {
+  position: fixed;
+  top: 32%;
+  left: 50%;
+  translate: -50% 0;
+  pointer-events: none;
+}
+
+#gains span {
+  display: block;
+  color: #c9f0a8;
+  font-weight: 600;
+  text-align: center;
+  text-shadow:
+    0 0 3px #000,
+    0 0 3px #000;
+  animation: gain 1.8s ease-out forwards;
+}
+
+@keyframes gain {
+  70% {
+    opacity: 1;
+  }
+
+  to {
+    opacity: 0;
+    transform: translateY(-2.5rem);
+  }
 }

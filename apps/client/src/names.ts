@@ -1,7 +1,7 @@
 export interface Label {
   id: string;
   name: string;
-  kind: 'player' | 'item' | 'station';
+  kind: 'player' | 'item' | 'station' | 'node';
   /** Where it goes on the page, in pixels. */
   x: number;
   y: number;

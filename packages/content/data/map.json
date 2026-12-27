@@ -14,8 +14,8 @@
   "stations": [
     { "id": "bank", "kind": "bank", "x": 41, "y": 39, "rotation": 0 },
     { "id": "general_store", "kind": "shop", "x": 49, "y": 42, "rotation": 0 },
-    { "id": "forge", "kind": "forge", "x": 52, "y": 38, "rotation": 0 },
-    { "id": "stove", "kind": "stove", "x": 37, "y": 43, "rotation": 90 }
+    { "id": "forge", "kind": "forge", "x": 50, "y": 39, "rotation": 20 },
+    { "id": "stove", "kind": "stove", "x": 38, "y": 44, "rotation": 90 }
   ],
   "nodes": [
     { "id": "seaweed_bed_1", "resource": "seaweed_bed", "x": 19, "y": 35 },
@@ -38,7 +38,7 @@
     { "id": "tide_vein_3", "resource": "tide_vein", "x": 87, "y": 11 },
     { "id": "sardine_shoal_1", "resource": "sardine_shoal", "x": 9, "y": 36 },
     { "id": "sardine_shoal_2", "resource": "sardine_shoal", "x": 13, "y": 40 },
-    { "id": "sardine_shoal_3", "resource": "sardine_shoal", "x": 16, "y": 36 },
+    { "id": "sardine_shoal_3", "resource": "sardine_shoal", "x": 11, "y": 36 },
     { "id": "seabass_shoal_1", "resource": "seabass_shoal", "x": 7, "y": 42 },
     { "id": "seabass_shoal_2", "resource": "seabass_shoal", "x": 7, "y": 34 },
     { "id": "grouper_shoal_1", "resource": "grouper_shoal", "x": 3, "y": 38 },

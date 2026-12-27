@@ -21,6 +21,32 @@ Todo arquivo de arte do jogo aparece aqui, com fonte, autor e licença. Só entr
 | `apps/client/src/assets/icons/pickaxe.svg`      | feito para este projeto                                                                                                 | Projeto RPG  | CC0     |
 | `apps/client/src/assets/icons/plank_shield.svg` | feito para este projeto                                                                                                 | Projeto RPG  | CC0     |
 | `apps/client/src/assets/icons/wool_cap.svg`     | feito para este projeto                                                                                                 | Projeto RPG  | CC0     |
+| `apps/client/src/assets/icons/burnt_fish.svg`     | feito para este projeto                                                                                                 | Projeto RPG  | CC0     |
+| `apps/client/src/assets/icons/cooked_grouper.svg`     | feito para este projeto                                                                                                 | Projeto RPG  | CC0     |
+| `apps/client/src/assets/icons/cooked_sardine.svg`     | feito para este projeto                                                                                                 | Projeto RPG  | CC0     |
+| `apps/client/src/assets/icons/cooked_seabass.svg`     | feito para este projeto                                                                                                 | Projeto RPG  | CC0     |
+| `apps/client/src/assets/icons/copper_bar.svg`     | feito para este projeto                                                                                                 | Projeto RPG  | CC0     |
+| `apps/client/src/assets/icons/copper_cuirass.svg`     | feito para este projeto                                                                                                 | Projeto RPG  | CC0     |
+| `apps/client/src/assets/icons/copper_helm.svg`     | feito para este projeto                                                                                                 | Projeto RPG  | CC0     |
+| `apps/client/src/assets/icons/copper_ore.svg`     | feito para este projeto                                                                                                 | Projeto RPG  | CC0     |
+| `apps/client/src/assets/icons/copper_shield.svg`     | feito para este projeto                                                                                                 | Projeto RPG  | CC0     |
+| `apps/client/src/assets/icons/copper_sword.svg`     | feito para este projeto                                                                                                 | Projeto RPG  | CC0     |
+| `apps/client/src/assets/icons/iron_bar.svg`     | feito para este projeto                                                                                                 | Projeto RPG  | CC0     |
+| `apps/client/src/assets/icons/iron_cuirass.svg`     | feito para este projeto                                                                                                 | Projeto RPG  | CC0     |
+| `apps/client/src/assets/icons/iron_helm.svg`     | feito para este projeto                                                                                                 | Projeto RPG  | CC0     |
+| `apps/client/src/assets/icons/iron_ore.svg`     | feito para este projeto                                                                                                 | Projeto RPG  | CC0     |
+| `apps/client/src/assets/icons/iron_shield.svg`     | feito para este projeto                                                                                                 | Projeto RPG  | CC0     |
+| `apps/client/src/assets/icons/iron_sword.svg`     | feito para este projeto                                                                                                 | Projeto RPG  | CC0     |
+| `apps/client/src/assets/icons/raw_grouper.svg`     | feito para este projeto                                                                                                 | Projeto RPG  | CC0     |
+| `apps/client/src/assets/icons/raw_sardine.svg`     | feito para este projeto                                                                                                 | Projeto RPG  | CC0     |
+| `apps/client/src/assets/icons/raw_seabass.svg`     | feito para este projeto                                                                                                 | Projeto RPG  | CC0     |
+| `apps/client/src/assets/icons/seaweed.svg`     | feito para este projeto                                                                                                 | Projeto RPG  | CC0     |
+| `apps/client/src/assets/icons/tide_ore.svg`     | feito para este projeto                                                                                                 | Projeto RPG  | CC0     |
+| `apps/client/src/assets/icons/tidesteel_bar.svg`     | feito para este projeto                                                                                                 | Projeto RPG  | CC0     |
+| `apps/client/src/assets/icons/tidesteel_cuirass.svg`     | feito para este projeto                                                                                                 | Projeto RPG  | CC0     |
+| `apps/client/src/assets/icons/tidesteel_helm.svg`     | feito para este projeto                                                                                                 | Projeto RPG  | CC0     |
+| `apps/client/src/assets/icons/tidesteel_shield.svg`     | feito para este projeto                                                                                                 | Projeto RPG  | CC0     |
+| `apps/client/src/assets/icons/tidesteel_sword.svg`     | feito para este projeto                                                                                                 | Projeto RPG  | CC0     |
 | `apps/client/public/favicon.svg`                | feito para este projeto                                                                                                 | Projeto RPG  | CC0     |
 
 Os modelos são gerados a partir dos pacotes originais por `scripts/assets/build.ts`.

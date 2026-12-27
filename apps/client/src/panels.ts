@@ -1,9 +1,10 @@
-import { COIN, EQUIPMENT_SLOTS, items, shops, worldMap } from '@rpg/content';
+import { COIN, EQUIPMENT_SLOTS, items, recipes, type Skill, shops, worldMap } from '@rpg/content';
 import type { Held } from '@rpg/protocol';
-import { INVENTORY_SIZE, sellPrice } from '@rpg/rules';
+import { INVENTORY_SIZE, levelAt, sellPrice } from '@rpg/rules';
 import type { TextKey } from './i18n.ts';
 import { iconOf } from './icons.ts';
 import type { Order, Orders } from './orders.ts';
+import { countOf, describeActivity, skillRows } from './skills-panel.ts';
 import type { WorldState } from './world-state.ts';
 
 /** More than anyone can have; the server gives what there is. */
@@ -21,6 +22,7 @@ export interface PanelsOptions {
   text: (key: TextKey) => string;
   /** Text of a content key, such as `item.bread`. */
   contentText: (key: string) => string;
+  toast: (message: string) => void;
 }
 
 /**
@@ -39,7 +41,7 @@ export class Panels {
   constructor(options: PanelsOptions) {
     this.options = options;
     const { text } = options;
-    byId('inventory-title').textContent = text('inventory');
+    this.addTabs();
     this.inventory.ariaLabel = text('inventory');
     this.equipment.ariaLabel = text('equipment');
     window.addEventListener('pointerdown', (event) => {
@@ -60,6 +62,62 @@ export class Panels {
     this.drawInventory();
     this.drawEquipment();
     this.drawCounter();
+    this.drawSkills();
+    this.drawActivity();
+    this.announceGains();
+  }
+
+  private addTabs(): void {
+    const { text } = this.options;
+    const tabs = [
+      { tab: byId('inventory-tab'), panel: byId('belongings'), name: text('inventory') },
+      { tab: byId('skills-tab'), panel: byId('skills'), name: text('skills') },
+    ];
+    byId('skills').ariaLabel = text('skills');
+    for (const { tab, name } of tabs) {
+      tab.textContent = name;
+      tab.onclick = () => {
+        for (const other of tabs) {
+          other.panel.hidden = other.tab !== tab;
+          other.tab.ariaPressed = String(other.tab === tab);
+        }
+      };
+    }
+  }
+
+  private drawSkills(): void {
+    const { state, text, contentText } = this.options;
+    update(
+      byId('skills'),
+      skillRows(state, text, contentText).map(({ name, level, progress, hint }) => {
+        const row = create('div');
+        row.title = hint;
+        const bar = create('progress');
+        bar.value = progress;
+        bar.ariaLabel = `${name}: ${hint}`;
+        row.append(create('span', name), create('strong', String(level)), bar);
+        return row;
+      }),
+    );
+  }
+
+  private drawActivity(): void {
+    const { state, text, contentText } = this.options;
+    const line = byId('activity');
+    line.hidden = state.activity === null;
+    if (state.activity) line.textContent = describeActivity(state.activity, state, text, contentText);
+  }
+
+  /** Each gain floats for a moment; a new level is said out loud. */
+  private announceGains(): void {
+    const { state, text, contentText, toast } = this.options;
+    for (const { skill, before, after } of state.gains.splice(0)) {
+      const name = contentText(`skill.${skill}`);
+      const gain = create('span', `+${after - before} ${name}`);
+      gain.onanimationend = () => gain.remove();
+      byId('gains').append(gain);
+      if (levelAt(after) > levelAt(before)) toast(`${text('skill.up')} ${name}: ${levelAt(after)}`);
+    }
   }
 
   private get station() {
@@ -153,8 +211,11 @@ export class Panels {
     );
     const goods = byId('goods');
     goods.className = counter.kind;
-    update(goods, counter.kind === 'bank' ? this.stored() : this.offered(counter.id));
-    byId('counter-hint').textContent = text(counter.kind === 'bank' ? 'hint.bank' : 'hint.shop');
+    if (counter.kind === 'bank') update(goods, this.stored());
+    else if (counter.kind === 'shop') update(goods, this.offered(counter.id));
+    else update(goods, this.makeable(counter.kind));
+    const hint = counter.kind === 'bank' || counter.kind === 'shop' ? counter.kind : 'make';
+    byId('counter-hint').textContent = text(`hint.${hint}`);
   }
 
   private stored(): HTMLElement[] {
@@ -185,12 +246,43 @@ export class Panels {
     });
   }
 
+  private makeable(station: string): HTMLElement[] {
+    const { state, contentText } = this.options;
+    const made = Object.entries(recipes).filter(([, recipe]) => recipe.station === station);
+    return made.map(([id, { skill, level, tool, materials, product }]) => {
+      const button = this.space(
+        { slot: 0, item: product, quantity: 1 },
+        this.amounts('do.make', (quantity) => ({ action: 'produce', recipe: id, quantity })),
+      );
+      const needs = create('small');
+      const learned = levelAt(state.skills[skill as Skill] ?? 0) >= level;
+      const parts = [
+        { label: `${contentText(`skill.${skill}`)} ${level}`, met: learned },
+        ...Object.entries(materials).map(([item, quantity]) => {
+          const has = countOf(state.inventory, item);
+          return { label: `${contentText(`item.${item}`)} ${has}/${quantity}`, met: has >= quantity };
+        }),
+        ...(tool ? [{ label: contentText(`item.${tool}`), met: countOf(state.inventory, tool) > 0 }] : []),
+      ];
+      parts.forEach(({ label, met }, index) => {
+        if (index > 0) needs.append(' · ');
+        const part = create('span', label);
+        part.className = met ? 'met' : 'missing';
+        needs.append(part);
+      });
+      const what = create('span', contentText(`item.${product}`));
+      what.append(needs);
+      const row = create('div');
+      row.className = parts.every(({ met }) => met) ? '' : 'out-of-reach';
+      row.append(button, what);
+      return row;
+    });
+  }
+
   /** As many as there is money and room for; at least one, so that the server says what is missing. */
   private mostToBuy(item: string, price: number): number {
     const { inventory } = this.options.state;
-    const coins = inventory
-      .filter((held) => held.item === COIN)
-      .reduce((sum, { quantity }) => sum + quantity, 0);
+    const coins = countOf(inventory, COIN);
     const room = items[item]?.stackable ? ALL : INVENTORY_SIZE - inventory.length;
     return Math.max(1, Math.min(Math.floor(coins / price), room));
   }
