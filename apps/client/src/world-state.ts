@@ -47,6 +47,8 @@ export class WorldState {
   style = '';
   graves: readonly Grave[] = [];
   trade: PrivateState['trade'];
+  /** Accepted by the player. */
+  quests: NonNullable<PrivateState['quests']> = [];
   /** Who wants to trade with the player. */
   asked: { id: string; name: string } | null = null;
   /** Everything heard since the page was opened. */
@@ -120,7 +122,20 @@ export class WorldState {
   }
 
   private learn(you: PrivateState): void {
-    const { inventory, equipment, bank, window, skills, activity, health, style, graves, trade, asked } = you;
+    const {
+      inventory,
+      equipment,
+      bank,
+      window,
+      skills,
+      activity,
+      health,
+      style,
+      graves,
+      trade,
+      asked,
+      quests,
+    } = you;
     if (inventory) this.inventory = inventory;
     if (equipment) this.equipment = equipment;
     if (bank) this.bank = bank;
@@ -132,6 +147,7 @@ export class WorldState {
     if (graves) this.graves = graves;
     if (trade) this.trade = trade;
     if (asked !== undefined) this.asked = asked;
+    if (quests) this.quests = quests;
     this.revision += 1;
   }
 

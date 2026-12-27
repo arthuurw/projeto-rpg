@@ -72,6 +72,9 @@ o clique faz o óbvio (vestir, depositar, vender) e o botão direito mostra o re
 trocar de lugar. Gire a câmera com as setas ou arrastando com o botão do meio; aproxime com a roda.
 Com `?debug` no endereço, a página mostra quadros por segundo, chamadas de desenho e triângulos.
 
+Para começar, fale com Quitéria, na praça: a missão dela, "A Última Candeia", passa por coletar, forjar, cozinhar e lutar,
+e a aba Diário mostra o próximo passo.
+
 ## Operar
 
 Não há painel nem rota pública: quem opera usa comandos no servidor, com `DATABASE_URL` definido. As sanções valem em até

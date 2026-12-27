@@ -28,6 +28,7 @@ import {
 import { confirm, decline, endExchange, expireRequests, offer, propose, settleExchange } from './exchange.ts';
 import { createPathfinder, type FindPath } from './pathfinding.ts';
 import { createPlayer, type LedgerLine, PLACES, type Player, type Snapshot } from './player.ts';
+import { advanceQuest, noteDefeat } from './quest.ts';
 import { applyOwnAction, type OwnAction } from './trade.ts';
 import { obstacleToGather, startGathering, startProducing, stopWorking, work } from './work.ts';
 
@@ -79,6 +80,7 @@ export type Action =
   | { action: 'offer'; item: string; quantity: number }
   | { action: 'confirm'; revision: number }
   | { action: 'cancel_trade' }
+  | { action: 'quest'; quest: string }
   | OwnAction;
 
 export const REJECTION_REASONS = [
@@ -111,6 +113,8 @@ export const REJECTION_REASONS = [
   'offer_changed',
   /** Not a refusal: the other was asked. */
   'trade_asked',
+  /** What was asked for in the quest is still missing. */
+  'not_yet',
   /** Not a refusal: what was in the oven went wrong. */
   'burnt',
   /** It could not be written down; everything is back where it was. */
@@ -267,7 +271,11 @@ export function runTick(world: World, { actions, random, newId, canChange }: Tic
     refuse(player, seq, reason);
   for (const monster of world.monsters.values()) {
     if (monster.health > 0 || monster.returnsAt !== null) continue;
-    if (monster.target) leaveLoot(monster, monster.target, { newId, random, changes });
+    const killer = monster.target && world.players.get(monster.target);
+    if (killer) {
+      leaveLoot(monster, killer.id, { newId, random, changes });
+      noteDefeat(killer, monster.kind);
+    }
     monster.returnsAt = world.now + kindOf(monster).respawnTicks;
     monster.target = null;
   }
@@ -375,6 +383,8 @@ function act(
       return offer(player, action.item, action.quantity);
     case 'confirm':
       return confirm(player, action.revision, context);
+    case 'quest':
+      return advanceQuest(player, action.quest, stationOf(world, player.window));
     case 'cancel_trade':
       return decline(player);
     case 'produce':

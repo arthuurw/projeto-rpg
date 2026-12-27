@@ -77,7 +77,7 @@ it.each(Array.from({ length: 40 }, (_, seed) => seed))(
     const random = randomFrom(seed);
     const pick = <T>(list: readonly T[]): T => list[Math.floor(random() * list.length)] as T;
     const below = (limit: number) => Math.floor(random() * limit);
-    const { map } = sketch('SB....', '.G.M..', '......', 'F..O..', '......', 's..W.d');
+    const { map } = sketch('SBQ...', '.G.M..', '......', 'F..O..', '......', 's..W.d');
     const arena = new Arena(map);
     arena.random = random;
     const records = new Records();
@@ -90,10 +90,12 @@ it.each(Array.from({ length: 40 }, (_, seed) => seed))(
       '1 pickaxe',
       '1 hammer',
       '1 fishing_line',
+      '1 lantern',
     );
     // Two piles of coins on purpose: nothing may assume there is one.
     const players = ['ana', 'bia', 'cid'].map((id) => arena.add(id, undefined, kit));
     for (const player of players) {
+      player.quests.last_lamp = { step: 'lantern', count: 0 };
       const lines = kit.map(
         ({ item, quantity }): LedgerLine => ({
           item,
@@ -144,12 +146,15 @@ it.each(Array.from({ length: 40 }, (_, seed) => seed))(
         () => ({ action: 'attack', target: pick([...arena.world.monsters.keys()]) }),
         () => ({ action: 'attack', target: pick([...arena.world.monsters.keys()]) }),
         () => ({ action: 'eat', slot: below(8) }),
+        () => ({ action: 'use', target: 'quiteria' }),
+        () => ({ action: 'quest', quest: 'last_lamp' }),
+        () => ({ action: 'quest', quest: 'last_lamp' }),
         () => ({ action: 'trade', target: pick(['ana', 'bia', 'cid']) }),
         () => ({ action: 'open_grave', target: pick([...arena.world.graves.keys(), 'none']) }),
         () => ({ action: 'open_grave', target: pick([...arena.world.graves.keys(), 'none']) }),
         () => ({
           action: 'produce',
-          recipe: pick(['copper_bar', 'copper_sword', 'cooked_sardine']),
+          recipe: pick(['copper_bar', 'copper_sword', 'cooked_sardine', 'lantern']),
           quantity,
         }),
       ])();
@@ -194,6 +199,7 @@ it('went through every way things have of changing hands', () => {
     'loot',
     'pick_up',
     'produce',
+    'quest',
     'reclaim',
     'sell',
     'starter',

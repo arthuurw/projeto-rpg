@@ -16,7 +16,7 @@ const MAX_SHADOWS = 256;
 const NAME_HEIGHT = 1.9;
 const ITEM_LABEL_HEIGHT = 0.8;
 /** Body of whoever stands behind each kind of counter. */
-const CLERKS: Partial<Record<Station['kind'], number>> = { bank: 2, shop: 0 };
+const CLERKS: Partial<Record<Station['kind'], number>> = { bank: 2, shop: 0, giver: 3 };
 /** Places to work are only named from this close, in tiles; there are many of them. */
 const NODE_LABEL_REACH = 7;
 /** Seconds a fallen monster stays where it fell. */
@@ -45,6 +45,8 @@ export interface StageTexts {
   resource: (id: string) => string;
   monster: (kind: string) => string;
   grave: string;
+  /** What floats over a counter that has something for the player, if anything. */
+  mark: (station: string) => string | null;
   miss: string;
 }
 
@@ -213,7 +215,11 @@ export class Stage {
       point.set(x, this.terrain.heightAt(x, y), y);
       // Fog hides them by then.
       if (point.distanceTo(this.focus) > 30) continue;
+      const at = point.clone();
       place(id, 'station', texts.station(id), CLERKS[kind] === undefined ? 1.4 : NAME_HEIGHT);
+      const mark = texts.mark(id);
+      point.copy(at);
+      if (mark) place(`mark${id}`, 'mark', mark, NAME_HEIGHT + 0.5);
     }
     for (const { id, resource, x, y } of this.map.nodes) {
       if (Math.hypot(x - this.focus.x, y - this.focus.z) > NODE_LABEL_REACH) continue;

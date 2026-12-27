@@ -1,0 +1,40 @@
+{
+  "last_lamp": {
+    "giver": "quiteria",
+    "steps": [
+      {
+        "id": "lantern",
+        "kind": "deliver",
+        "item": "lantern",
+        "count": 1,
+        "gives": {
+          "coin": 10
+        },
+        "tools": ["pickaxe", "hammer"]
+      },
+      {
+        "id": "meal",
+        "kind": "deliver",
+        "item": "cooked_sardine",
+        "count": 1,
+        "gives": {},
+        "tools": ["fishing_line"]
+      },
+      {
+        "id": "courage",
+        "kind": "defeat",
+        "monster": "drowned_deckhand",
+        "count": 3,
+        "gives": {
+          "coin": 100,
+          "keeper_hood": 1
+        }
+      }
+    ],
+    "xp": {
+      "smithing": 200,
+      "cooking": 200,
+      "vitality": 200
+    }
+  }
+}

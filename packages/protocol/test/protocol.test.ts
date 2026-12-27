@@ -31,6 +31,7 @@ describe('client messages', () => {
     { type: 'intent', seq: 20, action: 'offer', item: 'coin', quantity: 0 },
     { type: 'intent', seq: 21, action: 'confirm', revision: 4 },
     { type: 'intent', seq: 22, action: 'cancel_trade' },
+    { type: 'intent', seq: 23, action: 'quest', quest: 'last_lamp' },
     { type: 'say', text: 'oi' },
     { type: 'report', target: 'p2', reason: 'scam' },
     { type: 'intent', seq: 16, action: 'style', style: 'defence' },
@@ -103,6 +104,7 @@ describe('server messages', () => {
         health: { now: 3, max: 10 },
         style: 'attack',
         asked: { id: 'p2', name: 'Bia' },
+        quests: [{ quest: 'last_lamp', step: 'courage', count: 2 }],
         trade: {
           state: 'open',
           with: 'Bia',

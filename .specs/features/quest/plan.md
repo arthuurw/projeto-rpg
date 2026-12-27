@@ -4,7 +4,7 @@
 **Settled mid-build:** none
 **Review:**
 **Fix pass:**
-**Break the plan:**
+**Break the plan:** round 1 - critical: 0 - high: 1 - quem gastou os vinténs ou perdeu a ferramenta ficava sem próximo passo: o diário lista as ferramentas e, sem dinheiro para elas, ensina a colher e vender algas (3, 11)
 
 ## Problem
 
@@ -23,7 +23,7 @@ Lista proposta pelo agente, a partir de D5 e D8; o dono não foi perguntado.
 | --- | --- | --- |
 | recompensa recebida duas vezes | etapa, itens e experiência no mesmo personagem, gravados na mesma transação e versão; a etapa final não tem saída | 8, 9 |
 | item entregue sem avançar, ou avanço sem entregar | os dois mudam juntos no mesmo tick, ou nada muda | 5, 9 |
-| missão presa sem saída | cada etapa aceita o item feito de novo, e a de luta conta só o que falta | 6, 7 |
+| missão presa sem saída, ou pessoa sem saber como seguir | cada etapa aceita o item feito de novo; a de luta conta só o que falta; sem ferramenta e sem vinténs, o diário ensina a colher algas, que não pedem nada | 3, 6, 7, 11 |
 | progresso perdido por uma versão que não conhece a missão ou a etapa | a etapa é texto; linha desconhecida não é tocada, e etapa desconhecida aparece como está, sem avançar | 10 |
 
 ## External behavior
@@ -112,7 +112,7 @@ Da marca sobre Quitéria à recompensa na mochila.
 
 1. The world SHALL ter Quitéria na praça, à vista de quem nasce, com uma marca sobre ela enquanto houver missão a aceitar ou entrega a fazer
 2. WHEN alguém clica nela THEN SHALL ir até lá e abrir a conversa, com o que ela diz naquela etapa; aceitar SHALL ser escolha, e fechar SHALL deixar tudo como está
-3. WHEN alguém aceita THEN SHALL começar a etapa da lanterna, e o diário SHALL mostrar o próximo passo, com lugar, ferramenta e quantidade
+3. WHEN alguém aceita THEN SHALL começar a etapa da lanterna, e o diário SHALL mostrar o próximo passo, com lugar, ferramenta e quantidade, e o que já se tem; IF falta ferramenta e os vinténs não a pagam THEN o diário SHALL dizer como ganhá-los
 4. The page SHALL ter um diário com a missão, a etapa e o quanto falta, também depois de sair e voltar outro dia
 5. WHEN alguém entrega o que a etapa pede THEN o item SHALL sair da mochila, a etapa SHALL avançar e o que ela dá SHALL entrar, tudo no mesmo tick, com linhas `quest`; IF falta algo THEN SHALL recusar com `not_yet`, sem mudar nada
 6. IF alguém perde ou vende a lanterna ou o prato antes de entregar THEN SHALL poder fazer outro e entregar
@@ -120,7 +120,7 @@ Da marca sobre Quitéria à recompensa na mochila.
 8. WHEN alguém conclui THEN SHALL receber vinténs, capuz e experiência uma única vez; IF não há espaço THEN SHALL recusar com `inventory_full`, a missão SHALL esperar, e a page SHALL dizer para liberar espaço
 9. The database SHALL gravar etapa, contagem, itens e experiência na mesma transação; IF o servidor cair em volta da entrega ou da conclusão THEN os três SHALL voltar juntos, e the audit SHALL conferir
 10. IF a versão não conhece a missão ou a etapa gravada THEN o personagem SHALL entrar, a linha SHALL continuar no banco como estava, e o diário SHALL não quebrar
-11. The starter kit SHALL bastar para a missão inteira sem vender o que não seja feito no caminho, provado por uma partida simulada com as regras e o mapa reais
+11. The starter kit SHALL bastar para a missão inteira sem vender o que não seja feito no caminho, provado por uma partida simulada com as regras e o mapa reais, também para quem começa sem vintém e sem ferramenta
 12. The texts SHALL existir em português e inglês, próprios deste mundo
 
 ## Out of scope

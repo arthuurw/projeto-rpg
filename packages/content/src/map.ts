@@ -37,7 +37,7 @@ export const mapSchema = z.strictObject({
     .array(
       z.strictObject({
         id: z.string(),
-        kind: z.enum(['bank', 'shop', 'forge', 'stove']),
+        kind: z.enum(['bank', 'shop', 'forge', 'stove', 'giver']),
         x: z.int(),
         y: z.int(),
         /** Degrees; 0 faces south. */

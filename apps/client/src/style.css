@@ -294,6 +294,10 @@ button {
   font-size: 1.2rem;
 }
 
+#amounts[hidden] {
+  display: none;
+}
+
 #amounts {
   display: flex;
   gap: 0.3rem;
@@ -320,7 +324,7 @@ button {
   min-height: 42px;
 }
 
-#goods:not(.bank) > div {
+#goods:not(.bank, .giver) > div {
   display: grid;
   grid-template-columns: 38px 1fr auto;
   align-items: center;
@@ -411,10 +415,10 @@ button {
 
 #tabs button {
   flex: 1;
-  padding: 0.25rem 0;
+  padding: 0.25rem 0.2rem;
   background: rgb(232 226 212 / 12%);
   color: inherit;
-  font-size: 0.75rem;
+  font-size: 0.66rem;
 }
 
 #tabs button[aria-pressed="true"] {
@@ -824,4 +828,51 @@ meter::-moz-meter-bar {
 #asked button {
   margin-left: 0.5rem;
   padding: 0.25rem 0.7rem;
+}
+
+#names .mark {
+  color: #f2b544;
+  font-size: 1.6rem;
+  font-weight: 800;
+}
+
+#journal {
+  max-height: 24rem;
+  overflow-y: auto;
+  font-size: 0.75rem;
+  text-align: left;
+}
+
+#journal h3,
+#goods h3 {
+  margin: 0.2rem 0;
+  color: #f2cc5b;
+  font-size: 0.85rem;
+}
+
+#journal p {
+  margin: 0.3rem 0;
+}
+
+#journal ul {
+  margin: 0.3rem 0;
+  padding: 0;
+  list-style: none;
+}
+
+#journal .met {
+  color: #a5d68a;
+}
+
+#journal .done {
+  opacity: 0.75;
+}
+
+#goods.giver p {
+  font-size: 0.9rem;
+  line-height: 1.45;
+}
+
+#goods .answer:disabled {
+  opacity: 0.4;
 }
