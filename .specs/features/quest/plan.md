@@ -2,7 +2,7 @@
 
 **Approved**: plano não apresentado ao dono. A construção se apoia no `AGENTS.md`, que estende a aprovação do TDD (seção 16, 2026-12-26) ao `plan.md`
 **Settled mid-build:** none
-**Review:**
+**Review:** sent at feb082a
 **Fix pass:**
 **Break the plan:** round 1 - critical: 0 - high: 1 - quem gastou os vinténs ou perdeu a ferramenta ficava sem próximo passo: o diário lista as ferramentas e, sem dinheiro para elas, ensina a colher e vender algas (3, 11)
 
