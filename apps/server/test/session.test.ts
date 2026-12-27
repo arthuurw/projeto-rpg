@@ -2,7 +2,7 @@ import { spawn } from 'node:child_process';
 import { createServer as createHttpServer } from 'node:http';
 import { type AddressInfo, connect as connectTcp, createServer, type Socket } from 'node:net';
 import { fileURLToPath } from 'node:url';
-import type { ServerMessage, TickMessage } from '@rpg/protocol';
+import type { ServerMessage } from '@rpg/protocol';
 import pg from 'pg';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { createCharacter, logIn } from '../../../tools/player.ts';
