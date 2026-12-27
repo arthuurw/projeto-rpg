@@ -1,6 +1,6 @@
 import { COIN, EQUIPMENT_SLOTS, items, recipes, type Skill, shops, worldMap } from '@rpg/content';
 import type { Held } from '@rpg/protocol';
-import { INVENTORY_SIZE, levelAt, sellPrice } from '@rpg/rules';
+import { INVENTORY_SIZE, levelAt } from '@rpg/rules';
 import type { TextKey } from './i18n.ts';
 import { iconOf } from './icons.ts';
 import type { Order, Orders } from './orders.ts';
@@ -147,7 +147,8 @@ export class Panels {
       const deposit = this.amounts('do.deposit', (quantity) => ({ action: 'deposit', slot, quantity }));
       return [...deposit, ...equip, drop];
     }
-    if (counter?.kind === 'shop' && sellPrice(item) > 0) {
+    // Offered even for what is worth nothing: the server says so, which beats a missing choice.
+    if (counter?.kind === 'shop' && item !== COIN) {
       const sell = this.amounts('do.sell', (quantity) => ({ action: 'sell', slot, quantity }));
       return [...sell, ...equip, drop];
     }
