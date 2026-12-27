@@ -44,8 +44,7 @@ export interface ConnectionOptions {
 }
 
 /** Ticks come every 600 ms; this much silence means the connection died without saying so. */
-const GRACE_MS = 500;
-const SILENCE_MS = 10_000 - GRACE_MS;
+const SILENCE_MS = 10_000;
 
 export function retryDelayMs(failures: number): number {
   return Math.min(1000 * 2 ** (failures - 1), 10_000);
@@ -70,7 +69,7 @@ export function connect({
     if (leaving?.aborted) return;
     const socket = open();
     leaving?.addEventListener('abort', hangUp, { once: true });
-    let watchdog = setTimeout(suspect, SILENCE_MS);
+    let watchdog = setTimeout(lost, SILENCE_MS);
 
     function hangUp(): void {
       leaving?.removeEventListener('abort', hangUp);
@@ -86,11 +85,6 @@ export function connect({
       hangUp();
       if (until === undefined) onStatus(status);
       else onStatus(status, until);
-    }
-
-    /** A page that was too busy to listen, such as while drawing the world for the first time, has news waiting. */
-    function suspect(): void {
-      watchdog = setTimeout(lost, GRACE_MS);
     }
 
     function lost(): void {
@@ -112,7 +106,7 @@ export function connect({
     socket.onclose = lost;
     socket.onmessage = ({ data }) => {
       clearTimeout(watchdog);
-      watchdog = setTimeout(suspect, SILENCE_MS);
+      watchdog = setTimeout(lost, SILENCE_MS);
       const message = typeof data === 'string' ? parseServerMessage(data) : null;
       if (!message) return;
       if (message.type === 'closing') {

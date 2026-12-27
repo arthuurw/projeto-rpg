@@ -63,17 +63,6 @@ describe('connection', () => {
     expect(messages).toEqual([welcome, tick]);
   });
 
-  it('hears what arrived while the page was too busy to listen', () => {
-    const { states, latest, sockets } = setup();
-    // The time is up, but the news is next in line.
-    vi.advanceTimersByTime(9_999);
-    latest().receive(welcome);
-    vi.advanceTimersByTime(9_999);
-    expect([states, sockets.length]).toEqual([['connecting', 'online'], 1]);
-    vi.advanceTimersByTime(1);
-    expect(states.at(-1)).toBe('offline');
-  });
-
   it('sends only between a welcome and the end of that connection', () => {
     const { latest, send } = setup();
     const first = latest();
