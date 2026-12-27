@@ -2,7 +2,7 @@
 
 **Approved**: plano não apresentado ao dono. A construção se apoia no `AGENTS.md`, que estende a aprovação do TDD (seção 16, 2026-12-26) ao `plan.md`
 **Settled mid-build:** none
-**Review:**
+**Review:** sent at 0c47300
 **Fix pass:**
 **Break the plan:** round 1 - critical: 1 - high: 2 - cada item do loot é uma mudança própria, porque o banco aceita uma só retirada por origem (8); o túmulo só abre com o dono em cima dele (19); prazo do túmulo para enquanto o banco não grava, e `seen_at` tem quem o atualize (23)
 
