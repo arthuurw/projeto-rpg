@@ -1,5 +1,5 @@
 verified_sha: e81ce79c710e2011b7d6ced92eba37ff60233142
-fix_pass_sha: 549f276497a8da744e337e519c246cdf0883eb6c
+fix_pass_sha: d6adefe7a93fa7930b2c9eecab9ad74e3bcfbcf1
 
 # Revisão de Combat (OPE-11, OPE-12)
 
