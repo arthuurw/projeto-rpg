@@ -17,7 +17,9 @@ async function newcomer(browser: Browser, name: string): Promise<Page> {
   const context = await browser.newContext({ viewport: { width: 1100, height: 720 } });
   contexts.push(context);
   const page = await context.newPage();
-  await enterAsNewcomer(page, `${game.url}/?debug`, name);
+  await enterAsNewcomer(page, game.url, name);
+  await page.goto(`${game.url}/?debug`);
+  await expect(page.getByText('Conectado', { exact: true })).toBeVisible({ timeout: 30_000 });
   return page;
 }
 
@@ -27,6 +29,11 @@ const choose = async (page: Page, item: string, action: string) => {
   await carried(page, item).first().click({ button: 'right' });
   await page.locator('#menu').getByRole('button', { name: action, exact: true }).click();
 };
+async function clickTile(page: Page, tile: { x: number; y: number }) {
+  const { x, y } = await page.evaluate((t) => Reflect.get(window, 'rpg').screenOf(t), tile);
+  await page.mouse.click(x, y);
+}
+
 /** Clicks over whatever has this name written above it. */
 async function clickNamed(page: Page, name: string, below: number) {
   const label = page.locator('#names').getByText(name).first();
@@ -57,15 +64,18 @@ test('rearranges the backpack by dragging', async ({ browser }) => {
   const spaces = ana.locator('#inventory button');
   await spaces.nth(0).dragTo(spaces.nth(9));
   await expect(spaces.nth(9)).toHaveAttribute('title', 'Faca de convés');
-  await expect(spaces.nth(0)).toHaveAttribute('title', '');
+  await expect(spaces.nth(0)).not.toHaveAttribute('title');
 });
 
-test('stores, takes back, buys and sells, five quick clicks all counting', async ({ browser }) => {
+test('stores, takes back, buys and sells, quick clicks all counting', async ({ browser }) => {
   const ana = await newcomer(browser, 'Ana');
   await clickNamed(ana, 'Casa dos Baús', 40);
   const counter = ana.locator('#counter');
   await expect(counter.getByRole('heading', { name: 'Casa dos Baús' })).toBeVisible({ timeout: 15_000 });
-  for (let i = 0; i < 3; i++) await carried(ana, 'Pão').nth(i).click();
+  // All in the same instant, faster than the server takes orders.
+  await carried(ana, 'Pão').evaluateAll((buttons) => {
+    for (const button of buttons) (button as HTMLButtonElement).click();
+  });
   await expect(counter.getByRole('button', { name: 'Pão (3)' })).toBeVisible();
   await expect(carried(ana, 'Pão')).toHaveCount(0);
   await counter.getByRole('button', { name: 'tudo', exact: true }).click();
@@ -74,6 +84,9 @@ test('stores, takes back, buys and sells, five quick clicks all counting', async
   await counter.getByRole('button', { name: 'Fechar' }).click();
   await expect(counter).toBeHidden();
 
+  // Back to the middle of the plaza, from where the store is not behind the backpack.
+  await clickTile(ana, { x: 46, y: 45 });
+  await ana.waitForTimeout(4000);
   await clickNamed(ana, 'Armazém do Cais', 40);
   await expect(counter.getByRole('heading', { name: 'Armazém do Cais' })).toBeVisible({ timeout: 15_000 });
   await counter.getByRole('button', { name: '1', exact: true }).click();

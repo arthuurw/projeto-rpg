@@ -74,9 +74,9 @@ sequenceDiagram
 
 | Front | What changes |
 | --- | --- |
-| domain | personagem gravado passa a ser posição, mochila, equipamento e banco juntos; entidades visíveis deixam de ser só jogadores (`kind` ganha `item` e `clerk`) |
+| domain | personagem gravado passa a ser posição, mochila, equipamento e banco juntos; entidades visíveis deixam de ser só jogadores (`kind` ganha `item`); os balcões vêm do mapa, que os dois lados já têm |
 | stored data | `002-inventory.sql` cria `item_stack`, `value_ledger` e `server_epoch`; personagens anteriores ficam sem itens, e não há nenhum em produção |
-| shared code | `createSaveQueue` e `Database.write` saem; entram `Writer` e as gravações de personagem - callers (`grep -rn "createSaveQueue\|\.write(\|recorder"`): `apps/server/src/server.ts`, `apps/server/src/game.ts`, `apps/server/src/store.ts`, `apps/server/test/game.test.ts` |
+| shared code | `createSaveQueue` e `Database.write` saem; entram `Writer`, `Keeper` e as gravações de personagem em `apps/server/src/db` - callers (`grep -rn "createSaveQueue\|\.write(\|recorder"`): `apps/server/src/server.ts`, `apps/server/src/game.ts`, `apps/server/src/store.ts`, `apps/server/test/game.test.ts` |
 | shared code | `runTick` ganha ações, relógio em ticks e sorteio - callers (`grep -rn "runTick\|createWorld"`): `apps/server/src/game.ts`, `packages/rules/test/world.test.ts` |
 | readers | minimapa e nomes passam a ignorar o que não é pessoa |
 

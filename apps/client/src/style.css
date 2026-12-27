@@ -28,7 +28,7 @@ body {
 #notice {
   position: fixed;
   margin: 0;
-  background: rgb(20 32 43 / 85%);
+  background: rgb(20 32 43 / 93%);
   border-radius: 0.5rem;
 }
 
@@ -196,6 +196,7 @@ button {
 }
 
 #surroundings {
+  z-index: 1;
   box-sizing: border-box;
   width: 178px;
   max-height: calc(100vh - 1.5rem);
@@ -224,7 +225,7 @@ button {
   aspect-ratio: 1;
   width: 100%;
   min-width: 0;
-  padding: 2px;
+  padding: 0;
   border: 1px solid rgb(232 226 212 / 18%);
   border-radius: 0.25rem;
   background: rgb(232 226 212 / 8%);

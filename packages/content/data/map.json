@@ -13,7 +13,7 @@
   ],
   "stations": [
     { "id": "bank", "kind": "bank", "x": 41, "y": 39, "rotation": 0 },
-    { "id": "general_store", "kind": "shop", "x": 52, "y": 46, "rotation": 270 }
+    { "id": "general_store", "kind": "shop", "x": 49, "y": 42, "rotation": 0 }
   ],
   "shapes": [
     {

@@ -18,7 +18,7 @@ test('logs in, creates a character, logs out and finds it again', async ({ page 
   await expect(page.getByRole('link', { name: 'Entrar com Discord' })).toBeVisible();
   await expect(page.locator('#world')).toBeHidden();
   await enterAsNewcomer(page, server.url, 'Ana Maré');
-  await expect(page.locator('#names')).toHaveText('Ana Maré');
+  await expect(page.locator('#names .player')).toHaveText('Ana Maré');
 
   await page.getByRole('button', { name: 'Sair' }).click();
   await expect(page.getByRole('link', { name: 'Entrar com GitHub' })).toBeVisible();
@@ -26,7 +26,7 @@ test('logs in, creates a character, logs out and finds it again', async ({ page 
   // The same person at the provider: no name is asked this time.
   await page.getByRole('link', { name: 'Entrar com GitHub' }).click();
   await connected(page);
-  await expect(page.locator('#names')).toHaveText('Ana Maré');
+  await expect(page.locator('#names .player')).toHaveText('Ana Maré');
 });
 
 test('says that a name is taken', async ({ browser }) => {

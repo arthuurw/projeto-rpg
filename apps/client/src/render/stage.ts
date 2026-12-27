@@ -147,14 +147,14 @@ export class Stage {
       if (point.distanceTo(this.focus) > 30) continue;
       place(id, 'station', texts.station(id), NAME_HEIGHT);
     }
+    /** How many are already named on each tile, so that the names pile up instead of overlapping. */
+    const named = new Map<string, number>();
     for (const { id, item, quantity, x, y } of this.state.ground.values()) {
+      const below = named.get(`${x},${y}`) ?? 0;
+      named.set(`${x},${y}`, below + 1);
+      const name = quantity > 1 ? `${texts.item(item)} (${quantity})` : texts.item(item);
       point.set(x, this.terrain.heightAt(x, y), y);
-      place(
-        id,
-        'item',
-        quantity > 1 ? `${texts.item(item)} (${quantity})` : texts.item(item),
-        ITEM_LABEL_HEIGHT,
-      );
+      place(id, 'item', name, ITEM_LABEL_HEIGHT - below * 0.35);
     }
     return labels;
   }
