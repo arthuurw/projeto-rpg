@@ -21,6 +21,8 @@ const CLERKS: Partial<Record<Station['kind'], number>> = { bank: 2, shop: 0, giv
 const NODE_LABEL_REACH = 7;
 /** Seconds a fallen monster stays where it fell. */
 const FALLEN_SECONDS = 2.5;
+/** How far from a monster something behind it still gets the click, in tiles: next to it, but no more. */
+const REACH_BEHIND = 1.5;
 /** Seconds after a blow during which those in it face each other and show their health. */
 const FIGHT_SECONDS = 6;
 const DAMAGE_SECONDS = 1;
@@ -307,8 +309,19 @@ export class Stage {
     const pointer = new THREE.Vector2(((clientX - left) / width) * 2 - 1, 1 - ((clientY - top) / height) * 2);
     const ray = new THREE.Raycaster();
     ray.setFromCamera(pointer, this.camera);
-    const [hit] = ray.intersectObjects(this.pickable);
-    if (!hit) return null;
+    const hits = ray.intersectObjects(this.pickable);
+    const behind = hits.findIndex(({ object }) => !object.userData.monster);
+    const [first] = hits;
+    if (!first) return null;
+    const next = hits[behind];
+    // What lies at the feet of a monster would be out of reach: around its body there is a lot of target.
+    const isUnder =
+      next?.object instanceof THREE.Sprite &&
+      Math.max(
+        Math.abs(next.object.position.x - first.object.position.x),
+        Math.abs(next.object.position.z - first.object.position.z),
+      ) < REACH_BEHIND;
+    const hit = isUnder ? next : first;
     const { object, point } = hit;
     if (object instanceof THREE.Sprite) return { kind: 'item', id: object.name };
     if (object.userData.station) return { kind: 'station', id: object.name };
@@ -355,6 +368,8 @@ export class Stage {
     this.showSpeech(elapsed);
     for (const [id, character] of this.characters) {
       if (entities.has(id)) continue;
+      // It lies where its loot is, and there is nothing left to attack.
+      this.targets.getObjectByName(id)?.removeFromParent();
       const since = this.fallen.get(id);
       if (since !== undefined && since < FALLEN_SECONDS) {
         this.fallen.set(id, since + elapsed);
@@ -363,7 +378,6 @@ export class Stage {
         continue;
       }
       this.fallen.delete(id);
-      this.targets.getObjectByName(id)?.removeFromParent();
       character.dispose();
       this.scene.remove(character.object);
       this.characters.delete(id);

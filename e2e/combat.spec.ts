@@ -71,6 +71,42 @@ async function attackNearest(page: Page): Promise<void> {
   }).toPass({ timeout: 60_000 });
 }
 
+test('a monster does not get in the way of what lies at its feet, standing or fallen', async ({
+  browser,
+}) => {
+  // In the plaza, where no other monster comes.
+  const ana = await someoneAt(browser, 'Ana', 45, 50);
+  const lying = ana.locator('#names .item').filter({ hasText: 'Pão' });
+  const drop = async () => {
+    await carried(ana, 'Pão').first().click({ button: 'right' });
+    await ana.locator('#menu').getByRole('button', { name: 'Largar', exact: true }).click();
+    await expect(lying).toBeVisible();
+  };
+  const tell = (change: object) =>
+    ana.evaluate((news) => {
+      const { state } = Reflect.get(window, 'rpg');
+      state.apply({ type: 'tick', tick: state.tick, enter: [], move: [], leave: [], ...news });
+    }, change);
+  const take = async () => {
+    const box = await lying.boundingBox();
+    if (!box) throw new Error('out of sight');
+    await ana.mouse.click(box.x + box.width / 2, box.y + box.height + 14);
+    await expect(lying).toBeHidden({ timeout: 10_000 });
+  };
+  const monster = { id: 'm-test', kind: 'monster', monster: 'drowned_deckhand', health: 6 };
+
+  await drop();
+  // One tile nearer to the camera than the bread, so that its body covers it.
+  await tell({ enter: [{ ...monster, x: 45, y: 51 }] });
+  await expect(ana.locator('#names .monster')).toBeVisible();
+  await take();
+
+  await drop();
+  const blow = { by: 'x', target: monster.id, damage: 6, health: 0, max: 6 };
+  await tell({ hits: [blow], leave: [monster.id] });
+  await take();
+});
+
 test('beats one of the drowned and takes what it left', async ({ browser }) => {
   const ana = await someoneAt(browser, 'Ana', 65, 46);
   await expect(ana.locator('#toast')).toBeEmpty();

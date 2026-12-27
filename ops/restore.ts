@@ -34,7 +34,7 @@ export async function restore(file: string, { identity, replace }: { identity?: 
     await withoutServer(databaseUrl, async () => {
       let decisions: Decisions | null = null;
       if (!isEmpty) {
-        say(`what ${name} had is in ${await backUp('before-restore')}`);
+        say(`what ${name} had is in ${await backUp('before-restore', { urgent: true })}`);
         decisions = await decisionsIn(databaseUrl);
       }
       await load(databaseUrl, readable);
@@ -51,6 +51,7 @@ export async function restore(file: string, { identity, replace }: { identity?: 
 
 export async function decrypt(file: string, identity: string | undefined): Promise<string> {
   if (!identity) throw new Refusal(`${file} is encrypted: say where the key is with --identity`);
+  process.umask(0o077);
   const readable = file.replace(/\.age$/, `.${process.pid}`);
   await run('age', ['--decrypt', '--identity', identity, '--output', readable, file]);
   return readable;

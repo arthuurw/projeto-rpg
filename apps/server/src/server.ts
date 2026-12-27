@@ -8,6 +8,7 @@ import {
   MAX_CLIENT_MESSAGE_BYTES,
   MAX_SPEECH_LENGTH,
   PROTOCOL_VERSION,
+  type ServerMessage,
 } from '@rpg/protocol';
 import pg from 'pg';
 import { type WebSocket, WebSocketServer } from 'ws';
@@ -46,6 +47,7 @@ const HEARTBEAT_MS = 15_000;
 const SEEN_EVERY_MS = 30_000;
 const ERASE_EVERY_MS = 6 * 3_600_000;
 const AUDIT_EVERY_MS = 24 * 3_600_000;
+const RECHECK_MS = 3_600_000;
 /** After starting, so that it does not compete with everyone coming back. */
 const FIRST_AUDIT_MS = 30_000;
 const AUDIT_TIMEOUT_MS = 10 * 60_000;
@@ -103,7 +105,7 @@ export function createGameServer(
   const alerts = new Alerts(config.alertWebhook);
   let sample: Sample | null = null;
   let missedBefore = 0;
-  let auditDifferences: number | null = null;
+  let audited: Sample['audit'] = null;
   /** Not written down yet, for the numbers of the day. */
   let tallies: Tally[] = [];
   let orders: Orders = { off: new Set(), maintenanceAt: null };
@@ -168,7 +170,7 @@ export function createGameServer(
       memory: memoryShare(),
       disk: await diskShare(),
       backupAgeMs: await backupAge(config.backupDir),
-      auditDifferences,
+      audit: audited,
     };
     for (const alert of monitor.check(sample, Date.now())) alerts.send(alert);
     await writeNumbers();
@@ -196,8 +198,10 @@ export function createGameServer(
     client.on('error', () => {});
     try {
       await client.connect();
-      auditDifferences = (await audit(client)).length;
-      log(auditDifferences === 0 ? 'info' : 'error', 'ledger.audited', { differences: auditDifferences });
+      const differences = await audit(client);
+      const items = differences.reduce((sum, { held, recorded }) => sum + Math.abs(held - recorded), 0);
+      audited = { lines: differences.length, items };
+      log(differences.length === 0 ? 'info' : 'error', 'ledger.audited', audited);
     } catch (error) {
       log('error', 'ledger.not_audited', { code: codeOf(error) });
     } finally {
@@ -214,8 +218,17 @@ export function createGameServer(
     if (orders.maintenanceAt === maintenanceAt) return;
     log('info', 'maintenance.planned', { at: orders.maintenanceAt });
     for (const { connection } of players) {
-      connection.send({ type: 'maintenance', at: orders.maintenanceAt });
+      connection.send(maintenanceNews());
     }
+  }
+
+  /** As time left: the clock of whoever is told may be wrong. */
+  function maintenanceNews(): ServerMessage {
+    const { maintenanceAt } = orders;
+    return {
+      type: 'maintenance',
+      inMs: maintenanceAt === null ? null : Math.max(0, maintenanceAt - Date.now()),
+    };
   }
 
   let heartbeat: NodeJS.Timeout | undefined;
@@ -342,7 +355,7 @@ export function createGameServer(
             (taken) => {
               seat = taken;
               if (taken && orders.maintenanceAt !== null) {
-                connection.send({ type: 'maintenance', at: orders.maintenanceAt });
+                connection.send(maintenanceNews());
               }
             },
             (error: unknown) => {
@@ -542,9 +555,12 @@ export function createGameServer(
       publicUrl ||= `http://127.0.0.1:${port}`;
       loop.start();
       auditor = setTimeout(function again() {
-        void auditLedger();
-        auditor = setTimeout(again, AUDIT_EVERY_MS);
-        auditor.unref();
+        void auditLedger().then(() => {
+          if (stopping) return;
+          // Sooner when something is wrong, to know when it no longer is.
+          auditor = setTimeout(again, audited?.lines ? RECHECK_MS : AUDIT_EVERY_MS);
+          auditor.unref();
+        });
       }, FIRST_AUDIT_MS);
       auditor.unref();
       if (config.opsPort !== null) await openPanel(config.opsPort);

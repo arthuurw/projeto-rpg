@@ -3,7 +3,7 @@
 **Approved**: plano não apresentado ao dono. A construção se apoia no `AGENTS.md`, que estende a aprovação do TDD (seção 16, 2026-12-26) ao `plan.md`
 **Settled mid-build:** none
 **Review:** sent at 07e3602
-**Fix pass:**
+**Fix pass:** done - os 8 achados: letras partidas na restauração (1), cópia antiga apagada ao ser restaurada (2), banido de depois da cópia (3), aviso preso na tela (4), primeira publicação interrompida (5), retorno na primeira semana (6), relógio do jogador (7), contas ativas (8). Das notas, também: conserto de versão que cai sozinha, cópia de segurança sem depender do envio, ensaio só em banco próprio, Ctrl+C na contagem, itens no aviso do livro-razão, avisos que oscilam, `rclone` no guia
 **Break the plan:** round 1 - critical: 5 - high: 7 - restaurar com o jogo no ar duplicava itens: exige o servidor parado e sobe a época (7); cópia ilegível se a máquina sumir: a chave nasce fora dela e o ensaio aceita a cópia enviada (6, 8, 18); reversão apagava o que se jogou na versão nova: só restaura se ela parou no meio da migração (4); entrada fechada matava túmulos: o prazo para e quem jogava reconecta (10); restaurar desfazia exclusão e punição: são refeitas, e a entrada volta fechada (7); publicação interrompida: marca e `--recover` (4); `systemctl stop` não diz se gravou: o servidor marca no banco (3); dia em UTC contava uma noite em dobro: fuso fixo (15); excluir conta mudava o retorno: vira número antes (17); cópia que não sai da máquina não conta como sucesso (6); poda remota, e a última boa nunca é apagada (6); primeira publicação e prova do ensaio com bots (3, 9)
 
 ## Problem

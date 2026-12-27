@@ -11,7 +11,7 @@
 import { readdir, rm } from 'node:fs/promises';
 import { join } from 'node:path';
 import { parseArgs } from 'node:util';
-import { checkDump, load, requireAudit } from './database.ts';
+import { checkDump, load, requireAudit, tableCount } from './database.ts';
 import { databaseName, isMain, main, Refusal, ROOT, say, setting, withDatabase } from './lib.ts';
 import { decrypt } from './restore.ts';
 import { withServer } from './service.ts';
@@ -22,6 +22,15 @@ export async function rehearse(given?: string, identity?: string): Promise<void>
   if (real && databaseName(real) === databaseName(spare)) {
     throw new Refusal('REHEARSAL_DATABASE_URL has the same name as the database of the game');
   }
+  // Its own mark, because everything in the database is about to be erased.
+  await withDatabase(spare, async (client) => {
+    const { rows } = await client.query("SELECT to_regnamespace('rpg_rehearsal') IS NOT NULL AS ours");
+    if (rows[0]?.ours) return;
+    if ((await tableCount(spare)) > 0) {
+      throw new Refusal(`${databaseName(spare)} has something in it, and was never used to rehearse`);
+    }
+    await client.query('CREATE SCHEMA rpg_rehearsal');
+  });
   const file = given ?? (await lastCopy());
   const copy = file.endsWith('.age') ? await decrypt(file, identity) : file;
   try {

@@ -56,6 +56,9 @@ export function runLine(line: string, env: NodeJS.ProcessEnv = {}): Promise<stri
 function finish(child: ChildProcess, name: string, input?: string): Promise<string> {
   let output = '';
   let complaints = '';
+  // By characters: one that comes in two pieces has to stay whole.
+  child.stdout?.setEncoding('utf8');
+  child.stderr?.setEncoding('utf8');
   child.stdout?.on('data', (chunk) => {
     output += chunk;
   });

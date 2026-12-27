@@ -306,8 +306,8 @@ const serverMessageSchema = z.discriminatedUnion('type', [
     reason: rejectionReasonSchema,
     until: untilSchema.optional(),
   }),
-  /** The game is going to stop at this time, in milliseconds since 1970; `null` when it no longer is. */
-  z.object({ type: z.literal('maintenance'), at: z.number().nullable() }),
+  /** The game is going to stop in this long, in milliseconds; `null` when it no longer is. */
+  z.object({ type: z.literal('maintenance'), inMs: count.nullable() }),
   z.object({
     type: z.literal('closing'),
     reason: z.enum([

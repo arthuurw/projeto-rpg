@@ -22,11 +22,11 @@ export async function notifyEnd(): Promise<void> {
     () => 0,
   );
   if (Date.now() - last < QUIET_MS) return;
-  await writeFile(told, '');
-  await post(
+  const unsent = await post(
     ALERT_WEBHOOK_URL,
     `**[CRÍTICA] queda**: o jogo terminou sozinho (${SERVICE_RESULT}, ${EXIT_STATUS}) e está sendo reiniciado`,
   );
+  if (unsent === null) await writeFile(told, '');
 }
 
 if (isMain(import.meta.url)) await main(notifyEnd);
