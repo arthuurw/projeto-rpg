@@ -412,16 +412,6 @@ body:has(#entry:not([hidden])) {
   box-shadow: 0 0 0 2px var(--gold);
 }
 
-/* Read aloud, and not drawn: the colour says it. */
-#looks .swatch span {
-  position: absolute;
-  overflow: hidden;
-  width: 1px;
-  height: 1px;
-  clip-path: inset(50%);
-  white-space: nowrap;
-}
-
 @media (max-width: 34rem) {
   #portrait {
     width: 7.5rem;

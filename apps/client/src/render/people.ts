@@ -86,9 +86,13 @@ export function dressFor(
 ): Dress {
   const [clothes, cover] = [body, head].map((item) => (item ? worn(modelOf(item)) : null));
   const outfit = OUTFITS.find((name) => name === clothes?.shape);
+  const isThere = (name: Outfit, colour: number) => DYES[name][colour] !== undefined;
+  const isHooded = cover?.shape === partNames.hood && isThere('ranger', cover.dye);
   return {
-    ...(outfit && clothes ? { outfit, dye: clothes.dye } : { outfit: 'peasant' as const, dye }),
-    hood: cover?.shape === partNames.hood ? cover.dye : null,
+    ...(outfit && clothes && isThere(outfit, clothes.dye)
+      ? { outfit, dye: clothes.dye }
+      : { outfit: 'peasant' as const, dye }),
+    hood: isHooded ? cover.dye : null,
   };
 }
 

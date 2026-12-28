@@ -60,15 +60,16 @@ export function askLooks(
           choice[part] = id;
           onChange(choice);
         });
-        const name = document.createElement('span');
-        name.textContent = nameOf(`appearance.${part}.${id}`);
+        const name = nameOf(`appearance.${part}.${id}`);
         const color = swatches[part]?.(id);
+        label.append(input);
         if (color) {
+          // The colour says it to whoever sees it, and the name to whoever does not.
+          input.ariaLabel = name;
           label.className = 'swatch';
-          label.title = name.textContent;
+          label.title = name;
           label.style.setProperty('--swatch', color);
-        }
-        label.append(input, name);
+        } else label.append(name);
         return label;
       });
       group.append(legend, ...options);

@@ -133,6 +133,8 @@ describe('what one wears', () => {
       dye: 2,
       hood: 2,
     });
+    const wrong = (item: string) => ({ hat: 'hood/7', coat: 'ranger/7' })[item];
+    expect(dressFor(looks, { head: 'hat', body: 'coat' }, wrong)).toEqual(common);
     // What is for one place says nothing in the other.
     expect(dressFor(looks, { head: 'padded_vest', body: 'wool_cap' }, modelOf)).toEqual(common);
   });
