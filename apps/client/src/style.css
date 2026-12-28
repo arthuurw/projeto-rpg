@@ -1,8 +1,21 @@
 :root {
   color-scheme: dark;
-  font-family: system-ui, sans-serif;
+  accent-color: #efbd5a;
+  --side: 192px;
+  --wood: #2e1d11;
+  --wood-lit: #4b311d;
+  --cream: #f4e6c4;
+  --parchment: #e6d4a8;
+  --ink: #2a1a0d;
+  --gold: #efbd5a;
+  --ember: #a5442a;
+  /* Dark enough for the number written over it. */
+  --health: #356f2a;
+  --alarm: #ffb9a6;
+  --serif: "Palatino Linotype", Palatino, "Book Antiqua", "URW Palladio L", Georgia, serif;
+  font-family: var(--serif);
   background: #14202b;
-  color: #e8e2d4;
+  color: var(--cream);
 }
 
 body {
@@ -28,8 +41,43 @@ body {
 #notice {
   position: fixed;
   margin: 0;
-  background: rgb(20 32 43 / 93%);
-  border-radius: 0.5rem;
+}
+
+/* Dark wood held at the corners by iron. The corners are wider than the border, over what is inside. */
+#surroundings,
+#counter,
+#trade,
+#notice,
+#entry,
+#menu,
+#feedback,
+#opinion-page {
+  border: 10px solid var(--wood-lit);
+  border-image: url("./assets/interface/frame.svg") 34 / 17px;
+  border-radius: 0.2rem;
+  background: linear-gradient(#3a2617, #26170d) var(--wood);
+  box-shadow:
+    0 0.4rem 1.2rem rgb(0 0 0 / 55%),
+    inset 0 0 1.2rem rgb(0 0 0 / 45%);
+}
+
+/* A board nailed to the picture, for a line of text. */
+#connection,
+#debug,
+#toast,
+#activity,
+#hint,
+#asked,
+#graves li,
+#chat-lines,
+#chat-input,
+#maintenance {
+  border: 1px solid #120a05;
+  border-radius: 0.25rem;
+  background: linear-gradient(rgb(66 43 26 / 95%), rgb(40 25 14 / 95%)) var(--wood);
+  box-shadow:
+    inset 0 1px 0 rgb(255 226 170 / 18%),
+    0 0.15rem 0.5rem rgb(0 0 0 / 45%);
 }
 
 #connection {
@@ -43,22 +91,27 @@ body {
 #surroundings {
   top: 0.75rem;
   right: 0.75rem;
-  padding: 0.4rem;
+  padding: 0.2rem 0.25rem;
   text-align: center;
 }
 
 #minimap {
   display: block;
-  width: 160px;
-  height: 160px;
-  border-radius: 0.35rem;
+  box-sizing: border-box;
+  width: 100%;
+  aspect-ratio: 1;
+  border: 3px solid #14191d;
+  border-radius: 0.2rem;
+  outline: 1px solid #7b8288;
+  outline-offset: -2px;
 }
 
 #region {
-  max-width: 160px;
   margin: 0.4rem 0 0.1rem;
-  font-size: 0.95rem;
-  font-weight: 600;
+  color: var(--gold);
+  font-size: 1.05rem;
+  font-weight: 700;
+  text-shadow: 0 1px 2px #000;
 }
 
 #sound {
@@ -77,13 +130,13 @@ body {
   display: block;
   width: 1.05rem;
   height: 1.05rem;
-  fill: #e8e2d4;
+  fill: var(--cream);
 }
 
 #mute .waves,
 #mute .cross {
   fill: none;
-  stroke: #e8e2d4;
+  stroke: var(--cream);
   stroke-width: 2;
   stroke-linecap: round;
 }
@@ -97,7 +150,7 @@ body {
   flex: 1;
   min-width: 0;
   margin: 0;
-  accent-color: #f2b544;
+  accent-color: var(--gold);
 }
 
 #debug {
@@ -125,13 +178,60 @@ body {
 
 button {
   padding: 0.6rem 1.2rem;
-  border: 0;
-  border-radius: 0.4rem;
-  background: #f2b544;
-  color: #14202b;
+  border: 1px solid #120a05;
+  border-radius: 0.25rem;
+  background: linear-gradient(#f6d583, #cf9234) #cf9234;
+  box-shadow:
+    inset 0 1px 0 rgb(255 255 255 / 55%),
+    inset 0 -2px 3px rgb(90 50 10 / 40%),
+    0 1px 3px rgb(0 0 0 / 50%);
+  color: var(--ink);
   font: inherit;
-  font-weight: 600;
+  font-weight: 700;
   cursor: pointer;
+}
+
+button:hover:not(:disabled) {
+  filter: brightness(1.1);
+}
+
+button:active:not(:disabled) {
+  translate: 0 1px;
+}
+
+:is(button, input, textarea, a):focus-visible {
+  outline: 2px solid var(--gold);
+  outline-offset: 1px;
+}
+
+/* Iron, for what is a choice among others and not the thing to do. */
+#tabs button,
+#styles button,
+#amounts button,
+#mute,
+#trade-cancel,
+#trade-back,
+#asked-no,
+#counter-close,
+#logout,
+#opinion,
+#feedback-close,
+#page-logout {
+  background: linear-gradient(#6b7278, #3a4045) #3a4045;
+  box-shadow:
+    inset 0 1px 0 rgb(255 255 255 / 30%),
+    0 1px 2px rgb(0 0 0 / 50%);
+  color: #fdf6e3;
+}
+
+#tabs button[aria-pressed="true"],
+#amounts button[aria-pressed="true"] {
+  background: linear-gradient(#f6d583, #cf9234) #cf9234;
+  color: var(--ink);
+}
+
+#styles button[aria-pressed="true"] {
+  background: linear-gradient(#c05a37, #7e2d18) #8f3820;
 }
 
 #notice button {
@@ -140,24 +240,32 @@ button {
 
 #entry {
   position: fixed;
+  z-index: 1;
   top: 50%;
   left: 50%;
   translate: -50% -50%;
   box-sizing: border-box;
-  width: min(24rem, 92vw);
-  padding: 1.5rem;
-  border-radius: 0.75rem;
-  background: rgb(20 32 43 / 95%);
+  width: min(26rem, 92vw);
+  padding: 1.4rem 1.5rem;
   text-align: center;
+}
+
+/* The harbour at dusk, behind whoever is about to come in. */
+body:has(#entry:not([hidden])) {
+  height: 100vh;
+  background: url("./assets/interface/harbor.svg") center bottom / cover #16202f;
 }
 
 #entry h1 {
   margin: 0 0 1rem;
-  font-size: 1.4rem;
+  color: var(--gold);
+  font-size: 1.9rem;
+  letter-spacing: 0.03em;
+  text-shadow: 0 2px 4px #000;
 }
 
 #entry-error {
-  color: #ffb4a1;
+  color: var(--alarm);
 }
 
 #entry-error:empty {
@@ -172,10 +280,14 @@ button {
 #providers a {
   display: block;
   padding: 0.6rem 1.2rem;
-  border-radius: 0.4rem;
-  background: #f2b544;
-  color: #14202b;
-  font-weight: 600;
+  border: 1px solid #120a05;
+  border-radius: 0.25rem;
+  background: linear-gradient(#f6d583, #cf9234) #cf9234;
+  box-shadow:
+    inset 0 1px 0 rgb(255 255 255 / 55%),
+    0 1px 3px rgb(0 0 0 / 50%);
+  color: var(--ink);
+  font-weight: 700;
   text-decoration: none;
 }
 
@@ -196,11 +308,13 @@ button {
 
 #name {
   padding: 0.6rem;
-  border: 1px solid #6c7f91;
-  border-radius: 0.4rem;
-  background: #0e1821;
-  color: inherit;
+  border: 1px solid #120a05;
+  border-radius: 0.25rem;
+  background: var(--parchment);
+  box-shadow: inset 0 1px 4px rgb(60 30 5 / 55%);
+  color: var(--ink);
   font: inherit;
+  font-weight: 700;
   text-align: center;
 }
 
@@ -239,24 +353,29 @@ button {
   position: absolute;
   translate: -50% -100%;
   white-space: nowrap;
-  font-size: 0.75rem;
-  font-weight: 600;
+  font-size: 0.85rem;
+  font-weight: 700;
+  /* Gold on sand says nothing by itself. */
   text-shadow:
-    0 0 3px #000,
-    0 0 3px #000;
+    1px 1px 0 #1a0f06,
+    -1px 1px 0 #1a0f06,
+    1px -1px 0 #1a0f06,
+    -1px -1px 0 #1a0f06,
+    0 0 4px #000;
 }
 
 #surroundings {
   z-index: 1;
   box-sizing: border-box;
-  width: 178px;
+  width: var(--side);
   max-height: calc(100vh - 1.5rem);
   overflow-y: auto;
 }
 
 #counter h2 {
-  margin: 0.5rem 0 0.3rem;
-  font-size: 0.85rem;
+  margin: 0.3rem 0;
+  color: var(--gold);
+  font-size: 1.05rem;
 }
 
 .grid {
@@ -276,15 +395,18 @@ button {
   width: 100%;
   min-width: 0;
   padding: 0;
-  border: 1px solid rgb(232 226 212 / 18%);
-  border-radius: 0.25rem;
-  background: rgb(232 226 212 / 8%);
+  border: 1px solid #0f0804;
+  border-radius: 0.2rem;
+  background: radial-gradient(#4a3524, #21140b) #21140b;
+  box-shadow:
+    inset 0 2px 4px rgb(0 0 0 / 65%),
+    0 1px 0 rgb(255 226 170 / 14%);
   color: inherit;
 }
 
 .space:hover,
 .space:focus-visible {
-  border-color: #f2b544;
+  border-color: var(--gold);
   outline: none;
 }
 
@@ -317,9 +439,9 @@ button {
   display: grid;
   place-items: center;
   overflow: hidden;
-  font-size: 0.55rem;
+  font-size: 0.62rem;
   font-weight: 400;
-  opacity: 0.6;
+  opacity: 0.8;
 }
 
 #counter {
@@ -327,11 +449,10 @@ button {
   left: 0.75rem;
   z-index: 1;
   box-sizing: border-box;
-  width: min(21rem, calc(100vw - 178px - 2.5rem));
+  width: min(21rem, calc(100vw - var(--side) - 2.5rem));
   max-height: calc(100vh - 14rem);
   overflow-y: auto;
-  padding: 0.5rem 0.75rem 0.75rem;
-  background: rgb(20 32 43 / 95%);
+  padding: 0.1rem 0.4rem 0.4rem;
 }
 
 #counter header {
@@ -358,14 +479,7 @@ button {
 #amounts button {
   flex: 1;
   padding: 0.25rem;
-  background: rgb(232 226 212 / 15%);
-  color: inherit;
   font-size: 0.8rem;
-}
-
-#amounts button[aria-pressed="true"] {
-  background: #f2b544;
-  color: #14202b;
 }
 
 #goods.bank {
@@ -384,7 +498,7 @@ button {
 }
 
 .price {
-  color: #f2cc5b;
+  color: var(--gold);
   font-weight: 600;
 }
 
@@ -398,10 +512,7 @@ button {
   position: fixed;
   z-index: 2;
   min-width: 8rem;
-  padding: 0.3rem;
-  border: 1px solid #6c7f91;
-  border-radius: 0.4rem;
-  background: #0e1821;
+  padding: 0.1rem;
 }
 
 #menu p {
@@ -414,8 +525,10 @@ button {
   display: block;
   width: 100%;
   padding: 0.35rem 0.5rem;
-  border-radius: 0.25rem;
+  border: 0;
+  border-radius: 0.15rem;
   background: none;
+  box-shadow: none;
   color: inherit;
   font-weight: 400;
   text-align: left;
@@ -423,7 +536,7 @@ button {
 
 #menu button:hover,
 #menu button:focus-visible {
-  background: rgb(242 181 68 / 25%);
+  background: rgb(239 189 90 / 28%);
   outline: none;
 }
 
@@ -435,8 +548,6 @@ button {
   translate: -50% 0;
   margin: 0;
   padding: 0.5rem 1rem;
-  border-radius: 0.5rem;
-  background: rgb(20 32 43 / 95%);
 }
 
 #toast:empty {
@@ -444,17 +555,16 @@ button {
 }
 
 #names .item {
-  font-weight: 400;
+  font-size: 0.8rem;
   color: #ffe9b0;
 }
 
 #names .station {
-  color: #f2cc5b;
+  color: #ffd98a;
 }
 
 #names .node {
-  font-weight: 400;
-  font-size: 0.72rem;
+  font-size: 0.78rem;
   color: #d7e6ea;
 }
 
@@ -465,16 +575,9 @@ button {
 }
 
 #tabs button {
-  flex: 1;
-  padding: 0.25rem 0.2rem;
-  background: rgb(232 226 212 / 12%);
-  color: inherit;
-  font-size: 0.66rem;
-}
-
-#tabs button[aria-pressed="true"] {
-  background: #f2b544;
-  color: #14202b;
+  flex: auto;
+  padding: 0.25rem 0.15rem;
+  font-size: 0.7rem;
 }
 
 #skills div {
@@ -494,19 +597,19 @@ button {
   border: 0;
   border-radius: 3px;
   overflow: hidden;
-  background: rgb(232 226 212 / 15%);
+  background: rgb(42 26 13 / 30%);
 }
 
 #skills progress::-webkit-progress-bar {
-  background: rgb(232 226 212 / 15%);
+  background: rgb(42 26 13 / 30%);
 }
 
 #skills progress::-webkit-progress-value {
-  background: #7fb069;
+  background: #4c7d2c;
 }
 
 #skills progress::-moz-progress-bar {
-  background: #7fb069;
+  background: #4c7d2c;
 }
 
 #goods small {
@@ -516,7 +619,7 @@ button {
 }
 
 #goods .missing {
-  color: #ffb4a1;
+  color: var(--alarm);
 }
 
 #goods .out-of-reach .space img {
@@ -532,8 +635,6 @@ button {
   translate: -50% 0;
   margin: 0;
   padding: 0.35rem 0.9rem;
-  border-radius: 0.5rem;
-  background: rgb(20 32 43 / 85%);
   font-size: 0.85rem;
 }
 
@@ -585,7 +686,7 @@ button {
 }
 
 #names .monster {
-  color: #ffb4a1;
+  color: var(--alarm);
 }
 
 #names .grave {
@@ -627,7 +728,7 @@ meter {
   border: 0;
   border-radius: 4px;
   overflow: hidden;
-  background: linear-gradient(to right, #6fbf5a var(--share, 0%), #5a2420 0);
+  background: linear-gradient(to right, var(--health) var(--share, 0%), #5a2420 0);
 }
 
 /* Painted by its own background: the pieces inside are laid out differently by each browser. */
@@ -639,7 +740,9 @@ meter::-moz-meter-bar {
   background: none;
 }
 
+/* Small, over the world, and with nothing written on it. */
 #names meter {
+  --health: #6fbf5a;
   width: 3.4rem;
   height: 6px;
   margin: 2px auto 0;
@@ -679,13 +782,7 @@ meter::-moz-meter-bar {
 #styles button {
   flex: 1;
   padding: 0.2rem 0;
-  background: rgb(232 226 212 / 12%);
-  color: inherit;
-  font-size: 0.68rem;
-}
-
-#styles button[aria-pressed="true"] {
-  background: #b9532f;
+  font-size: 0.72rem;
 }
 
 #graves {
@@ -703,13 +800,11 @@ meter::-moz-meter-bar {
   gap: 0.6rem;
   margin-top: 0.3rem;
   padding: 0.35rem 0.6rem;
-  border-radius: 0.5rem;
-  background: rgb(20 32 43 / 90%);
   font-size: 0.8rem;
 }
 
 #graves time {
-  color: #ffb4a1;
+  color: var(--alarm);
   font-variant-numeric: tabular-nums;
 }
 
@@ -739,7 +834,7 @@ meter::-moz-meter-bar {
   position: fixed;
   bottom: 3.2rem;
   left: 0.75rem;
-  width: min(21rem, calc(100vw - 178px - 2.5rem));
+  width: min(21rem, calc(100vw - var(--side) - 2.5rem));
 }
 
 #chat[hidden] {
@@ -750,9 +845,11 @@ meter::-moz-meter-bar {
   max-height: 7rem;
   overflow-y: auto;
   padding: 0 0.6rem;
-  border-radius: 0.5rem 0.5rem 0 0;
-  background: rgb(20 32 43 / 70%);
-  font-size: 0.8rem;
+  font-size: 0.85rem;
+}
+
+#chat-lines:empty {
+  display: none;
 }
 
 #chat-lines p {
@@ -762,8 +859,10 @@ meter::-moz-meter-bar {
 
 #chat-lines button {
   padding: 0;
+  border: 0;
   background: none;
-  color: #f2cc5b;
+  box-shadow: none;
+  color: var(--gold);
   font: inherit;
   font-weight: 600;
 }
@@ -772,20 +871,23 @@ meter::-moz-meter-bar {
   box-sizing: border-box;
   width: 100%;
   padding: 0.4rem 0.6rem;
-  border: 1px solid #6c7f91;
-  border-radius: 0.4rem;
-  background: rgb(14 24 33 / 85%);
   color: inherit;
   font: inherit;
   font-size: 0.8rem;
 }
 
+#chat-input::placeholder {
+  color: #cdbb93;
+  opacity: 1;
+}
+
 #names .speech {
   max-width: 15rem;
   padding: 0.25rem 0.6rem;
-  border-radius: 0.6rem;
-  background: rgb(232 226 212 / 92%);
-  color: #14202b;
+  border-radius: 0.4rem;
+  background: var(--parchment);
+  box-shadow: 0 1px 4px rgb(0 0 0 / 55%);
+  color: var(--ink);
   font-weight: 500;
   overflow-wrap: anywhere;
   text-shadow: none;
@@ -796,16 +898,14 @@ meter::-moz-meter-bar {
 #asked {
   position: fixed;
   z-index: 1;
-  border-radius: 0.5rem;
-  background: rgb(20 32 43 / 96%);
 }
 
 #trade {
   top: 0.75rem;
   left: 0.75rem;
   box-sizing: border-box;
-  width: min(30rem, calc(100vw - 178px - 2.5rem));
-  padding: 0.6rem 0.9rem 0.9rem;
+  width: min(30rem, calc(100vw - var(--side) - 2.5rem));
+  padding: 0.2rem 0.5rem 0.5rem;
 }
 
 #trade[hidden],
@@ -815,7 +915,8 @@ meter::-moz-meter-bar {
 
 #trade h2 {
   margin: 0 0 0.4rem;
-  font-size: 1rem;
+  color: var(--gold);
+  font-size: 1.1rem;
 }
 
 #trade h3 {
@@ -831,13 +932,15 @@ meter::-moz-meter-bar {
 
 #trade-sides section {
   padding: 0.5rem;
-  border: 2px solid transparent;
-  border-radius: 0.4rem;
-  background: rgb(232 226 212 / 8%);
+  border: 2px solid #6e4a2b;
+  border-radius: 0.25rem;
+  background: linear-gradient(#ecdcb4, #d5bf8c) var(--parchment);
+  color: var(--ink);
 }
 
 #trade-sides section.changed {
-  border-color: #ff8a70;
+  border-color: #d9421c;
+  box-shadow: 0 0 0.5rem #ff7a4d;
 }
 
 #trade-mine,
@@ -854,7 +957,9 @@ meter::-moz-meter-bar {
   gap: 0.4rem;
   width: 100%;
   padding: 0.15rem;
+  border: 0;
   background: none;
+  box-shadow: none;
   color: inherit;
   font-size: 0.8rem;
   font-weight: 400;
@@ -868,21 +973,15 @@ meter::-moz-meter-bar {
 
 #trade-sides p {
   margin: 0.3rem 0 0;
-  color: #f2cc5b;
-  font-size: 0.75rem;
+  color: #6b3d05;
+  font-size: 0.8rem;
+  font-weight: 700;
 }
 
 #trade-hint {
   min-height: 1.2em;
   margin: 0.6rem 0;
   font-size: 0.85rem;
-}
-
-#trade-cancel,
-#trade-back,
-#asked-no {
-  background: rgb(232 226 212 / 18%);
-  color: inherit;
 }
 
 #trade button:disabled {
@@ -902,22 +1001,39 @@ meter::-moz-meter-bar {
 }
 
 #names .mark {
-  color: #f2b544;
+  color: var(--gold);
   font-size: 1.6rem;
   font-weight: 800;
+}
+
+/* What is there to be read. */
+#journal,
+#skills,
+#goods.giver {
+  padding: 0.5rem 0.6rem;
+  border: 1px solid #6e4a2b;
+  border-radius: 0.2rem;
+  background: linear-gradient(#ecdcb4, #d5bf8c) var(--parchment);
+  box-shadow: inset 0 0 0.8rem rgb(110 70 20 / 45%);
+  color: var(--ink);
+}
+
+#journal[hidden],
+#skills[hidden] {
+  display: none;
 }
 
 #journal {
   max-height: 24rem;
   overflow-y: auto;
-  font-size: 0.75rem;
+  font-size: 0.8rem;
   text-align: left;
 }
 
 #journal h3,
 #goods h3 {
   margin: 0.2rem 0;
-  color: #f2cc5b;
+  color: #6b3d05;
   font-size: 0.85rem;
 }
 
@@ -932,11 +1048,7 @@ meter::-moz-meter-bar {
 }
 
 #journal .met {
-  color: #a5d68a;
-}
-
-#journal .done {
-  opacity: 0.75;
+  color: #2c5a17;
 }
 
 #goods.giver p {
@@ -956,8 +1068,7 @@ meter::-moz-meter-bar {
   translate: -50% 0;
   margin: 0;
   padding: 0.5rem 1rem;
-  border-radius: 0.5rem;
-  background: #b9532f;
+  background: linear-gradient(#a5442a, #7a2a15) var(--ember);
   font-size: 0.9rem;
   font-variant-numeric: tabular-nums;
 }
@@ -970,9 +1081,6 @@ meter::-moz-meter-bar {
 #opinion-page {
   box-sizing: border-box;
   width: min(32rem, 94vw);
-  border: 0;
-  border-radius: 0.75rem;
-  background: #1b2a38;
   color: inherit;
 }
 
@@ -991,8 +1099,12 @@ meter::-moz-meter-bar {
   font-size: 1.2rem;
 }
 
+/* Holds the margin of what is in it, or the harbour would only begin below that. */
 .page {
+  display: flow-root;
   overflow: auto;
+  min-height: 100vh;
+  background: url("./assets/interface/harbor.svg") center bottom / cover fixed #16202f;
 }
 
 #opinion-page {
@@ -1011,7 +1123,7 @@ meter::-moz-meter-bar {
 }
 
 #page-links a {
-  color: #f2b544;
+  color: var(--gold);
 }
 
 .feedback fieldset {
@@ -1043,21 +1155,22 @@ meter::-moz-meter-bar {
   box-sizing: border-box;
   width: 100%;
   padding: 0.5rem;
-  border: 1px solid #4a6076;
-  border-radius: 0.4rem;
-  background: #14202b;
-  color: inherit;
+  border: 1px solid #120a05;
+  border-radius: 0.2rem;
+  background: var(--parchment);
+  box-shadow: inset 0 1px 4px rgb(60 30 5 / 55%);
+  color: var(--ink);
   font: inherit;
   resize: vertical;
 }
 
 .feedback .about {
-  color: #b9c4cf;
+  color: #d9c7a0;
   font-size: 0.85rem;
 }
 
 .feedback .problem {
-  color: #ffb4a1;
+  color: var(--alarm);
 }
 
 .feedback .problem:empty {
