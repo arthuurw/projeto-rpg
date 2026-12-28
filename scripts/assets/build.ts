@@ -5,7 +5,7 @@
  *
  * Each part says which packs it reads and where they go in that folder; without any named, all are rebuilt.
  */
-const PARTS = ['models', 'ground'];
+const PARTS = ['models', 'ground', 'sounds'];
 
 const [packs, ...chosen] = process.argv.slice(2);
 if (!packs || chosen.some((part) => !PARTS.includes(part)))

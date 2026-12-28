@@ -61,6 +61,45 @@ body {
   font-weight: 600;
 }
 
+#sound {
+  display: flex;
+  align-items: center;
+  gap: 0.4rem;
+  margin: 0.2rem 0 0.4rem;
+}
+
+#mute {
+  padding: 0.15rem 0.35rem;
+  background: rgb(255 255 255 / 8%);
+}
+
+#mute svg {
+  display: block;
+  width: 1.05rem;
+  height: 1.05rem;
+  fill: #e8e2d4;
+}
+
+#mute .waves,
+#mute .cross {
+  fill: none;
+  stroke: #e8e2d4;
+  stroke-width: 2;
+  stroke-linecap: round;
+}
+
+#mute[aria-pressed="false"] .cross,
+#mute[aria-pressed="true"] .waves {
+  display: none;
+}
+
+#volume {
+  flex: 1;
+  min-width: 0;
+  margin: 0;
+  accent-color: #f2b544;
+}
+
 #debug {
   top: 0.75rem;
   left: 0.75rem;

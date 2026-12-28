@@ -1,0 +1,212 @@
+{
+  "effects": {
+    "step_soft": [
+      {
+        "at": 0.1,
+        "seconds": 0.218
+      },
+      {
+        "at": 0.418,
+        "seconds": 0.2
+      },
+      {
+        "at": 0.717,
+        "seconds": 0.199
+      },
+      {
+        "at": 1.016,
+        "seconds": 0.193
+      }
+    ],
+    "step_hard": [
+      {
+        "at": 1.309,
+        "seconds": 0.131
+      },
+      {
+        "at": 1.54,
+        "seconds": 0.153
+      },
+      {
+        "at": 1.793,
+        "seconds": 0.156
+      },
+      {
+        "at": 2.049,
+        "seconds": 0.194
+      }
+    ],
+    "step_wood": [
+      {
+        "at": 2.343,
+        "seconds": 0.109
+      },
+      {
+        "at": 2.553,
+        "seconds": 0.139
+      }
+    ],
+    "cut": [
+      {
+        "at": 2.791,
+        "seconds": 0.183
+      },
+      {
+        "at": 3.074,
+        "seconds": 0.219
+      },
+      {
+        "at": 3.393,
+        "seconds": 0.195
+      }
+    ],
+    "punch": [
+      {
+        "at": 3.688,
+        "seconds": 0.094
+      },
+      {
+        "at": 3.881,
+        "seconds": 0.144
+      },
+      {
+        "at": 4.125,
+        "seconds": 0.128
+      }
+    ],
+    "miss": [
+      {
+        "at": 4.353,
+        "seconds": 0.211
+      }
+    ],
+    "fall": [
+      {
+        "at": 4.664,
+        "seconds": 0.656
+      }
+    ],
+    "mining": [
+      {
+        "at": 5.42,
+        "seconds": 0.044
+      },
+      {
+        "at": 5.564,
+        "seconds": 0.417
+      },
+      {
+        "at": 6.081,
+        "seconds": 0.202
+      }
+    ],
+    "smithing": [
+      {
+        "at": 6.383,
+        "seconds": 0.434
+      },
+      {
+        "at": 6.917,
+        "seconds": 0.101
+      },
+      {
+        "at": 7.118,
+        "seconds": 0.146
+      }
+    ],
+    "cooking": [
+      {
+        "at": 7.363,
+        "seconds": 1.2
+      },
+      {
+        "at": 8.663,
+        "seconds": 1.154
+      },
+      {
+        "at": 9.918,
+        "seconds": 1.111
+      }
+    ],
+    "fishing": [
+      {
+        "at": 11.129,
+        "seconds": 0.176
+      },
+      {
+        "at": 11.405,
+        "seconds": 0.192
+      }
+    ],
+    "gathered": [
+      {
+        "at": 11.697,
+        "seconds": 0.277
+      },
+      {
+        "at": 12.074,
+        "seconds": 0.304
+      }
+    ],
+    "coins": [
+      {
+        "at": 12.478,
+        "seconds": 0.684
+      },
+      {
+        "at": 13.261,
+        "seconds": 0.259
+      }
+    ],
+    "item": [
+      {
+        "at": 13.62,
+        "seconds": 0.452
+      },
+      {
+        "at": 14.173,
+        "seconds": 0.26
+      },
+      {
+        "at": 14.532,
+        "seconds": 0.177
+      }
+    ],
+    "click": [
+      {
+        "at": 14.809,
+        "seconds": 0.337
+      }
+    ],
+    "step_wet": [
+      {
+        "at": 15.246,
+        "seconds": 0.206
+      },
+      {
+        "at": 15.551,
+        "seconds": 0.194
+      },
+      {
+        "at": 15.846,
+        "seconds": 0.195
+      }
+    ],
+    "level": [
+      {
+        "at": 16.141,
+        "seconds": 1.2
+      }
+    ]
+  },
+  "loops": {
+    "sea": {
+      "at": 1,
+      "seconds": 24
+    },
+    "town": {
+      "at": 27,
+      "seconds": 40
+    }
+  }
+}
