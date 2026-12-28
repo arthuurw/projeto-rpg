@@ -18,6 +18,7 @@ import {
   appearanceOf,
   BODIES,
   DYES,
+  FALL_SPEED,
   MOTIONS,
   type Motion,
   type Outfit,
@@ -47,6 +48,7 @@ interface Rig {
   hands: Record<Hand, { bone: string; grip: THREE.Matrix4 }>;
   /** Makes the model as tall as a person has to be to fit a door and a tile. */
   scale: number;
+  fallSpeed: number;
   /** The mesh was sewn for this body alone, and goes with it. */
   isTailored: boolean;
 }
@@ -61,7 +63,7 @@ function grip(at: [number, number, number], turn: [number, number, number], size
 }
 const PEOPLE_HANDS: Rig['hands'] = {
   weapon: { bone: 'hand_r', grip: grip([-0.03, 0.09, 0.02], [Math.PI / 2, -Math.PI / 2, 0], 0.6) },
-  shield: { bone: 'hand_l', grip: grip([0.05, -0.02, 0], [0, -Math.PI / 2, 0], 0.62) },
+  shield: { bone: 'hand_l', grip: grip([-0.07, -0.05, 0], [0, -Math.PI / 2, 0], 0.62) },
 };
 const PEOPLE_SCALE = 0.98;
 
@@ -130,6 +132,7 @@ export async function loadCharacters(): Promise<CharacterLibrary> {
         clips: movesFor(scene, moves),
         hands: PEOPLE_HANDS,
         scale: PEOPLE_SCALE,
+        fallSpeed: FALL_SPEED,
         isTailored: true,
       }),
     ]),
@@ -159,7 +162,7 @@ export async function loadCharacters(): Promise<CharacterLibrary> {
       return new Character(
         model,
         clone(body),
-        { clips, hands: DROWNED_HANDS, scale: DROWNED_SCALE, isTailored: false },
+        { clips, hands: DROWNED_HANDS, scale: DROWNED_SCALE, fallSpeed: 1, isTailored: false },
         gear.scene,
       );
     },
@@ -366,10 +369,11 @@ export class Character {
     const next = this.mixer.clipAction(clip).reset();
     next.setLoop(once ? THREE.LoopOnce : THREE.LoopRepeat, Number.POSITIVE_INFINITY);
     next.clampWhenFinished = once;
+    next.timeScale = name === 'die' ? this.rig.fallSpeed : 1;
     next.play();
     if (this.action && this.action !== next) next.crossFadeFrom(this.action, FADE_SECONDS, false);
     this.action = next;
-    return clip.duration;
+    return clip.duration / next.timeScale;
   }
 
   /** Puts things in the character's hands; cheap when nothing changed. */

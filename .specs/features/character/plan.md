@@ -3,7 +3,7 @@
 **Approved**: 2026-12-28 - user: "sim" - dito ao TDD de Direção de arte, cuja aprovação o `AGENTS.md` estende a este plano; o dono não viu este arquivo
 **Settled mid-build:** none
 **Review:** sent at d4d2b37
-**Fix pass:** pending
+**Fix pass:** done - os 3 achados, pela raiz: a queda toca três vezes mais rápido e termina antes de quem morre acordar (1), o script só grava depois de fazer tudo (2), e o cabelo curto é o de cada cabeça (3). Das notas, também: o escudo passou para o lado de fora do braço
 **Break the plan:** not owed - nenhuma escrita em terceiro e nenhuma porta sem volta: é desenho no cliente
 
 ## Problem

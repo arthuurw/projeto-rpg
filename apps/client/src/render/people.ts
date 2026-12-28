@@ -53,6 +53,8 @@ export const MOTIONS = {
   use: 'Interact',
 } as const;
 export type Motion = keyof typeof MOTIONS;
+/** Whoever falls wakes up in town a tick later, 600 ms, and has to be seen on the ground before that. */
+export const FALL_SPEED = 3;
 
 /** How someone looks under the clothes. */
 export interface Appearance {

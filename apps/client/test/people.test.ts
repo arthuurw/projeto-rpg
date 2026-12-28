@@ -6,6 +6,7 @@ import {
   BODIES,
   type Body,
   DYES,
+  FALL_SPEED,
   HAIR,
   LIMIT,
   MOTIONS,
@@ -81,6 +82,11 @@ describe('the parts of a person', () => {
     },
   );
 
+  it.each(BODIES)('of a %s body fit: no scalp shows over the shortest hair', (body) => {
+    const topOf = (name: string) => partOf(body, name).getAttribute('POSITION')?.getMax([])[1] ?? 0;
+    expect(topOf(partNames.hair('cropped'))).toBeGreaterThan(topOf(partNames.head));
+  });
+
   it('take their colours from inside the picture', () => {
     const picture = readFileSync(asset('textures/people.webp'));
     expect(picture.toString('latin1', 12, 16)).toBe('VP8 ');
@@ -109,6 +115,23 @@ describe('the motions', () => {
         for (const channel of animation.listChannels())
           expect(bones).toContain(channel.getTargetNode()?.getName());
     }
+  });
+});
+
+describe('a fall', () => {
+  it('is over before whoever fell wakes up in town, a tick later', () => {
+    const fall = root('moves')
+      .listAnimations()
+      .find((animation) => animation.getName() === MOTIONS.die);
+    const hips = fall?.listChannels().find((channel) => channel.getTargetPath() === 'translation');
+    const [times, places] = [hips?.getSampler()?.getInput(), hips?.getSampler()?.getOutput()];
+    const at = [...(times?.getArray() ?? [])].findIndex((time) => time >= 0.45 * FALL_SPEED);
+    const placeOf = (i: number) => (places?.getElement(i, [] as number[]) ?? []).map(Math.abs);
+    // The bones have their own idea of what is up: it is where the hips of someone standing are.
+    const up = placeOf(0).indexOf(Math.max(...placeOf(0)));
+    const heightOf = (i: number) => placeOf(i)[up] ?? 0;
+    expect(at).toBeGreaterThan(0);
+    expect(heightOf(at)).toBeLessThan(heightOf(0) * 0.4);
   });
 });
 

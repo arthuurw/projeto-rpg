@@ -4,6 +4,7 @@
  * A person is a head, hair or a hood, and clothes, each with its share of the triangles a dressed body may
  * have. All of them take their colour from one picture, so that the game can sew them into a single mesh.
  */
+import { writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import {
   type Accessor,
@@ -156,6 +157,9 @@ function worn(name: Outfit, dye: number): Cell {
   });
 }
 
+/** Nothing is written until all of it was made: a part that fails leaves the art as it was. */
+const files: Array<{ path: string; bytes: Uint8Array }> = [];
+
 function paintAtlas(): void {
   const picture = Buffer.alloc(PICTURE.width * PICTURE.height * 3);
   for (const { x, y, size, paint } of [
@@ -166,15 +170,16 @@ function paintAtlas(): void {
     for (let row = 0; row < size; row++)
       pixels.copy(picture, ((y + row) * PICTURE.width + x) * 3, row * size * 3, (row + 1) * size * 3);
   }
-  run(
+  const bytes = run(
     'ffmpeg',
     [
-      ...['-v', 'error', '-y', '-f', 'rawvideo', '-pix_fmt', 'rgb24'],
+      ...['-v', 'error', '-f', 'rawvideo', '-pix_fmt', 'rgb24'],
       ...['-s', `${PICTURE.width}x${PICTURE.height}`, '-i', '-'],
-      ...['-c:v', 'libwebp', '-quality', '82', '-compression_level', '6', join(textures, 'people.webp')],
+      ...['-c:v', 'libwebp', '-quality', '82', '-compression_level', '6', '-f', 'image2pipe', '-'],
     ],
     picture,
   );
+  files.push({ path: join(textures, 'people.webp'), bytes });
 }
 
 // ------------------------------------------------------------------------------------------- the parts
@@ -444,13 +449,16 @@ function reduce(name: string, part: Part, triangles: number): Part {
 // ------------------------------------------------------------------------------------------- the files
 
 const SEX: Record<Body, string> = { male: 'Male', female: 'Female' };
-/** The meshes of each hairstyle; beards come with the hair under them. */
-const STYLES: Record<Hair, string[]> = {
-  parted: ['Hair_SimpleParted'],
-  cropped: ['Hair_Buzzed'],
-  long: ['Hair_Long'],
-  buns: ['Hair_Buns'],
-  bearded: ['Hair_Buzzed', 'Hair_Beard'],
+/** The meshes of each hairstyle; beards come with the hair under them, and short hair is cut for each head. */
+const stylesOf = (body: Body): Record<Hair, string[]> => {
+  const short = body === 'male' ? 'Hair_Buzzed' : 'Hair_BuzzedFemale';
+  return {
+    parted: ['Hair_SimpleParted'],
+    cropped: [short],
+    long: ['Hair_Long'],
+    buns: ['Hair_Buns'],
+    bearded: [short, 'Hair_Beard'],
+  };
 };
 
 /** All the parts on one skeleton, which the game picks from. */
@@ -506,9 +514,9 @@ function inBytes(weights: number[]): Uint8Array<ArrayBuffer> {
   return bytes;
 }
 
-async function writePeople(): Promise<void> {
+async function makePeople(): Promise<void> {
   const styles = new Map<string, Document>();
-  for (const name of new Set(Object.values(STYLES).flat()))
+  for (const name of new Set(BODIES.flatMap((body) => Object.values(stylesOf(body)).flat())))
     styles.set(name, await base.model(`${HAIRSTYLES}/${name}.gltf`));
 
   for (const body of BODIES) {
@@ -538,19 +546,19 @@ async function writePeople(): Promise<void> {
       ]),
       [partNames.hood, reduce('hood', take(nothing(), ranger, rig, /Hood/), SHARE.hood)],
     ]);
-    for (const [style, meshes] of Object.entries(STYLES) as Array<[Hair, string[]]>) {
+    for (const [style, meshes] of Object.entries(stylesOf(body)) as Array<[Hair, string[]]>) {
       const hair = nothing();
       for (const mesh of meshes) take(hair, styles.get(mesh) as Document, rig, /./);
       parts.set(partNames.hair(style), reduce(style, hair, SHARE.hair));
     }
 
     write(rig, parts, people);
-    await new NodeIO().write(join(models, `${body}.glb`), people);
+    files.push({ path: join(models, `${body}.glb`), bytes: await new NodeIO().writeBinary(people) });
   }
 }
 
 /** Only how the bones turn, and how the hips move: each body has bones of its own length. */
-async function writeMotions(): Promise<void> {
+async function makeMotions(): Promise<void> {
   const [document, second] = [
     await library.model('UAL1_Standard.glb'),
     await library2.model('UAL2_Standard.glb'),
@@ -589,12 +597,13 @@ async function writeMotions(): Promise<void> {
   for (const scene of root.listScenes().slice(1)) scene.dispose();
   await document.transform(resample(), dedup(), prune({ keepLeaves: true }), unpartition());
   for (const [name, node] of bones) if (standIn(name) !== name) node.dispose();
-  await new NodeIO().write(join(models, 'moves.glb'), document);
+  files.push({ path: join(models, 'moves.glb'), bytes: await new NodeIO().writeBinary(document) });
 }
 
 if (SHARE.head + Math.max(SHARE.hair, SHARE.hood) + SHARE.outfit > LIMIT)
   throw new Error('the shares of a person are more than the limit');
 await MeshoptSimplifier.ready;
 paintAtlas();
-await writePeople();
-await writeMotions();
+await makePeople();
+await makeMotions();
+for (const { path, bytes } of files) writeFileSync(path, bytes);
