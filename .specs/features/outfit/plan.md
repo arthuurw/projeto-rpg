@@ -2,7 +2,7 @@
 
 **Approved**: 2026-12-28 - user: "sim" - dito ao TDD de Direção de arte, cuja aprovação o `AGENTS.md` estende a este plano; o dono não viu este arquivo
 **Settled mid-build:** o objetivo da sessão, escrito pelo dono, diz o que fazer sem o pacote pago: "a OPE-28 entrega os trajes gratuitos e fica aberta, com o metal registrado como pendência do dono"
-**Review:** pending
+**Review:** sent at fd14649
 **Fix pass:** pending
 **Break the plan:** not owed - nenhuma escrita em terceiro e nenhuma porta sem volta: nada é gravado, e a página antiga já recebe a recusa de versão
 
