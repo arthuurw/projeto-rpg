@@ -289,6 +289,7 @@ async function play(): Promise<void> {
         ground,
         effects,
         sound: sound.info,
+        people: () => stage.people,
         screenOf: (tile: Tile) => stage.screenOf(tile),
       },
     });
