@@ -1,7 +1,7 @@
 import type { Terrain, WorldMap } from '@rpg/content';
 import * as THREE from 'three';
 import { GroundDetail } from './detail.ts';
-import { GROUND, noise, WATER_LEVEL } from './ground.ts';
+import { drawnHeights, GROUND, isWet, noise, WATER_LEVEL } from './ground.ts';
 import { groundMaterial, plankMaterial, waterMaterial } from './ground-material.ts';
 
 const PLANK_TOP = 0.12;
@@ -36,13 +36,17 @@ export function createTerrain(map: WorldMap, textures: THREE.DataArrayTexture): 
     return north * (1 - v) + south * v;
   }
 
-  const ground = new THREE.Mesh(groundGeometry(map, cornerAt), groundMaterial(map, textures));
-  ground.receiveShadow = true;
+  // Never drawn: what is seen has the sea dug into it, and a click has to land where it always did.
+  const ground = new THREE.Mesh(clickGeometry(map, cornerAt));
+  ground.visible = false;
+  const heights = drawnHeights(map, cornerAt);
+  const surface = new THREE.Mesh(groundGeometry(map, heights), groundMaterial(map, textures));
+  surface.receiveShadow = true;
 
   const seaSeconds = { value: 0 };
   const water = new THREE.Mesh(
     new THREE.PlaneGeometry(size * 3, size * 3).rotateX(-Math.PI / 2),
-    waterMaterial(size, corners, seaSeconds),
+    waterMaterial(size, heights, seaSeconds),
   );
   water.position.set(size / 2, WATER_LEVEL, size / 2);
 
@@ -56,7 +60,7 @@ export function createTerrain(map: WorldMap, textures: THREE.DataArrayTexture): 
   const planks = createPlanks(map, plankMaterial(textures));
   const detail = new GroundDetail(map, heightAt);
   const group = new THREE.Group();
-  group.add(seaFloor, ground, water, planks, detail.group);
+  group.add(seaFloor, ground, surface, water, planks, detail.group);
   const info = { seaSeconds: 0, details: 0 };
   return {
     group,
@@ -89,52 +93,85 @@ function cornerHeight(map: WorldMap, x: number, y: number): number {
   return around.includes('rock') ? height + (noise(x, y) - 0.4) * 1.8 : height;
 }
 
-function groundGeometry(map: WorldMap, cornerAt: (x: number, y: number) => number): THREE.BufferGeometry {
+type Point = readonly [x: number, y: number];
+
+/** Corners of the two triangles of a tile; alternating the diagonal keeps slopes from all leaning the same way. */
+function halvesOf(x: number, y: number): readonly Point[] {
+  return (x + y) % 2 === 0
+    ? [
+        [0, 0],
+        [0, 1],
+        [1, 1],
+        [0, 0],
+        [1, 1],
+        [1, 0],
+      ]
+    : [
+        [0, 0],
+        [0, 1],
+        [1, 0],
+        [1, 0],
+        [0, 1],
+        [1, 1],
+      ];
+}
+
+function clickGeometry(map: WorldMap, cornerAt: (x: number, y: number) => number): THREE.BufferGeometry {
+  const positions: number[] = [];
+  for (let y = 0; y < map.size; y++) {
+    for (let x = 0; x < map.size; x++) {
+      for (const [dx, dy] of halvesOf(x, y))
+        positions.push(x + dx - 0.5, cornerAt(x + dx, y + dy), y + dy - 0.5);
+    }
+  }
+  return new THREE.BufferGeometry().setAttribute('position', new THREE.Float32BufferAttribute(positions, 3));
+}
+
+/** Once around a tile, in halves of its side. */
+const AROUND: readonly Point[] = [
+  [0, 0],
+  [0, 1],
+  [0, 2],
+  [1, 2],
+  [2, 2],
+  [2, 1],
+  [2, 0],
+  [1, 0],
+];
+/** A tile in eight, around its centre: enough for the sea to go down in the middle of it. */
+const EIGHTHS = AROUND.flatMap((point, i): Point[] => [[1, 1], point, AROUND[(i + 1) % 8] ?? point]);
+
+/** `heights` are those of `drawnHeights`; points here are counted in its grid, two for each tile. */
+function groundGeometry(map: WorldMap, heights: Float32Array): THREE.BufferGeometry {
+  const last = map.size * 2;
+  const heightAt = (x: number, y: number) =>
+    heights[Math.min(last, Math.max(0, y)) * (last + 1) + Math.min(last, Math.max(0, x))] ?? 0;
   const positions: number[] = [];
   const normals: number[] = [];
   const uvs: number[] = [];
   const shades: number[] = [];
-  /** Of the slope at a corner, so that light rolls over the ground instead of showing its squares. */
-  const slope = (cx: number, cy: number) => {
-    const near = (x: number, y: number) =>
-      cornerAt(Math.min(map.size, Math.max(0, x)), Math.min(map.size, Math.max(0, y)));
-    return new THREE.Vector3(
-      near(cx - 1, cy) - near(cx + 1, cy),
+  /** Of the slope at a point, so that light rolls over the ground instead of showing its squares. */
+  const slope = (x: number, y: number) =>
+    new THREE.Vector3(
+      heightAt(x - 2, y) - heightAt(x + 2, y),
       2,
-      near(cx, cy - 1) - near(cx, cy + 1),
+      heightAt(x, y - 2) - heightAt(x, y + 2),
     ).normalize();
-  };
   for (let y = 0; y < map.size; y++) {
     for (let x = 0; x < map.size; x++) {
-      const vertex = (cx: number, cy: number) => positions.push(cx - 0.5, cornerAt(cx, cy), cy - 0.5);
-      // Alternating the diagonal keeps slopes from all leaning the same way.
-      const quad =
-        (x + y) % 2 === 0
-          ? ([
-              [0, 0],
-              [0, 1],
-              [1, 1],
-              [0, 0],
-              [1, 1],
-              [1, 0],
-            ] as const)
-          : ([
-              [0, 0],
-              [0, 1],
-              [1, 0],
-              [1, 0],
-              [0, 1],
-              [1, 1],
-            ] as const);
-      for (const [dx, dy] of quad) {
-        const [cx, cy] = [x + dx, y + dy];
-        vertex(cx, cy);
-        const { x: east, y: up, z: south } = slope(cx, cy);
-        normals.push(east, up, south);
+      const isMargin =
+        isWet(map, x, y) &&
+        AROUND.some(([dx, dy]) => heightAt(x * 2 + dx, y * 2 + dy) > GROUND.water.height + 0.01);
+      const points = isMargin ? EIGHTHS : halvesOf(x, y).map(([dx, dy]): Point => [dx * 2, dy * 2]);
+      for (const [dx, dy] of points) {
+        const [px, py] = [x * 2 + dx, y * 2 + dy];
+        positions.push(px / 2 - 0.5, heightAt(px, py), py / 2 - 0.5);
+        normals.push(...slope(px, py));
         // Broad patches, wider than the textures, hide that they repeat.
-        shades.push(0.86 + (noise(cx, cy, 1) + noise(cx >> 2, cy >> 2, 2)) * 0.14);
+        shades.push(0.86 + (noise(px >> 1, py >> 1, 1) + noise(px >> 3, py >> 3, 2)) * 0.14);
       }
-      for (const from of [0, 3]) uvs.push(...projection(positions, positions.length - 18 + from * 3));
+      for (let from = points.length; from > 0; from -= 3)
+        uvs.push(...projection(positions, positions.length - from * 3));
     }
   }
   const geometry = new THREE.BufferGeometry();

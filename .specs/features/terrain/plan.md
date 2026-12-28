@@ -3,7 +3,7 @@
 **Approved**: 2026-12-28 - user: "sim" - dito ao TDD de Direção de arte, cuja aprovação o `AGENTS.md` estende a este plano; o dono não viu este arquivo
 **Settled mid-build:** none
 **Review:** sent at 1114a75
-**Fix pass:** <written when the fix pass is made>
+**Fix pass:** done - os 3 achados: a água volta a aparecer nos quadrados entre a praia e o leito seco, com teste que conta os 27 (1); nada nasce até 2 quadrados de construção (2); a margem é lida com o dobro de pontos, é irregular e a espuma virou linha (3). O chão desenhado passou a ser outra malha: a que recebe clique é a de antes, invisível
 **Break the plan:** not owed - nenhuma escrita em terceiro e nenhuma porta sem volta: o chão é desenho no cliente
 
 ## Problem
@@ -21,7 +21,7 @@ Lista do agente, a partir de D9, D10 e D11; o dono não foi perguntado.
 
 | Must never | Mechanism | Criterion |
 | --- | --- | --- |
-| alguém pisar mais alto ou mais baixo do que hoje, ou o clique cair em outro quadrado | a malha que recebe clique e `heightAt` saem da mesma conta de altura, que não muda; o que ondula existe só no desenho | 3, 4 |
+| alguém pisar mais alto ou mais baixo do que hoje, ou o clique cair em outro quadrado | a malha que recebe clique e `heightAt` saem da mesma conta de altura, que não muda; a malha desenhada é outra, igual a ela onde se anda, e o que ondula existe só no desenho | 3, 4 |
 | detalhe do chão roubar clique de item, monstro ou quadrado | tufos e pedrinhas ficam fora de `ground` | 9 |
 | a cena passar de 400 chamadas ou 1 milhão de triângulos | dois lotes de detalhe, com teto de peças, só perto da câmera | 8, 10 |
 | pintar a tela duas vezes | textura, mistura e água se resolvem no material de cada malha, sem passada nova | 10 |

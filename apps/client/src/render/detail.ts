@@ -28,6 +28,20 @@ const ON: Partial<Record<Terrain, { kind: DetailKind; places: number; odds: numb
   mud: { kind: 'pebble', places: 1, odds: 0.14 },
 };
 
+/** How far steps and roofs go past the area a building blocks, in tiles. */
+const STEPS = 2;
+
+function isByBuilding({ objects }: WorldMap, x: number, y: number): boolean {
+  return objects.some(
+    ({ x: west, y: north, size: [width, depth] }) =>
+      width > 1 &&
+      x >= west - STEPS &&
+      x < west + width + STEPS &&
+      y >= north - STEPS &&
+      y < north + depth + STEPS,
+  );
+}
+
 /** What lies on the ground up to `REACH` tiles from a tile; the same place always has the same things. */
 export function detailsAround(map: WorldMap, at: { x: number; y: number }): Detail[] {
   const details: Detail[] = [];
@@ -36,9 +50,10 @@ export function detailsAround(map: WorldMap, at: { x: number; y: number }): Deta
       // Whatever blocks a tile covers its ground.
       if (Math.hypot(x - at.x, y - at.y) > REACH || !map.isWalkable(x, y)) continue;
       const here = ON[map.terrainAt(x, y)];
-      for (let place = 0; place < (here?.places ?? 0); place++) {
+      if (!here || isByBuilding(map, x, y)) continue;
+      for (let place = 0; place < here.places; place++) {
         const random = (salt: number) => noise(x, y, 10 + place * 7 + salt);
-        if (!here || random(0) >= here.odds) continue;
+        if (random(0) >= here.odds) continue;
         details.push({
           kind: here.kind,
           x: x + random(1) * 0.8 - 0.4,

@@ -3,7 +3,15 @@ import { type Terrain, worldMap } from '@rpg/content';
 import * as THREE from 'three';
 import { describe, expect, it } from 'vitest';
 import { detailsAround, REACH } from '../src/render/detail.ts';
-import { depthByte, TEXTURE_SIZE, TEXTURES, texturesByTile, WATER_LEVEL } from '../src/render/ground.ts';
+import {
+  depthByte,
+  drawnHeights,
+  GROUND,
+  TEXTURE_SIZE,
+  TEXTURES,
+  texturesByTile,
+  WATER_LEVEL,
+} from '../src/render/ground.ts';
 import { createTerrain, terrainColor } from '../src/render/terrain.ts';
 
 const terrain = createTerrain(worldMap, new THREE.DataArrayTexture());
@@ -71,13 +79,36 @@ describe('ground', () => {
 });
 
 describe('sea', () => {
-  it('is shallow at the margin and deep over its floor', () => {
-    expect(depthByte(0)).toBe(0);
-    expect(depthByte(WATER_LEVEL)).toBe(0);
-    expect(depthByte((WATER_LEVEL - 1.3) / 2)).toBe(128);
-    expect(depthByte(-1.3)).toBe(255);
-    expect(depthByte(-9)).toBe(255);
+  it('is shallow at the margin and deep over its floor, and knows how far land is out of it', () => {
+    const margin = depthByte(WATER_LEVEL);
+    expect(depthByte(0)).toBeLessThan(margin);
+    expect(depthByte(9)).toBe(0);
+    expect(depthByte(GROUND.water.height)).toBe(255);
+    expect(depthByte((WATER_LEVEL + GROUND.water.height) / 2)).toBe(Math.round((margin + 255) / 2));
   });
+
+  it('shows in every tile people cannot cross for being under it, and in no other', () => {
+    const { size } = worldMap;
+    const heights = drawnHeights(worldMap, (x, y) => terrainCorner(x, y));
+    let between = 0;
+    for (const { x, y } of tiles) {
+      const kind = worldMap.terrainAt(x, y);
+      const centre = heights[(y * 2 + 1) * (size * 2 + 1) + x * 2 + 1] as number;
+      if (['water', 'bog', 'plank'].includes(kind)) expect(centre).toBeLessThan(WATER_LEVEL - 0.2);
+      else expect(centre).toBeGreaterThan(WATER_LEVEL);
+      const corners = [0, 1].flatMap((dy) => [0, 1].map((dx) => terrainCorner(x + dx, y + dy)));
+      if (kind === 'water' && Math.min(...corners) > WATER_LEVEL) between += 1;
+    }
+    // The strip between the beach and the dry sea floor, where the corners of the tiles are all out of it.
+    expect(between).toBe(27);
+  });
+
+  /** As the mesh a click lands on has it. */
+  const corners = (terrain.ground[0] as THREE.Mesh).geometry.getAttribute('position');
+  const cornerHeights = new Map<string, number>();
+  for (let i = 0; i < corners.count; i++)
+    cornerHeights.set(`${corners.getX(i) + 0.5},${corners.getZ(i) + 0.5}`, corners.getY(i));
+  const terrainCorner = (x: number, y: number) => cornerHeights.get(`${x},${y}`) as number;
 });
 
 describe('what lies on the ground', () => {
@@ -102,6 +133,13 @@ describe('what lies on the ground', () => {
       for (const { kind, x, y } of around(...at)) {
         const [column, row] = [Math.round(x), Math.round(y)];
         expect(worldMap.isWalkable(column, row)).toBe(true);
+        // The step of the lighthouse, among others, goes past the area it blocks.
+        for (const { x: west, y: north, size } of worldMap.objects) {
+          if (size[0] < 2) continue;
+          const beside =
+            Math.max(west - column, column - west - size[0] + 1, north - row, row - north - size[1] + 1) <= 2;
+          expect(beside).toBe(false);
+        }
         const terrain = worldMap.terrainAt(column, row);
         found.set(terrain, (found.get(terrain) ?? new Set()).add(kind));
       }

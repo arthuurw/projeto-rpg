@@ -1,7 +1,7 @@
 import type { WorldMap } from '@rpg/content';
 import * as THREE from 'three';
 import groundUrl from '../assets/textures/ground.webp?url';
-import { depthByte, TEXTURE_SIZE, TEXTURES, texturesByTile } from './ground.ts';
+import { DEPTH_FROM_BYTE, depthByte, TEXTURE_SIZE, TEXTURES, texturesByTile } from './ground.ts';
 
 /** How many tiles a texture covers before it repeats. */
 const TILES_PER_TEXTURE = 4;
@@ -124,11 +124,11 @@ export function plankMaterial(textures: THREE.DataArrayTexture): THREE.Material 
 }
 
 /** Rolls with the seconds that went by, pale and foamy where it is shallow. It mirrors nothing. */
-export function waterMaterial(size: number, corners: Float32Array, seconds: { value: number }) {
+export function waterMaterial(size: number, heights: Float32Array, seconds: { value: number }) {
   const depths = new THREE.DataTexture(
-    Uint8Array.from(corners, depthByte),
-    size + 1,
-    size + 1,
+    Uint8Array.from(heights, depthByte),
+    size * 2 + 1,
+    size * 2 + 1,
     THREE.RedFormat,
   );
   depths.minFilter = THREE.LinearFilter;
@@ -168,19 +168,22 @@ export function waterMaterial(size: number, corners: Float32Array, seconds: { va
       .replace(
         '#include <map_fragment>',
         `vec3 waves = wavesAt(vSea);
-        // Corners of the map are half a tile away from the centre of its tiles, as texels are from their own.
-        float depth = texture2D(depths, (vSea + 1.0) / ${(size + 1).toFixed(1)}).r;
+        // There are two texels for each tile, and the first is on the corner of the map.
+        float texel = texture2D(depths, (vSea * 2.0 + 1.5) / ${(size * 2 + 1).toFixed(1)}).r;
+        float depth = ${DEPTH_FROM_BYTE};
         vec2 outside = max(-0.5 - vSea, vSea - ${(size - 0.5).toFixed(1)});
         depth = mix(depth, 1.0, smoothstep(0.0, 2.0, max(outside.x, outside.y)));
         float crest = smoothstep(0.75, 1.7, waves.z);
         vec3 sea = mix(vec3(0.19, 0.50, 0.50), vec3(0.018, 0.105, 0.17), smoothstep(0.05, 0.95, depth));
         sea = mix(sea, sea * 1.7 + 0.03, crest * 0.7);
-        // The foam comes and goes with the waves, in a line at the margin and a fainter one behind it.
-        float lap = depth + 0.035 * sin(seconds * 1.1 + vSea.x * 0.7 + vSea.y * 0.5) + waves.z * 0.018;
-        float foam = 1.0 - smoothstep(0.05, 0.14, lap);
-        foam += 0.4 * smoothstep(0.17, 0.21, lap) * (1.0 - smoothstep(0.21, 0.28, lap));
-        diffuseColor.rgb = mix(sea, vec3(0.75, 0.82, 0.80), clamp(foam, 0.0, 1.0));
-        diffuseColor.a = mix(mix(0.42, 0.94, smoothstep(0.0, 0.7, depth)), 0.85, clamp(foam, 0.0, 1.0));`,
+        // The margin is torn, and comes and goes with the waves; past it one sees the ground.
+        float torn = sin(vSea.x * 5.3 + sin(vSea.y * 3.1) * 1.6) * sin(vSea.y * 4.9 + sin(vSea.x * 2.7) * 1.6)
+          + 0.5 * sin(vSea.x * 11.7 + vSea.y * 3.9) * sin(vSea.y * 12.3 - vSea.x * 4.1);
+        float lap = depth + 0.02 * sin(seconds * 1.1 + vSea.x * 0.7 + vSea.y * 0.5) + torn * 0.045;
+        float foam = 0.75 * smoothstep(0.05, 0.08, lap) * (1.0 - smoothstep(0.08, 0.15, lap));
+        foam += 0.2 * smoothstep(0.2, 0.23, lap) * (1.0 - smoothstep(0.23, 0.28, lap));
+        diffuseColor.rgb = mix(sea, vec3(0.75, 0.82, 0.80), foam);
+        diffuseColor.a = mix(mix(0.42, 0.94, smoothstep(0.0, 0.7, depth)), 0.85, foam) * smoothstep(0.03, 0.08, lap);`,
       )
       .replace(
         '#include <normal_fragment_maps>',
