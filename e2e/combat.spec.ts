@@ -111,17 +111,25 @@ test('a blow is felt by those in it, and seen by the others', async ({ browser }
   // In the plaza, where no other monster comes.
   const ana = await someoneAt(browser, 'Ana', 45, 50);
   const monster = { id: 'm-test', kind: 'monster', monster: 'drowned_deckhand', health: 6, x: 45, y: 52 };
-  /** Has the page hear of some blows, and returns what they set off and how far the world moved meanwhile. */
+  /**
+   * Has the page hear of some blows, and returns what they set off, where a mark of the world was meanwhile and
+   * what was written in sight. It looks at every frame: the numbers are gone in four of the slowest.
+   */
   const strike = (...changes: object[]) =>
     ana.evaluate(async (all) => {
       const { state, effects, screenOf } = Reflect.get(window, 'rpg');
       const before = { ...effects };
       const places = new Set<string>();
+      const read = new Set<string>();
       for (const news of all)
         state.apply({ type: 'tick', tick: state.tick, enter: [], move: [], leave: [], ...news });
       for (let i = 0; i < 4; i++) {
         await new Promise(requestAnimationFrame);
         places.add(JSON.stringify(screenOf({ x: 45, y: 47 })));
+        for (const label of document.querySelectorAll('#names .damage, #names .miss')) {
+          const { left, top } = label.getBoundingClientRect();
+          if (left > 0 && top > 0 && left < innerWidth && top < innerHeight) read.add(label.textContent);
+        }
       }
       const { flashes, sparks, shakes } = effects;
       return {
@@ -129,44 +137,43 @@ test('a blow is felt by those in it, and seen by the others', async ({ browser }
         sparks: sparks > before.sparks,
         shakes: shakes - before.shakes,
         places: places.size,
+        read: [...read],
       };
     }, changes);
   const self = await ana.evaluate(() => Reflect.get(window, 'rpg').state.selfId);
-  const blow = { by: 'x', target: monster.id, damage: 2, health: 4, max: 6 };
+  const blow = { by: 'x', target: monster.id, damage: 1, health: 4, max: 6 };
+  const landed = { flashes: 1, sparks: true, shakes: 0, places: 1 };
   await atRest(ana, () => ana.evaluate(() => Reflect.get(window, 'rpg').screenOf({ x: 45, y: 47 })));
 
-  // Hit in the very tick it came into sight, before it was ever drawn.
-  expect(await strike({ enter: [monster], hits: [blow] })).toEqual({
-    flashes: 1,
-    sparks: true,
+  // Hit in the very tick it came into sight, before it was ever drawn. Each blow has a number of its own.
+  expect(await strike({ enter: [monster], hits: [blow] })).toEqual({ ...landed, read: ['1'] });
+  expect(await strike({ hits: [{ ...blow, by: self, damage: 0 }] })).toMatchObject({
+    flashes: 0,
+    sparks: false,
     shakes: 0,
-    places: 1,
+    read: expect.arrayContaining(['errou']),
   });
-  await expect(ana.locator('#names .damage')).toHaveText('2');
-  const nothing = { flashes: 0, sparks: false, shakes: 0, places: 1 };
-  expect(await strike({ hits: [{ ...blow, by: self, damage: 0 }] })).toEqual(nothing);
-  await expect(ana.locator('#names .miss')).toBeVisible();
 
-  const felt = { flashes: 1, sparks: true, shakes: 1, places: 1 };
-  expect(await strike({ hits: [{ ...blow, by: self }] })).toEqual(felt);
-  expect(await strike({ hits: [{ ...blow, by: monster.id, target: self, health: 8, max: 10 }] })).toEqual(
-    felt,
-  );
+  const given = await strike({ hits: [{ ...blow, by: self, damage: 2 }] });
+  expect(given).toMatchObject({ ...landed, shakes: 1, read: expect.arrayContaining(['2']) });
+  const taken = await strike({ hits: [{ ...blow, by: monster.id, target: self, damage: 3, max: 10 }] });
+  expect(taken).toMatchObject({ ...landed, shakes: 1, read: expect.arrayContaining(['3']) });
   await ana.emulateMedia({ reducedMotion: 'reduce' });
-  const calm = { ...felt, shakes: 0 };
-  expect(await strike({ hits: [{ ...blow, by: self }] })).toEqual(calm);
+  const calm = await strike({ hits: [{ ...blow, by: self, damage: 4 }] });
+  expect(calm).toMatchObject({ ...landed, read: expect.arrayContaining(['4']) });
 
   // Between two frames of a slow page: someone comes into sight and falls,
   const passing = { ...monster, id: 'm-passing', x: 47 };
-  const last = { ...blow, target: passing.id, health: 0 };
-  expect(await strike({ enter: [passing] }, { hits: [last], leave: [passing.id] })).toEqual(calm);
+  const last = { ...blow, target: passing.id, damage: 5, health: 0 };
+  const passed = await strike({ enter: [passing] }, { hits: [last], leave: [passing.id] });
+  expect(passed).toMatchObject({ ...landed, read: expect.arrayContaining(['5']) });
   // and the player falls far away and wakes up in town, where the camera already is.
   const me = { id: self, kind: 'player', name: 'Ana', look: { weapon: null, shield: null, doing: null } };
   await strike({ enter: [{ ...me, x: 70, y: 20 }], leave: [self] });
   await expect(ana.locator('#region')).toHaveText('Mina da Encosta');
-  const death = { hits: [{ ...blow, by: monster.id, target: self, damage: 3, health: 0, max: 10 }] };
-  await strike(death, { enter: [{ ...me, x: 45, y: 50 }], leave: [self] });
-  await expect(ana.locator('#names .damage', { hasText: '3' })).toBeInViewport();
+  const death = { hits: [{ ...blow, by: monster.id, target: self, damage: 6, health: 0, max: 10 }] };
+  const fell = await strike(death, { enter: [{ ...me, x: 45, y: 50 }], leave: [self] });
+  expect(fell.read).toContain('6');
 });
 
 test('beats one of the drowned and takes what it left', async ({ browser }) => {

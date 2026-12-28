@@ -51,15 +51,20 @@ describe('ground', () => {
   it('sends a click to the tile under it', () => {
     terrain.group.updateMatrixWorld(true);
     const from = new THREE.Vector3(0, 11, 9);
+    const { geometry } = terrain.ground[0] as THREE.Mesh;
+    const row = worldMap.size * 6;
     for (const { x, y } of tiles.filter((_, i) => i % 7 === 0)) {
       if (!worldMap.isWalkable(x, y)) continue;
       const target = new THREE.Vector3(x, terrain.heightAt(x, y), y);
+      // Only the rows the ray flies over: trying them all for every ray takes longer than a test may.
+      geometry.setDrawRange((y - 2) * row, 14 * row);
       const ray = new THREE.Raycaster(target.clone().add(from), from.clone().negate().normalize());
       const [hit] = ray.intersectObjects(terrain.ground);
       // A cliff in between hides the tile, as it always did.
       if (hit && hit.point.y > target.y + 0.3) continue;
       expect([Math.round(hit?.point.x ?? -1), Math.round(hit?.point.z ?? -1)]).toEqual([x, y]);
     }
+    geometry.setDrawRange(0, Number.POSITIVE_INFINITY);
   });
 
   it('keeps the colours of the minimap', () => {
