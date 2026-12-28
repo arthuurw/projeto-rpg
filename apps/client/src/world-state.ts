@@ -257,7 +257,7 @@ export class WorldState {
     const motion = new Motion({ x, y });
     if (entity.kind === 'monster') {
       const { monster, health: now } = entity;
-      const look = { weapon: null, shield: null, doing: null };
+      const look = { weapon: null, shield: null, head: null, body: null, doing: null, appearance: null };
       const health = { now, max: monsters[monster]?.health ?? now };
       this.entities.set(id, { id, name: '', x, y, look, motion, monster, health });
       return;

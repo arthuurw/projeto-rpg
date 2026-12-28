@@ -7,7 +7,7 @@ import { Backgrounds, type Cue, EARSHOT, Ears, volumeAt } from '../src/sound/rul
 import { MAX_VOICES, Voices } from '../src/sound/voices.ts';
 import { WorldState } from '../src/world-state.ts';
 
-const look = { weapon: null, shield: null, doing: null };
+const look = { weapon: null, shield: null, head: null, body: null, doing: null, appearance: null };
 const person = (id: string, x: number, y: number, change: object = {}) => ({
   id,
   kind: 'player' as const,

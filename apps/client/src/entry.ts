@@ -1,4 +1,7 @@
+import { appearances } from '@rpg/content';
 import type { TextKey } from './i18n.ts';
+import { anyChoice, appearanceFor, askLooks } from './looks-form.ts';
+import type { Portrait } from './render/portrait.ts';
 
 type Providers = Array<'discord' | 'github'>;
 
@@ -37,7 +40,10 @@ export function showLogin(providers: Providers, text: (key: TextKey) => string, 
  * Takes the person through login and character creation; resolves once there is a character to play.
  * A login leaves the page, so then it never resolves.
  */
-export async function enterGame(text: (key: TextKey) => string): Promise<void> {
+export async function enterGame(
+  text: (key: TextKey) => string,
+  nameOf: (key: string) => string,
+): Promise<void> {
   const me = await fetchMe();
   if ('character' in me && me.character) return;
   const entry = element('entry');
@@ -58,7 +64,27 @@ export async function enterGame(text: (key: TextKey) => string): Promise<void> {
   (form.querySelector('label') as HTMLLabelElement).textContent = text('create.label');
   element('name-hint').textContent = text('create.hint');
   submit.textContent = text('create.submit');
+  element('looks-hint').textContent = text('looks.hint');
+  // What the picture shows from the start is what one gets by not touching anything.
+  const choice = anyChoice(appearances, Math.random);
+  let portrait: Portrait | null = null;
+  let isCreated = false;
+  askLooks(element('looks-options'), text, nameOf, choice, () => portrait?.show(appearanceFor(choice)));
   input.focus();
+  const canvas = element<HTMLCanvasElement>('portrait');
+  canvas.ariaLabel = text('looks.portrait');
+  // The picture may take a while, or not come at all, and nobody has to wait for it.
+  import('./render/portrait.ts')
+    .then((module) => module.Portrait.open(canvas))
+    .then((opened) => {
+      if (isCreated) return opened.close();
+      portrait = opened;
+      opened.show(appearanceFor(choice));
+    })
+    .catch((reason: unknown) => {
+      console.error(reason);
+      canvas.hidden = true;
+    });
 
   await new Promise<void>((resolve) => {
     form.addEventListener('submit', async (event) => {
@@ -68,7 +94,7 @@ export async function enterGame(text: (key: TextKey) => string): Promise<void> {
       const response = await fetch('/characters', {
         method: 'POST',
         headers: { 'content-type': 'application/json' },
-        body: JSON.stringify({ name: input.value }),
+        body: JSON.stringify({ name: input.value, appearance: appearanceFor(choice) }),
       }).catch(() => null);
       const body = (await response?.json().catch(() => null)) as { error?: string } | null;
       submit.disabled = false;
@@ -76,9 +102,15 @@ export async function enterGame(text: (key: TextKey) => string): Promise<void> {
       if (response?.status === 401) return location.reload();
       const reason = body?.error;
       error.textContent = text(
-        reason === 'invalid_name' || reason === 'name_taken' ? `create.${reason}` : 'create.failed',
+        reason === 'invalid_name' || reason === 'name_taken' || reason === 'invalid_appearance'
+          ? `create.${reason}`
+          : 'create.failed',
       );
+      // On a short window the button and this are too far apart to be seen together.
+      error.scrollIntoView({ block: 'nearest' });
     });
   });
+  isCreated = true;
+  (portrait as Portrait | null)?.close();
   entry.hidden = true;
 }

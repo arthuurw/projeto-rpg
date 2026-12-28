@@ -1,4 +1,4 @@
-import { monsters, type Station, type Tile, type WorldMap } from '@rpg/content';
+import type { Station, Tile, WorldMap } from '@rpg/content';
 import * as THREE from 'three';
 import type { Label } from '../names.ts';
 import type { EntityState, Hit, WorldState } from '../world-state.ts';
@@ -8,7 +8,7 @@ import { GroundItems } from './ground-items.ts';
 import { loadGroundTextures } from './ground-material.ts';
 import { Impact } from './impact.ts';
 import { Orbit } from './orbit.ts';
-import type { Appearance } from './people.ts';
+import type { Looks } from './people.ts';
 import { loadScenery } from './scenery.ts';
 import { Sharpness } from './sharpness.ts';
 import { createTerrain, type TerrainView } from './terrain.ts';
@@ -20,10 +20,10 @@ const MAX_SHADOWS = 256;
 const NAME_HEIGHT = 2.05;
 const ITEM_LABEL_HEIGHT = 0.8;
 /** Looks of whoever stands behind each kind of counter. */
-const CLERKS: Partial<Record<Station['kind'], Appearance>> = {
-  bank: { body: 'male', hair: 'bearded', skin: 0xc08a5e, hairColor: 0x8d8a86, dye: 2 },
-  shop: { body: 'male', hair: 'cropped', skin: 0x6f4529, hairColor: 0x1f1a18, dye: 1 },
-  giver: { body: 'female', hair: 'buns', skin: 0xdba77f, hairColor: 0x8d8a86, dye: 0 },
+const CLERKS: Partial<Record<Station['kind'], Looks>> = {
+  bank: { body: 'male', hair: 'bearded', skin: '#c08a5e', hairColor: '#8d8a86', dye: 2 },
+  shop: { body: 'male', hair: 'cropped', skin: '#6f4529', hairColor: '#1f1a18', dye: 1 },
+  giver: { body: 'female', hair: 'buns', skin: '#dba77f', hairColor: '#8d8a86', dye: 0 },
 };
 /** Places to work are only named from this close, in tiles; there are many of them. */
 const NODE_LABEL_REACH = 7;
@@ -220,7 +220,7 @@ export class Stage {
       if (!character) continue;
       point.copy(character.object.position);
       const share = health && this.fights.has(id) ? health.now / health.max : undefined;
-      if (monster) place(id, 'monster', texts.monster(monster), NAME_HEIGHT, share);
+      if (monster) place(id, 'monster', texts.monster(monster), NAME_HEIGHT * character.size, share);
       else place(id, 'player', name, NAME_HEIGHT, share);
     }
     for (const [id, { text }] of this.bubbles) {
@@ -291,7 +291,7 @@ export class Stage {
   private addClerk({ id, kind, x, y, rotation }: Station) {
     const looks = CLERKS[kind];
     if (!looks) return null;
-    const character = this.library.create(id, looks);
+    const character = this.library.create(id, undefined, looks);
     const heading = THREE.MathUtils.degToRad(rotation);
     character.object.position.set(x, this.terrain.heightAt(x, y), y);
     character.object.rotation.y = heading;
@@ -437,6 +437,7 @@ export class Stage {
       const pace = monster && !this.fights.has(id) ? 'walk' : 'run';
       character.play(motion.moving ? pace : poseFor(doing));
       character.hold({ ...look, doing });
+      character.wear(look);
       const { x: mx, y: my } = motion;
       const work = doing && this.workplaces.nearest(doing, mx, my, this.map.stations);
       const facing = motion.moving ? null : work || this.foeOf(entity);
@@ -466,8 +467,8 @@ export class Stage {
 
   /** Someone who just came into sight. */
   private appear(entity: EntityState): Character {
-    const { id, monster } = entity;
-    const character = monster ? this.addMonster(id, monster) : this.library.create(id);
+    const { id, monster, look } = entity;
+    const character = monster ? this.addMonster(id, monster) : this.library.create(id, look);
     this.stand(character, entity);
     this.characters.set(id, character);
     this.scene.add(character.object);
@@ -485,7 +486,7 @@ export class Stage {
     target.name = id;
     target.userData.monster = true;
     this.targets.add(target);
-    return this.library.createMonster(monsters[kind]?.model ?? '');
+    return this.library.createMonster(kind);
   }
 
   private showSpeech(elapsed: number): void {

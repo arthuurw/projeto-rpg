@@ -13,6 +13,21 @@ export async function enterAsNewcomer(page: Page, address: string, name?: string
   return chosen;
 }
 
+/** The same, and then comes back with `?debug`, which the login leaves out; the page can be asked about itself. */
+export async function enterToLook(page: Page, address: string, name?: string): Promise<string> {
+  const chosen = await enterAsNewcomer(page, address, name);
+  await page.goto(`${address}/?debug`);
+  await inTheWorld(page);
+  return chosen;
+}
+
+/** Waits for the world as long as `enterAsNewcomer` does, and more: here two pages may be drawing at once. */
+export async function inTheWorld(page: Page): Promise<void> {
+  await expect
+    .poll(() => page.evaluate(() => Boolean(Reflect.get(window, 'rpg')?.state.self)), { timeout: 60_000 })
+    .toBe(true);
+}
+
 interface Tile {
   x: number;
   y: number;

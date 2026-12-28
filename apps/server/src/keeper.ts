@@ -1,3 +1,4 @@
+import type { Appearance } from '@rpg/content';
 import {
   type CreateResult,
   createCharacter,
@@ -58,9 +59,9 @@ export class Keeper implements Recorder {
     return this.writer.waitMs < MAX_WAIT_MS;
   }
 
-  async create(accountId: string, name: string): Promise<CreateResult> {
+  async create(accountId: string, name: string, appearance: Appearance | null): Promise<CreateResult> {
     try {
-      return await this.writer.enqueue(createCharacter(accountId, name));
+      return await this.writer.enqueue(createCharacter(accountId, name, appearance));
     } catch (error) {
       if (error instanceof Refused) return error.reason as CreateResult;
       throw error;

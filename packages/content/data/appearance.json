@@ -1,0 +1,39 @@
+{
+  "body": [{ "id": "regular_a", "model": "male" }, { "id": "regular_b", "model": "female" }],
+  "hair": [
+    { "id": "parted_black", "style": "parted", "color": "#1f1a18" },
+    { "id": "parted_brown", "style": "parted", "color": "#5a3822" },
+    { "id": "parted_red", "style": "parted", "color": "#8a3d1e" },
+    { "id": "parted_blond", "style": "parted", "color": "#b08a4a" },
+    { "id": "parted_grey", "style": "parted", "color": "#8d8a86" },
+    { "id": "cropped_black", "style": "cropped", "color": "#1f1a18" },
+    { "id": "cropped_brown", "style": "cropped", "color": "#5a3822" },
+    { "id": "cropped_red", "style": "cropped", "color": "#8a3d1e" },
+    { "id": "cropped_blond", "style": "cropped", "color": "#b08a4a" },
+    { "id": "cropped_grey", "style": "cropped", "color": "#8d8a86" },
+    { "id": "long_black", "style": "long", "color": "#1f1a18" },
+    { "id": "long_brown", "style": "long", "color": "#5a3822" },
+    { "id": "long_red", "style": "long", "color": "#8a3d1e" },
+    { "id": "long_blond", "style": "long", "color": "#b08a4a" },
+    { "id": "long_grey", "style": "long", "color": "#8d8a86" },
+    { "id": "buns_black", "style": "buns", "color": "#1f1a18" },
+    { "id": "buns_brown", "style": "buns", "color": "#5a3822" },
+    { "id": "buns_red", "style": "buns", "color": "#8a3d1e" },
+    { "id": "buns_blond", "style": "buns", "color": "#b08a4a" },
+    { "id": "buns_grey", "style": "buns", "color": "#8d8a86" },
+    { "id": "bearded_black", "style": "bearded", "color": "#1f1a18" },
+    { "id": "bearded_brown", "style": "bearded", "color": "#5a3822" },
+    { "id": "bearded_red", "style": "bearded", "color": "#8a3d1e" },
+    { "id": "bearded_blond", "style": "bearded", "color": "#b08a4a" },
+    { "id": "bearded_grey", "style": "bearded", "color": "#8d8a86" }
+  ],
+  "skin": [
+    { "id": "tone_1", "color": "#f0c8a8" },
+    { "id": "tone_2", "color": "#dba77f" },
+    { "id": "tone_3", "color": "#c08a5e" },
+    { "id": "tone_4", "color": "#9a6640" },
+    { "id": "tone_5", "color": "#6f4529" },
+    { "id": "tone_6", "color": "#4a2d1c" }
+  ],
+  "first": { "body": 2, "hair": 25, "skin": 6 }
+}

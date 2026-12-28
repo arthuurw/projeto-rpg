@@ -1,5 +1,5 @@
 import { randomUUID } from 'node:crypto';
-import { SKILLS, type Skill } from '@rpg/content';
+import { type Appearance, isAppearance, SKILLS, type Skill } from '@rpg/content';
 import {
   type Experience,
   type LedgerLine,
@@ -19,6 +19,8 @@ export interface LoadedCharacter extends Omit<Snapshot, 'x' | 'y'> {
   name: string;
   /** Where it was last saved; `null` before the first time in the world. */
   position: { x: number; y: number } | null;
+  /** What was chosen on creating it; `null` for whoever never chose. */
+  appearance: Appearance | null;
   version: number;
 }
 
@@ -58,14 +60,18 @@ export interface WriteRequest {
 export const STALE = 'stale_version';
 
 /** Creates the character with what a newcomer receives, all recorded. */
-export function createCharacter(accountId: string, name: string): Job<CreateResult> {
+export function createCharacter(
+  accountId: string,
+  name: string,
+  appearance: Appearance | null,
+): Job<CreateResult> {
   return {
     async run(client) {
       let id: string;
       try {
         const { rows } = await client.query<{ id: string }>(
-          'INSERT INTO character (account_id, name, name_key) VALUES ($1, $2, $3) RETURNING id',
-          [accountId, name, nameKey(name)],
+          'INSERT INTO character (account_id, name, name_key, appearance) VALUES ($1, $2, $3, $4) RETURNING id',
+          [accountId, name, nameKey(name), appearance],
         );
         id = (rows[0] as { id: string }).id;
       } catch (error) {
@@ -114,8 +120,9 @@ export function loadCharacter(accountId: string): Job<LoadedCharacter | null> {
         combat_style: string;
         version: string;
         fell_away: string | null;
+        appearance: unknown;
       }>(
-        'SELECT id, name, x, y, health, combat_style, version, fell_away FROM character WHERE account_id = $1',
+        'SELECT id, name, x, y, health, combat_style, version, fell_away, appearance FROM character WHERE account_id = $1',
         [accountId],
       );
       const row = found.rows[0];
@@ -142,6 +149,8 @@ export function loadCharacter(accountId: string): Job<LoadedCharacter | null> {
         health: row.health,
         fellAway: row.fell_away === 'grave' || row.fell_away === 'nothing' ? row.fell_away : null,
         style: STYLES.find((style) => style === row.combat_style) ?? 'attack',
+        // Another version may have written options this one does not know; they stay in the database.
+        appearance: isAppearance(row.appearance) ? row.appearance : null,
         version: Number(row.version),
       };
     },

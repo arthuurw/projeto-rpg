@@ -297,7 +297,7 @@ async function play(): Promise<void> {
 }
 
 showWorld(false);
-enterGame(text).then(
+enterGame(text, (key) => contentText(language, key)).then(
   () =>
     play().catch((error: unknown) => {
       console.error(error);

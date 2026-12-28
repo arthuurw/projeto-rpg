@@ -1,5 +1,12 @@
 import { randomUUID } from 'node:crypto';
-import { EQUIPMENT_SLOTS, items, type ResourceNode, type Tile, type WorldMap } from '@rpg/content';
+import {
+  type Appearance,
+  EQUIPMENT_SLOTS,
+  type EquipmentSlot,
+  type ResourceNode,
+  type Tile,
+  type WorldMap,
+} from '@rpg/content';
 import type { Entity, Held, Intent, Look, PrivateState, ServerMessage, TickMessage } from '@rpg/protocol';
 import {
   type Action,
@@ -63,6 +70,8 @@ export interface Arrival extends Omit<Snapshot, 'x' | 'y'> {
   name: string;
   /** Where it was last saved; `null` for someone who has never been in the world. */
   position: { x: number; y: number } | null;
+  /** What they chose to look like; `null` for whoever never did. */
+  appearance: Appearance | null;
   /** What happened to those things and is not known to be written down yet. */
   ledger?: readonly LedgerLine[];
   /** Id of the stretch of play that starts now. */
@@ -165,6 +174,8 @@ export function createGame({
   }
   /** By character: one is in the world at most once (D4). */
   const sessions = new Map<string, Session>();
+  /** What each player in the world chose to look like; the rules know nothing about it (D9). */
+  const appearances = new Map<string, Appearance | null>();
   /** Characters that left and whose last save is still on its way: until then this is the newest state. */
   const leaving = new Map<string, Departure>();
   /** What the database answered since the last tick. */
@@ -289,9 +300,17 @@ export function createGame({
 
   function depart(session: Session): void {
     const { characterId, player, playSession } = session;
+    const appearance = appearances.get(player.id) ?? null;
     remove(session);
     const { x, y, ...rest } = snapshotOf(player);
-    const memory = { ...rest, characterId, name: player.name, position: { x, y }, ledger: player.ledger };
+    const memory = {
+      ...rest,
+      characterId,
+      name: player.name,
+      position: { x, y },
+      appearance,
+      ledger: player.ledger,
+    };
     const departure = { memory, playSession, refusals: 0, retryTick: Number.POSITIVE_INFINITY };
     leaving.set(characterId, departure);
     writeDown(departure);
@@ -353,7 +372,13 @@ export function createGame({
     endExchange(player, 'cancelled');
     sessions.delete(characterId);
     world.players.delete(player.id);
+    appearances.delete(player.id);
   }
+
+  function seenAs(player: Player): Look {
+    return lookOf(player, appearances.get(player.id) ?? null);
+  }
+  const entityOf = (thing: Thing) => toEntity(thing, seenAs);
 
   function checkDrained(): void {
     if (sessions.size === 0 && leaving.size === 0) whenDrained?.();
@@ -414,7 +439,7 @@ export function createGame({
       tick: currentTick,
       tickMs,
       self: player.id,
-      entities: visible.map(toEntity),
+      entities: visible.map(entityOf),
       you: {
         inventory: view(player.inventory),
         equipment: view(player.equipment),
@@ -487,11 +512,11 @@ export function createGame({
     for (const other of visible) {
       const steps = moves.get(other.id);
       if (!known.has(other.id) || reborn.has(other.id)) {
-        message.enter.push(toEntity(other));
+        message.enter.push(entityOf(other));
         continue;
       }
       if (steps) message.move.push({ id: other.id, steps: steps.map(({ x, y }) => [x, y]) });
-      if (changed.has(other.id) && isPlayer(other)) look.push({ id: other.id, ...lookOf(other) });
+      if (changed.has(other.id) && isPlayer(other)) look.push({ id: other.id, ...seenAs(other) });
     }
     for (const id of known) if (!session.seen.has(id)) message.leave.push(id);
     if (look.length > 0) message.look = look;
@@ -536,7 +561,7 @@ export function createGame({
     takeOver,
 
     join(client, arrival, tab) {
-      const { characterId, name, position, ledger = [], playSession } = arrival;
+      const { characterId, name, position, appearance, ledger = [], playSession } = arrival;
       const present = takeOver(client, characterId, tab);
       if (present) return present;
       const { stacks, xp, health, style, quests, fellAway } = arrival;
@@ -562,7 +587,8 @@ export function createGame({
         seen: new Set(),
         look: '',
       };
-      session.look = JSON.stringify(lookOf(session.player));
+      appearances.set(session.player.id, appearance);
+      session.look = JSON.stringify(seenAs(session.player));
       session.player.ledger.push(...ledger);
       sessions.set(characterId, session);
       // From here on what they were is part of what they are.
@@ -594,7 +620,7 @@ export function createGame({
       for (const rejection of rejections) reject(rejection);
       const changed = new Set<string>();
       for (const session of sessions.values()) {
-        const look = JSON.stringify(lookOf(session.player));
+        const look = JSON.stringify(seenAs(session.player));
         if (look !== session.look) changed.add(session.player.id);
         session.look = look;
       }
@@ -653,7 +679,7 @@ function isMonster(thing: Thing): thing is Monster {
   return 'home' in thing;
 }
 
-function toEntity(thing: Thing): Entity {
+function toEntity(thing: Thing, lookOf: (player: Player) => Look): Entity {
   if (isMonster(thing)) {
     const { id, kind: monster, x, y, health } = thing;
     return { id, kind: 'monster', x, y, monster, health };
@@ -664,16 +690,15 @@ function toEntity(thing: Thing): Entity {
   return { id, kind: 'item', x, y, item: thing.item, quantity: thing.quantity };
 }
 
-/** Only what has a shape to show; the rest is the wearer's business. */
-function lookOf(player: Player): Look {
-  const shown = (slot: 'weapon' | 'shield') => {
-    const item = player.equipment.slots[EQUIPMENT_SLOTS.indexOf(slot)]?.item;
-    return item && items[item]?.model ? item : null;
-  };
+function lookOf(player: Player, appearance: Appearance | null): Look {
+  const shown = (slot: EquipmentSlot) => player.equipment.slots[EQUIPMENT_SLOTS.indexOf(slot)]?.item ?? null;
   return {
     weapon: shown('weapon'),
     shield: shown('shield'),
+    head: shown('head'),
+    body: shown('body'),
     doing: isDead(player) ? 'dead' : workingAt(player),
+    appearance,
   };
 }
 
