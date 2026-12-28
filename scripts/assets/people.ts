@@ -4,7 +4,6 @@
  * A person is a head, hair or a hood, and clothes, each with its share of the triangles a dressed body may
  * have. All of them take their colour from one picture, so that the game can sew them into a single mesh.
  */
-import { writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import {
   type Accessor,
@@ -33,7 +32,7 @@ import {
   TINTED_LIGHT,
 } from '../../apps/client/src/render/people.ts';
 import { fewer } from './mesh.ts';
-import { Pack, run } from './pack.ts';
+import { Pack, replaceTogether, run } from './pack.ts';
 
 const packs = process.argv[2] as string;
 const models = 'apps/client/src/assets/models';
@@ -126,6 +125,9 @@ const tintOf = (material: string) =>
 /** The packs count on more light than the game has. */
 const CLOTH_LIGHT = 1.8;
 
+/** The light trousers of the third clothes of each pack turn into bare legs in the afternoon sun. */
+const COLD_CLOTH = [0.74, 0.86, 1.04] as const;
+
 const toLinear = (byte: number) => (byte / 255) ** 2.2;
 const toByte = (linear: number) => Math.round(Math.min(1, Math.max(0, linear)) ** (1 / 2.2) * 255);
 
@@ -153,7 +155,12 @@ function worn(name: Outfit, dye: number): Cell {
     );
     const shade = wardrobe.pixels(`Textures/${outfit}/T_${outfit}_ORM.png`, size);
     return color.map((byte, i) =>
-      toByte(toLinear(byte) * CLOTH_LIGHT * ((shade[i - (i % 3)] as number) / 255) ** 0.7),
+      toByte(
+        toLinear(byte) *
+          (dye === 2 ? (COLD_CLOTH[i % 3] as number) : 1) *
+          CLOTH_LIGHT *
+          ((shade[i - (i % 3)] as number) / 255) ** 0.7,
+      ),
     ) as Buffer;
   });
 }
@@ -596,4 +603,4 @@ await MeshoptSimplifier.ready;
 paintAtlas();
 await makePeople();
 await makeMotions();
-for (const { path, bytes } of files) writeFileSync(path, bytes);
+replaceTogether(files);

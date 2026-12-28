@@ -848,6 +848,10 @@ meter::-moz-meter-bar {
   width: 3.4rem;
   height: 6px;
   margin: 2px auto 0;
+  /* What was lost is as dark as a roof in the shade. */
+  box-shadow:
+    0 0 0 1px #000,
+    0 0 0 2px rgb(255 240 210 / 55%);
 }
 
 #condition {

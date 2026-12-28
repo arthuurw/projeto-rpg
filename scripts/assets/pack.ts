@@ -5,7 +5,7 @@
  */
 import { spawnSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
-import { readFileSync } from 'node:fs';
+import { readFileSync, renameSync, writeFileSync } from 'node:fs';
 import { join, posix } from 'node:path';
 import { type Document, type GLTF, NodeIO } from '@gltf-transform/core';
 
@@ -15,6 +15,12 @@ export function run(program: string, args: string[], input?: Uint8Array): Buffer
   const { status, stdout, stderr, error } = spawnSync(program, args, { input, maxBuffer: 2 ** 30 });
   if (status !== 0) throw new Error(`${program} ${args.slice(0, 8).join(' ')}: ${error ?? stderr}`);
   return stdout;
+}
+
+/** Puts all the files in place, or none: only the last step, which is a change of name, can stop halfway. */
+export function replaceTogether(files: ReadonlyArray<{ path: string; bytes: Uint8Array }>): void {
+  for (const { path, bytes } of files) writeFileSync(`${path}.new`, bytes);
+  for (const { path } of files) renameSync(`${path}.new`, path);
 }
 
 export class Pack {

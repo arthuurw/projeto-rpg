@@ -3,7 +3,7 @@
 **Approved**: 2026-12-28 - user: "sim" - dito ao TDD de Direção de arte, cuja aprovação o `AGENTS.md` estende a este plano; o dono não viu este arquivo
 **Settled mid-build:** none
 **Review:** sent at 66e0901
-**Fix pass:** pending
+**Fix pass:** done - o achado: a barra de vida ganhou contorno próprio. Das notas: a calça bege ficou acinzentada, porque ao sol parecia perna nua. Fica para o dono: esta máquina, sem placa de vídeo, leva mais tempo por quadro do que antes das duas fatias, sobretudo com a câmera baixa (375 contra 215 ms)
 **Break the plan:** not owed - nenhuma escrita em terceiro e nenhuma porta sem volta: é luz
 
 ## Problem

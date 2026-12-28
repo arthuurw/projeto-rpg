@@ -160,15 +160,19 @@ function walls({ wide, deep, floors }: House): Build {
 }
 
 const ROOF_TRIANGLES = 750;
-/** A roof over 4 metres, as long as asked, with the gables that close it. */
-function roof(long: 4 | 6, y: number, ridge: 'x' | 'z'): Build {
+/** A roof over 4 metres, as long as asked, with the gables that close it; `pitch` makes it lower. */
+function roof(long: 4 | 6, y: number, ridge: 'x' | 'z', pitch = 1): Build {
   const [facing, ends] = ridge === 'z' ? [0, [0, 180]] : [90, [90, -90]];
   return [
-    put(`Roof_RoundTiles_4x${long}`, [0, y, 0], facing, { triangles: long === 4 ? ROOF_TRIANGLES : 950 }),
+    put(`Roof_RoundTiles_4x${long}`, [0, y, 0], facing, {
+      triangles: long === 4 ? ROOF_TRIANGLES : 950,
+      size: [1, pitch, 1],
+    }),
     ...ends.map((end) => {
       const turn = (end * Math.PI) / 180;
       return put('Roof_Front_Brick4', [(Math.sin(turn) * long) / 2, y, (Math.cos(turn) * long) / 2], end, {
         triangles: 130,
+        size: [1, pitch, 1],
       });
     }),
   ];
@@ -193,7 +197,7 @@ const homeA: Build = shrunk(
         },
       ],
     }),
-    ...roof(4, 3, 'z'),
+    ...roof(4, 3, 'z', 0.62),
     put('Prop_Chimney2', [1.35, 2.6, -0.8], 0, { size: 0.9 }),
   ],
   0.88,
@@ -214,9 +218,9 @@ const homeB: Build = shrunk(
         },
       ],
     }),
-    ...roof(4, 3, 'x'),
-    put('Roof_Dormer_RoundTile', [-0.4, 4.05, 0.15], -90, { triangles: 420, size: 0.8 }),
-    put('Prop_Chimney', [-1.1, 2.8, -0.9], 0, { triangles: 160, size: 0.85 }),
+    ...roof(4, 3, 'x', 0.85),
+    put('Roof_Dormer_RoundTile', [-0.4, 3.85, 0.15], -90, { triangles: 420, size: 0.8 }),
+    put('Prop_Chimney', [-1.1, 3.3, -0.95], 0, { triangles: 160, size: 0.85 }),
   ],
   0.88,
 );
@@ -244,7 +248,7 @@ const tavern: Build = shrunk(
       ],
     }),
     ...roof(6, 6, 'x'),
-    put('Prop_Chimney', [-2, 5.6, -0.9], 0, { triangles: 160 }),
+    put('Prop_Chimney', [-2, 6.35, -0.95], 0, { triangles: 160 }),
     // The sign over the door.
     beam([0.95, 2.95, 2.05], 0.55, 0.1, [90, 0, 0]),
     board([0.95, 2.35, 2.42], [0.07, 0.5, 0.42]),
@@ -261,7 +265,7 @@ const chapel: Build = [
         floors: [
           {
             stuff: 'rubble',
-            front: ['window', 'window'],
+            front: ['plain', 'plain'],
             right: ['window', 'window'],
             back: ['window', 'window'],
             left: ['window', 'window'],
@@ -280,7 +284,7 @@ const chapel: Build = [
         deep: 1,
         floors: [
           { stuff: 'rubble', front: ['door'], right: ['plain'], back: ['plain'], left: ['plain'] },
-          { stuff: 'rubble', front: ['window'], right: ['window'], back: ['plain'], left: ['window'] },
+          { stuff: 'rubble', front: ['window'], right: ['plain'], back: ['plain'], left: ['plain'] },
         ],
       }),
       put('Roof_Tower_RoundTiles', [0, 6, 0], 0, { triangles: 900, size: [0.5, 0.5, 0.5] }),
@@ -394,8 +398,8 @@ const forge: Build = [
           },
         ],
       }),
-      ...roof(4, 3, 'x'),
-      put('Prop_Chimney', [1.1, 2.4, -0.3], 0, { triangles: 200, size: 1.3 }),
+      ...roof(4, 3, 'x', 0.62),
+      put('Prop_Chimney', [1.05, 2.05, -0.75], 0, { triangles: 200, size: 1.2 }),
     ],
     0.8,
     [-0.55, 0, -0.2],
@@ -418,7 +422,7 @@ const mine: Build = [
   stone('2', [0, 2.15, -0.35], 10, [0.95, 0.75, 0.75]),
   stone('1', [-2.1, 0, 1.2], 130, [0.32, 0.55, 0.4], 110),
   stone('3', [2.2, 0, 1.3], 40, [0.3, 0.5, 0.3], 110),
-  board([0, 0.05, 0.93], [1.7, 2, 0.06], [0, 0, 0], 'dark'),
+  board([0, 0.05, 0.86], [1.75, 2.15, 0.5], [0, 0, 0], 'dark'),
   beam([-0.95, 0, 1.15], 2.25, 0.28, [0, 0, -3]),
   beam([0.95, 0, 1.15], 2.25, 0.28, [0, 0, 3]),
   beam([-1.3, 2.3, 1.15], 2.6, 0.3, [0, 0, -90]),
@@ -504,7 +508,7 @@ const tent: Build = [
     beam([0.92, 0, z], 2, 0.07, [0, 0, 29]),
   ]),
   beam([0, 1.62, -0.92], 1.84, 0.07, [90, 0, 0]),
-  board([0.1, 0, 0.1], [1.1, 0.12, 1.4], [0, 8, 0], 'cloth'),
+  board([0.08, 0, 0.2], [0.95, 0.12, 1.2], [0, 6, 0], 'cloth'),
 ];
 
 const debris: Build = [
@@ -566,7 +570,7 @@ const stump: Build = [
 
 /** The stones of a vein; what can be taken from it is drawn by the game, over them. */
 const vein: Build = [
-  stone('1', [0, -0.04, 0], 30, [0.24, 0.36, 0.26], 120),
+  stone('1', [0.02, -0.06, -0.08], 30, [0.3, 0.33, 0.3], 120),
   stone('2', [0.3, -0.03, 0.22], 100, [0.13, 0.17, 0.14], 60),
   stone('2', [-0.32, -0.03, -0.2], 250, [0.12, 0.14, 0.13], 60),
 ];
@@ -679,7 +683,7 @@ export const MODELS: Record<string, Build> = {
   forge,
   home_a: homeA,
   home_b: homeB,
-  well,
+  well: shrunk(well, 0.92),
   mine,
   tent,
   bridge_debris: shrunk(debris, 0.8),

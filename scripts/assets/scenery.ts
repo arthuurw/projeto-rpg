@@ -6,13 +6,12 @@
  * pack repeats its pictures over the pieces, so they are not packed in one: each is a layer, and each corner of a
  * mesh says which layer it takes its colour from. That way a whole building is one drawing.
  */
-import { writeFileSync } from 'node:fs';
 import { type Accessor, Document, NodeIO, type TypedArray } from '@gltf-transform/core';
 import { worldMap } from '@rpg/content';
 import { MeshoptSimplifier } from 'meshoptimizer';
 import { FURNITURE, MATTER_SIZE, MATTERS, type Matter } from '../../apps/client/src/render/matter.ts';
 import { fewer } from './mesh.ts';
-import { Pack, run } from './pack.ts';
+import { Pack, replaceTogether, run } from './pack.ts';
 import { type Build, MODELS, type Piece } from './village.ts';
 
 const packs = process.argv[2] as string;
@@ -386,5 +385,7 @@ for (const [name, build] of Object.entries(MODELS)) {
 // Only now: whatever fails before this leaves the art as it was.
 const bytes = await new NodeIO().writeBinary(document);
 const picture = paintMatters();
-writeFileSync('apps/client/src/assets/models/scenery.glb', bytes);
-writeFileSync('apps/client/src/assets/textures/scenery.webp', picture);
+replaceTogether([
+  { path: 'apps/client/src/assets/models/scenery.glb', bytes },
+  { path: 'apps/client/src/assets/textures/scenery.webp', bytes: picture },
+]);

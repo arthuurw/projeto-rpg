@@ -48,7 +48,7 @@ export class Workplaces {
     rocks.castShadow = true;
     rocks.receiveShadow = true;
     this.group.add(rocks);
-    this.addYields(crystalGeometry(), veins, (node) => heightAt(node.x, node.y));
+    this.addYields(crystalGeometry(stones), veins, (node) => heightAt(node.x, node.y));
     this.addYields(weedGeometry(), kinds.get('bed') ?? [], (node) => heightAt(node.x, node.y));
     this.shoals.push(this.addYields(fishGeometry(), kinds.get('shoal') ?? [], () => SEA_LEVEL));
     for (const { id, x, y, resource } of map.nodes) {
@@ -153,18 +153,28 @@ function merged(parts: THREE.BufferGeometry[]): THREE.BufferGeometry {
   return geometry;
 }
 
-function crystalGeometry(): THREE.BufferGeometry {
+/** Each on the face of the stones that looks its way, whatever the stones are like. */
+export function crystalGeometry(stones: THREE.Mesh): THREE.BufferGeometry {
   const spots = [
-    [0.1, 0.66, 0.05, 0.17],
-    [-0.28, 0.42, 0.24, 0.14],
-    [0.36, 0.38, -0.2, 0.15],
-    [0.02, 0.38, 0.4, 0.13],
-    [-0.1, 0.4, -0.38, 0.14],
-    [0.42, 0.26, 0.3, 0.11],
+    [0.1, 0.9, 0.05, 0.17],
+    [-0.28, 0.32, 0.24, 0.14],
+    [0.36, 0.28, -0.2, 0.15],
+    [0.02, 0.3, 0.4, 0.13],
+    [-0.1, 0.34, -0.38, 0.14],
+    [0.42, 0.18, 0.3, 0.11],
   ];
-  return merged(
-    spots.map(([x = 0, y = 0, z = 0, size = 0]) => new THREE.OctahedronGeometry(size).translate(x, y, z)),
-  );
+  const middle = new THREE.Vector3(0, 0.2, 0);
+  const crystals = spots.map(([x = 0, y = 0, z = 0, size = 0]) => {
+    const towards = middle
+      .clone()
+      .sub(new THREE.Vector3(x, y, z))
+      .normalize();
+    const from = middle.clone().addScaledVector(towards, -3);
+    const [face] = new THREE.Raycaster(from, towards).intersectObject(stones);
+    const { x: px, y: py, z: pz } = face?.point ?? middle;
+    return new THREE.OctahedronGeometry(size).translate(px, py, pz);
+  });
+  return merged(crystals);
 }
 
 function fishGeometry(): THREE.BufferGeometry {

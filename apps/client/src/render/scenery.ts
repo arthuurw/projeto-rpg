@@ -34,8 +34,15 @@ export async function loadScenery(
   const byModel = Map.groupBy(map.objects, ({ model }) => model);
   const group = new THREE.Group();
   for (const [model, objects] of byModel) {
-    const mesh = new THREE.InstancedMesh(shapeOf(model), material, objects.length);
+    const geometry = shapeOf(model);
+    const mesh = new THREE.InstancedMesh(geometry, material, objects.length);
     mesh.customDepthMaterial = shade;
+    mesh.raycast = (ray, hits) => {
+      const all: THREE.Intersection[] = [];
+      THREE.InstancedMesh.prototype.raycast.call(mesh, ray, all);
+      // What is seen through a hole between the leaves is what gets the click.
+      for (const hit of all) if (isSolid(hit, geometry, pictures)) hits.push(hit);
+    };
     objects.forEach((object, index) => {
       mesh.setMatrixAt(index, placement(object, heightAt));
     });
@@ -53,6 +60,21 @@ export async function loadScenery(
       return mesh;
     },
   };
+}
+
+/** Whether a ray met something, or went by where a leaf is not drawn. */
+export function isSolid(
+  { face, uv }: Pick<THREE.Intersection, 'face' | 'uv'>,
+  geometry: THREE.BufferGeometry,
+  pictures: THREE.DataArrayTexture,
+): boolean {
+  const layer = face ? geometry.getAttribute('_matter').getX(face.a) : -1;
+  const matter = MATTERS[layer];
+  if (!uv || !matter || !CUT_OUT.includes(matter)) return true;
+  const { data, width } = pictures.image;
+  const at = (value: number) => Math.floor(THREE.MathUtils.euclideanModulo(value, 1) * width);
+  const alpha = data?.[((layer * width + at(uv.y)) * width + at(uv.x)) * 4 + 3] ?? 255;
+  return alpha / 255 >= SOLID;
 }
 
 /** Reads the colour of each point from the picture of what that corner of the mesh is made of. */

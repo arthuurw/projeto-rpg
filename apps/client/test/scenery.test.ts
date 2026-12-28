@@ -5,7 +5,8 @@ import * as THREE from 'three';
 import { beforeAll, describe, expect, it } from 'vitest';
 import { fillHoles } from '../src/render/layers.ts';
 import { FURNITURE, MATTER_SIZE, MATTERS } from '../src/render/matter.ts';
-import { placement } from '../src/render/scenery.ts';
+import { isSolid, placement } from '../src/render/scenery.ts';
+import { crystalGeometry } from '../src/render/workplaces.ts';
 
 const asset = (path: string) => new URL(`../src/assets/${path}`, import.meta.url);
 /** Whoever walks past is not taller than this. */
@@ -81,12 +82,27 @@ describe('the scenery', () => {
     }
   });
 
-  it('is not so tall as to hide whoever walks behind it', () => {
-    const limits: Record<string, number> = { tower: 11, chapel: 8.8, tavern: 7.6 };
-    for (const object of blocking) {
+  it('is about as tall as what stood there before, or it would hide whoever walks behind it', () => {
+    /** In metres, of the models that these replaced. */
+    const before: Record<string, number> = {
+      tower: 10.95,
+      chapel: 8.25,
+      tavern: 7,
+      home_a: 4.19,
+      home_b: 5.76,
+      forge: 4.12,
+      market: 4.12,
+      mine: 3.88,
+      well: 2.16,
+      tent: 2.08,
+      bridge_debris: 2.55,
+    };
+    const large = blocking.filter(({ size }) => size[0] > 1);
+    expect(new Set(large.map(({ model }) => model))).toEqual(new Set(Object.keys(before)));
+    for (const object of large) {
       const top = new THREE.Vector3(0, meshOf(object.model).getAttribute('POSITION')?.getMax([])[1], 0);
       const height = top.applyMatrix4(placement(object, () => 0)).y;
-      const limit = limits[object.model] ?? 6.2;
+      const limit = (before[object.model] ?? 0) * 1.16;
       expect([nameOf(object), height <= limit, height]).toEqual([nameOf(object), true, height]);
     }
   });
@@ -127,6 +143,65 @@ describe('the holes of a picture', () => {
       const pixels = new Uint8ClampedArray([1, 2, 3, alpha, 4, 5, 6, alpha]);
       fillHoles(pixels);
       expect([...pixels]).toEqual([1, 2, 3, alpha, 4, 5, 6, alpha]);
+    }
+  });
+});
+
+describe('a click on a tree', () => {
+  const pictures = new THREE.DataArrayTexture(
+    new Uint8Array(4 * 4 * 4 * MATTERS.length).fill(255),
+    4,
+    4,
+    MATTERS.length,
+  );
+  const leaves = MATTERS.indexOf('leaves');
+  // One hole, in the third row and second column.
+  (pictures.image.data as Uint8Array)[((leaves * 4 + 2) * 4 + 1) * 4 + 3] = 0;
+  const made = (matter: number) =>
+    new THREE.BufferGeometry().setAttribute(
+      '_matter',
+      new THREE.BufferAttribute(new Uint8Array([matter]), 1),
+    );
+  const face = { a: 0, b: 0, c: 0, normal: new THREE.Vector3(), materialIndex: 0 };
+  const hole = new THREE.Vector2(0.3, 0.6);
+
+  it('goes through the holes between the leaves, wherever the picture repeats', () => {
+    expect(isSolid({ face, uv: hole }, made(leaves), pictures)).toBe(false);
+    expect(isSolid({ face, uv: new THREE.Vector2(-1.7, 3.6) }, made(leaves), pictures)).toBe(false);
+    expect(isSolid({ face, uv: new THREE.Vector2(0.6, 0.6) }, made(leaves), pictures)).toBe(true);
+  });
+
+  it('never goes through what has no holes', () => {
+    expect(isSolid({ face, uv: hole }, made(MATTERS.indexOf('bark')), pictures)).toBe(true);
+    expect(isSolid({ face: null, uv: hole }, made(leaves), pictures)).toBe(true);
+  });
+});
+
+describe('what can be taken from a vein', () => {
+  it('is all stuck to the stones', () => {
+    const part = meshOf('vein');
+    const stones = new THREE.BufferGeometry()
+      .setAttribute(
+        'position',
+        new THREE.BufferAttribute(part.getAttribute('POSITION')?.getArray() ?? new Float32Array(), 3),
+      )
+      .setIndex([...(part.getIndices()?.getArray() ?? [])]);
+    const mesh = new THREE.Mesh(stones, new THREE.MeshBasicMaterial({ side: THREE.DoubleSide }));
+    const crystals = crystalGeometry(mesh).getAttribute('position');
+    const corners = 24;
+    expect(crystals.count / corners).toBe(6);
+    const corner = new THREE.Vector3();
+    for (let one = 0; one < 6; one++) {
+      const box = new THREE.Box3();
+      for (let i = 0; i < corners; i++)
+        box.expandByPoint(corner.fromBufferAttribute(crystals, one * corners + i));
+      const middle = box.getCenter(new THREE.Vector3());
+      const inwards = new THREE.Vector3(0, 0.2, 0).sub(middle).normalize();
+      const [hit] = new THREE.Raycaster(
+        middle.clone().addScaledVector(inwards, -0.05),
+        inwards,
+      ).intersectObject(mesh);
+      expect([one, (hit?.distance ?? 9) < 0.06]).toEqual([one, true]);
     }
   });
 });
