@@ -1,5 +1,6 @@
-import { monsters } from '@rpg/content';
+import { monsters, resources, type Skill } from '@rpg/content';
 import type { Entity, Held, Look, PrivateState, ServerMessage, TickMessage } from '@rpg/protocol';
+import { levelAt } from '@rpg/rules';
 import { Motion } from './motion.ts';
 
 export interface EntityState {
@@ -21,6 +22,9 @@ export type Activity = NonNullable<PrivateState['activity']>;
 export type Hit = NonNullable<TickMessage['hits']>[number];
 export type Speech = NonNullable<TickMessage['said']>[number];
 export type Grave = NonNullable<PrivateState['graves']>[number];
+
+/** Skills that take something out of the world. */
+const GATHERING: ReadonlySet<string> = new Set<Skill>(Object.values(resources).map(({ skill }) => skill));
 
 export type GroundItem = Extract<Entity, { kind: 'item' }>;
 
@@ -57,6 +61,8 @@ export class WorldState {
   readonly hits: Hit[] = [];
   /** Experience earned since someone last looked, for them to empty. */
   readonly gains: Array<{ skill: string; before: number; after: number }> = [];
+  /** Gains worth showing on the character, for whoever draws it to empty. */
+  readonly glows: Array<'gathered' | 'level'> = [];
   /** How trades ended, to be told. */
   readonly endedTrades: Array<'done' | 'failed' | 'cancelled'> = [];
   /** Deaths to be told, each with whether it left a new grave. */
@@ -132,7 +138,10 @@ export class WorldState {
   private notice(skills: Readonly<Record<string, number>> = this.skills): void {
     for (const [skill, after] of Object.entries(skills)) {
       const before = this.skills[skill] ?? 0;
-      if (after > before) this.gains.push({ skill, before, after });
+      if (after <= before) continue;
+      this.gains.push({ skill, before, after });
+      if (levelAt(after) > levelAt(before)) this.glows.push('level');
+      else if (GATHERING.has(skill)) this.glows.push('gathered');
     }
   }
 

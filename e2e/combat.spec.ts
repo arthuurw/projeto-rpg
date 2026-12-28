@@ -1,7 +1,7 @@
 import { type Browser, type BrowserContext, expect, type Page, test } from '@playwright/test';
 import pg from 'pg';
 import { type Game, startGame } from '../tools/game-server.ts';
-import { enterAsNewcomer } from './helpers.ts';
+import { atRest, enterAsNewcomer } from './helpers.ts';
 
 let game: Game;
 let contexts: BrowserContext[] = [];
@@ -105,6 +105,54 @@ test('a monster does not get in the way of what lies at its feet, standing or fa
   const blow = { by: 'x', target: monster.id, damage: 6, health: 0, max: 6 };
   await tell({ hits: [blow], leave: [monster.id] });
   await take();
+});
+
+test('a blow is felt by those in it, and seen by the others', async ({ browser }) => {
+  // In the plaza, where no other monster comes.
+  const ana = await someoneAt(browser, 'Ana', 45, 50);
+  const monster = { id: 'm-test', kind: 'monster', monster: 'drowned_deckhand', health: 6, x: 45, y: 52 };
+  /** Has the page hear of some blows, and returns what they set off and how far the world moved meanwhile. */
+  const strike = (change: object) =>
+    ana.evaluate(async (news) => {
+      const { state, effects, screenOf } = Reflect.get(window, 'rpg');
+      const before = { ...effects };
+      const places = new Set<string>();
+      state.apply({ type: 'tick', tick: state.tick, enter: [], move: [], leave: [], ...news });
+      for (let i = 0; i < 4; i++) {
+        await new Promise(requestAnimationFrame);
+        places.add(JSON.stringify(screenOf({ x: 45, y: 47 })));
+      }
+      const { flashes, sparks, shakes } = effects;
+      return {
+        flashes: flashes - before.flashes,
+        sparks: sparks > before.sparks,
+        shakes: shakes - before.shakes,
+        places: places.size,
+      };
+    }, change);
+  const self = await ana.evaluate(() => Reflect.get(window, 'rpg').state.selfId);
+  const blow = { by: 'x', target: monster.id, damage: 2, health: 4, max: 6 };
+  await atRest(ana, () => ana.evaluate(() => Reflect.get(window, 'rpg').screenOf({ x: 45, y: 47 })));
+
+  // Hit in the very tick it came into sight, before it was ever drawn.
+  expect(await strike({ enter: [monster], hits: [blow] })).toEqual({
+    flashes: 1,
+    sparks: true,
+    shakes: 0,
+    places: 1,
+  });
+  await expect(ana.locator('#names .damage')).toHaveText('2');
+  const nothing = { flashes: 0, sparks: false, shakes: 0, places: 1 };
+  expect(await strike({ hits: [{ ...blow, by: self, damage: 0 }] })).toEqual(nothing);
+  await expect(ana.locator('#names .miss')).toBeVisible();
+
+  const felt = { flashes: 1, sparks: true, shakes: 1, places: 1 };
+  expect(await strike({ hits: [{ ...blow, by: self }] })).toEqual(felt);
+  expect(await strike({ hits: [{ ...blow, by: monster.id, target: self, health: 8, max: 10 }] })).toEqual(
+    felt,
+  );
+  await ana.emulateMedia({ reducedMotion: 'reduce' });
+  expect(await strike({ hits: [{ ...blow, by: self }] })).toEqual({ ...felt, shakes: 0 });
 });
 
 test('beats one of the drowned and takes what it left', async ({ browser }) => {

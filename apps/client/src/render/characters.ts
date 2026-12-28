@@ -18,6 +18,8 @@ import { toolFor } from './workplaces.ts';
 /** The models are about 2.2 units tall; this makes a person fit a door and a tile. */
 const SCALE = 0.72;
 const FADE_SECONDS = 0.15;
+const FLASH_SECONDS = 0.2;
+const FLASH_LIGHT = 0.5;
 /** Turning speed, as the share of the remaining turn done per second. */
 const TURN_RATE = 14;
 
@@ -98,6 +100,8 @@ export class Character {
   private gesturing = 0;
   private readonly body: THREE.Object3D;
   private readonly shapes: THREE.Object3D;
+  /** The body in its own colours, which it shares with others, and how long ago it was hit. */
+  private lit: { mesh: THREE.SkinnedMesh; plain: THREE.Material; age: number } | null = null;
   /** What is in each hand, by item. */
   private readonly held: Record<Hand, { item: string | null; object: THREE.Object3D | null }> = {
     weapon: { item: null, object: null },
@@ -126,6 +130,36 @@ export class Character {
     if (this.pose === 'Death_A') return;
     this.gesturing = this.start(name, true);
     this.pose = null;
+  }
+
+  /** Lights the body up for a moment, as it is hit. */
+  flash(): void {
+    if (this.lit) {
+      this.lit.age = 0;
+      return;
+    }
+    this.body.traverse((mesh) => {
+      if (!(mesh instanceof THREE.SkinnedMesh) || this.lit) return;
+      this.lit = { mesh, plain: mesh.material, age: 0 };
+      mesh.material = mesh.material.clone();
+      mesh.material.emissive.set(0xfff0dc);
+      mesh.material.emissiveIntensity = FLASH_LIGHT;
+    });
+  }
+
+  /** To be called before the blows of a frame, so that each is seen however long the frame takes. */
+  fade(elapsedSeconds: number): void {
+    if (!this.lit) return;
+    const { mesh, plain } = this.lit;
+    this.lit.age += elapsedSeconds;
+    const left = 1 - this.lit.age / FLASH_SECONDS;
+    if (left > 0) {
+      (mesh.material as THREE.MeshStandardMaterial).emissiveIntensity = left * FLASH_LIGHT;
+      return;
+    }
+    (mesh.material as THREE.Material).dispose();
+    mesh.material = plain;
+    this.lit = null;
   }
 
   private start(name: string, once: boolean): number {
@@ -169,6 +203,7 @@ export class Character {
   }
 
   dispose(): void {
+    this.fade(FLASH_SECONDS);
     this.mixer.stopAllAction();
     this.object.traverse((child) => {
       if (child instanceof THREE.SkinnedMesh) child.skeleton.dispose();

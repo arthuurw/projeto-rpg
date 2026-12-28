@@ -555,14 +555,28 @@ button {
 
 #names .damage,
 #names .miss {
-  font-size: 1.15rem;
-  font-weight: 700;
-  color: #ff8a70;
+  font-size: 1.6rem;
+  font-weight: 800;
+  color: #ffcf5c;
+  animation: pop 0.25s ease-out;
 }
 
 #names .miss {
   font-size: 0.8rem;
   color: #d7e6ea;
+  animation: none;
+}
+
+@keyframes pop {
+  from {
+    scale: 1.8;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  #names .damage {
+    animation: none;
+  }
 }
 
 meter {

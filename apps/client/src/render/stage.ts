@@ -6,6 +6,7 @@ import { type Character, type CharacterLibrary, loadCharacters, poseFor } from '
 import { WATER_LEVEL } from './ground.ts';
 import { GroundItems } from './ground-items.ts';
 import { loadGroundTextures } from './ground-material.ts';
+import { Impact } from './impact.ts';
 import { Orbit } from './orbit.ts';
 import { loadScenery } from './scenery.ts';
 import { Sharpness } from './sharpness.ts';
@@ -95,6 +96,7 @@ export class Stage {
   private readonly fights = new Map<string, { foe: string; left: number }>();
   /** Seconds since each monster fell. */
   private readonly fallen = new Map<string, number>();
+  private readonly impact = new Impact();
   private splats: Splat[] = [];
   private splatCount = 0;
   /** The last thing each one said, while it is over their head. */
@@ -140,7 +142,7 @@ export class Stage {
       new THREE.RingGeometry(0.28, 0.4, 20).rotateX(-Math.PI / 2),
       new THREE.MeshBasicMaterial({ color: 0xf2b544, transparent: true, depthWrite: false }),
     );
-    this.scene.add(this.shadows, this.marker);
+    this.scene.add(this.shadows, this.marker, this.impact.points);
     this.items = new GroundItems(terrain.heightAt);
     this.scene.add(this.items.group);
     this.pickable.push(this.items.group);
@@ -183,6 +185,11 @@ export class Stage {
   /** What the ground is showing, for tests to look at. */
   get ground(): TerrainView['info'] {
     return this.terrain.info;
+  }
+
+  /** Blows and gains shown so far, for tests to look at. */
+  get effects(): Impact['info'] {
+    return this.impact.info;
   }
 
   /** Names of people, counters and things in sight, for those in front of the camera. */
@@ -382,13 +389,15 @@ export class Stage {
     (this.marker.material as THREE.MeshBasicMaterial).opacity = 1 - this.markerAge;
 
     this.terrain.update(elapsed, this.focus);
-    this.renderer.render(this.scene, this.camera);
+    this.impact.drawWith(this.camera, () => this.renderer.render(this.scene, this.camera));
     this.info.calls = this.renderer.info.render.calls;
     this.info.triangles = this.renderer.info.render.triangles;
   }
 
   private updateCharacters(elapsed: number): void {
     const { entities } = this.state;
+    this.impact.update(elapsed);
+    for (const character of this.characters.values()) character.fade(elapsed);
     this.showHits(elapsed);
     this.showSpeech(elapsed);
     for (const [id, character] of this.characters) {
@@ -411,12 +420,7 @@ export class Stage {
     let count = 0;
     for (const entity of entities.values()) {
       const { id, motion, look, monster } = entity;
-      let character = this.characters.get(id);
-      if (!character) {
-        character = monster ? this.addMonster(id, monster) : this.library.create(id);
-        this.characters.set(id, character);
-        this.scene.add(character.object);
-      }
+      const character = this.characters.get(id) ?? this.appear(entity);
       motion.update(elapsed * 1000);
       character.object.position.set(motion.x, this.terrain.heightAt(motion.x, motion.y), motion.y);
       const doing = motion.moving ? null : look.doing;
@@ -442,11 +446,21 @@ export class Stage {
       const { x, y, z } = character.object.position;
       if (count < MAX_SHADOWS) this.shadows.setMatrixAt(count++, matrix.makeTranslation(x, y + 0.02, z));
     }
+    this.showGlows();
     this.items.update(this.state.ground);
     this.updateGraves();
     this.workplaces.update(elapsed, new Set(this.state.spent.values()));
     this.shadows.count = count;
     this.shadows.instanceMatrix.needsUpdate = true;
+  }
+
+  /** Someone who just came into sight. */
+  private appear({ id, motion, monster }: EntityState): Character {
+    const character = monster ? this.addMonster(id, monster) : this.library.create(id);
+    character.object.position.set(motion.x, this.terrain.heightAt(motion.x, motion.y), motion.y);
+    this.characters.set(id, character);
+    this.scene.add(character.object);
+    return character;
   }
 
   private addMonster(id: string, kind: string): Character {
@@ -481,16 +495,27 @@ export class Stage {
     for (const hit of this.state.hits.splice(0)) this.showHit(hit);
   }
 
-  private showHit({ by, target, damage, health }: Hit): void {
+  private showGlows(): void {
+    const self = this.characters.get(this.state.selfId);
+    if (!self) return;
+    for (const kind of this.state.glows.splice(0)) this.impact.glow(self.object.position, kind === 'level');
+  }
+
+  private showHit(hit: Hit): void {
+    const { by, target, damage, health } = hit;
     this.fights.set(by, { foe: target, left: FIGHT_SECONDS });
     this.fights.set(target, { foe: by, left: FIGHT_SECONDS });
     const armed = this.state.entities.get(by)?.look.weapon;
     this.characters.get(by)?.gesture(armed ? '1H_Melee_Attack_Chop' : 'Unarmed_Melee_Attack_Punch_A');
-    const struck = this.characters.get(target);
+    const fresh = this.state.entities.get(target);
+    // Whoever came into sight since the last frame has no body yet, and may have been hit already.
+    const struck = this.characters.get(target) ?? (fresh && this.appear(fresh));
     if (!struck) return;
     if (damage > 0 && health > 0) struck.gesture('Hit_A');
     if (health === 0) this.fallen.set(target, 0);
     const at = struck.object.position.clone();
+    const from = this.characters.get(by)?.object.position ?? at;
+    if (this.impact.strike(hit, this.state.selfId, at, from)) struck.flash();
     this.splats.push({ id: `hit${++this.splatCount}`, damage, at, age: 0 });
   }
 

@@ -275,9 +275,9 @@ async function play(): Promise<void> {
   const orders = start(stage, state);
   // Lets the browser tests click on a tile, cross the map and look at what the page knows.
   if (debugging) {
-    const { ground } = stage;
+    const { ground, effects } = stage;
     Object.assign(window, {
-      rpg: { state, orders, ground, screenOf: (tile: Tile) => stage.screenOf(tile) },
+      rpg: { state, orders, ground, effects, screenOf: (tile: Tile) => stage.screenOf(tile) },
     });
   }
 }
