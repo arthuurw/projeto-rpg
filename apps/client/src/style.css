@@ -1,5 +1,6 @@
 :root {
   color-scheme: dark;
+  accent-color: #efbd5a;
   --side: 192px;
   --wood: #2e1d11;
   --wood-lit: #4b311d;
@@ -8,6 +9,8 @@
   --ink: #2a1a0d;
   --gold: #efbd5a;
   --ember: #a5442a;
+  /* Dark enough for the number written over it. */
+  --health: #356f2a;
   --alarm: #ffb9a6;
   --serif: "Palatino Linotype", Palatino, "Book Antiqua", "URW Palladio L", Georgia, serif;
   font-family: var(--serif);
@@ -725,7 +728,7 @@ meter {
   border: 0;
   border-radius: 4px;
   overflow: hidden;
-  background: linear-gradient(to right, #6fbf5a var(--share, 0%), #5a2420 0);
+  background: linear-gradient(to right, var(--health) var(--share, 0%), #5a2420 0);
 }
 
 /* Painted by its own background: the pieces inside are laid out differently by each browser. */
@@ -737,7 +740,9 @@ meter::-moz-meter-bar {
   background: none;
 }
 
+/* Small, over the world, and with nothing written on it. */
 #names meter {
+  --health: #6fbf5a;
   width: 3.4rem;
   height: 6px;
   margin: 2px auto 0;

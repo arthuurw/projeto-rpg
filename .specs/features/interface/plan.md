@@ -3,7 +3,7 @@
 **Approved**: 2026-12-28 - user: "sim" - dito ao TDD de Direção de arte, cuja aprovação o `AGENTS.md` estende a este plano; o dono não viu este arquivo
 **Settled mid-build:** none
 **Review:** sent at 9ca9123
-**Fix pass:** <written when the fix pass is made>
+**Fix pass:** done - o achado: o verde da barra de vida escureceu até o número se ler, e o teste de contraste passou a medi-lo. Das notas, também: botão de rádio na cor do tema
 **Break the plan:** not owed - nenhuma escrita em terceiro e nenhuma porta sem volta: são folha de estilo e desenhos
 
 ## Problem
@@ -21,7 +21,7 @@ Lista do agente, a partir de D14 e do Design Doc; o dono não foi perguntado.
 
 | Must never | Mechanism | Criterion |
 | --- | --- | --- |
-| parecer cópia de outro jogo | desenhos próprios, feitos por script, e a disposição é a que já existia; semelhança conferida antes de integrar | 7, 8 |
+| parecer cópia de outro jogo | desenhos próprios, os ícones por script e a moldura e a paisagem escritas à mão, e a disposição é a que já existia; semelhança conferida antes de integrar | 7, 8 |
 | quebrar o que já se faz nas telas | nenhum id, ordem ou função muda; os testes de navegador passam sem alteração | 6 |
 | texto ilegível sobre madeira ou pergaminho | teste mede o contraste do texto em cada tela | 5 |
 | a letra depender de arquivo com outra licença | só letras do próprio sistema | 4 |

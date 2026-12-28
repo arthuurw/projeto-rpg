@@ -51,7 +51,9 @@ const faint = (page: Page) =>
       if (!text || !element?.checkVisibility() || element.closest('#names, #gains, #fallen, :disabled'))
         continue;
       texts += 1;
-      const back = behind(element);
+      // The number of the health is over the bar, which is beside it in the page and not around it.
+      const bar = element.id === 'health-text' && getComputedStyle(element).getPropertyValue('--health');
+      const back = bar ? read(bar) : behind(element);
       let opacity = 1;
       for (let at: Element | null = element; at; at = at.parentElement)
         opacity *= Number(getComputedStyle(at).opacity);
