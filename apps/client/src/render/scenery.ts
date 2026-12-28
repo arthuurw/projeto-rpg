@@ -101,7 +101,7 @@ function sceneryMaterial(pictures: THREE.Texture): THREE.Material {
       )
       .replace(
         '#include <emissivemap_fragment>',
-        `if (vMatter == ${MATTERS.indexOf('glass').toFixed(1)}) totalEmissiveRadiance += matter.rgb * 0.7;`,
+        `if (vMatter == ${MATTERS.indexOf('glass').toFixed(1)}) totalEmissiveRadiance += matter.rgb * vec3(0.75, 0.6, 0.35);`,
       );
   };
   return material;

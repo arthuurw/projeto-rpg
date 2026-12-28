@@ -2,6 +2,7 @@ import type { Station, Tile, WorldMap } from '@rpg/content';
 import * as THREE from 'three';
 import type { Label } from '../names.ts';
 import type { EntityState, Hit, WorldState } from '../world-state.ts';
+import { createAtmosphere, prepare } from './atmosphere.ts';
 import { type Character, type CharacterLibrary, loadCharacters, poseFor } from './characters.ts';
 import { WATER_LEVEL } from './ground.ts';
 import { GroundItems } from './ground-items.ts';
@@ -14,7 +15,6 @@ import { Sharpness } from './sharpness.ts';
 import { createTerrain, type TerrainView } from './terrain.ts';
 import { Workplaces } from './workplaces.ts';
 
-const SKY = 0xa9cbd8;
 const MAX_SHADOWS = 256;
 /** A little above the head of a character, in tiles. */
 const NAME_HEIGHT = 2.05;
@@ -132,11 +132,12 @@ export class Stage {
     this.applySharpness();
     this.orbit = new Orbit(canvas);
 
-    this.scene.background = new THREE.Color(SKY);
-    this.scene.fog = new THREE.Fog(SKY, 34, 70);
     this.scenery = scenery;
-    this.scene.add(terrain.group, scenery.group, new THREE.HemisphereLight(0xdcecf5, 0x6f6550, 1.9));
-    this.addSun(map.size);
+    const { sun, sky, haze } = createAtmosphere(map.size);
+    this.scene.background = haze.color;
+    this.scene.fog = haze;
+    this.scene.add(terrain.group, scenery.group, sky, sun, sun.target);
+    prepare(this.renderer);
     this.pickable = [...terrain.ground, scenery.group];
 
     this.shadows = new THREE.InstancedMesh(
@@ -264,30 +265,6 @@ export class Stage {
       place(id, 'item', name, ITEM_LABEL_HEIGHT - below * 0.35);
     }
     return labels;
-  }
-
-  /** The scenery never moves, so its shadows are drawn once instead of every frame. */
-  private addSun(size: number): void {
-    const sun = new THREE.DirectionalLight(0xfff1d6, 2.4);
-    sun.position.set(size / 2 - 40, 70, size / 2 + 30);
-    sun.target.position.set(size / 2, 0, size / 2);
-    sun.castShadow = true;
-    sun.shadow.mapSize.set(4096, 4096);
-    sun.shadow.bias = -0.0008;
-    sun.shadow.normalBias = 0.05;
-    const reach = size * 0.72;
-    Object.assign(sun.shadow.camera, {
-      left: -reach,
-      right: reach,
-      top: reach,
-      bottom: -reach,
-      near: 1,
-      far: 220,
-    });
-    this.renderer.shadowMap.enabled = true;
-    this.renderer.shadowMap.autoUpdate = false;
-    this.renderer.shadowMap.needsUpdate = true;
-    this.scene.add(sun, sun.target);
   }
 
   private addClerk({ id, kind, x, y, rotation }: Station) {

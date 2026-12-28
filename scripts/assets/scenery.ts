@@ -316,7 +316,7 @@ const PAINTED: Partial<Record<Matter, (u: number, v: number) => [number, number,
 const TONES: Partial<Record<Matter, [number, number, number]>> = {
   leaves: [0.72, 0.98, 0.9],
   needles: [1.05, 1.15, 1.7],
-  tiles: [0.86, 0.84, 0.88],
+  tiles: [0.8, 0.95, 1.05],
 };
 
 function paintMatters(): Uint8Array {

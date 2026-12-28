@@ -1,0 +1,105 @@
+# Atmosphere
+
+**Approved**: 2026-12-28 - user: "sim" - dito ao TDD de Direção de arte, cuja aprovação o `AGENTS.md` estende a este plano; o dono não viu este arquivo
+**Settled mid-build:** none
+**Review:** pending
+**Fix pass:** pending
+**Break the plan:** not owed - nenhuma escrita em terceiro e nenhuma porta sem volta: é luz
+
+## Problem
+
+A luz é de meio-dia, igual em toda parte, e achata a textura que o mundo acabou de ganhar. Evidência: Design Doc de
+Direção de arte, resumo, item 3, e fatia Atmosphere.
+
+Quando isto for entregue, é fim de tarde: sol baixo e quente, sombras compridas e azuladas, e névoa com cor.
+
+## Must never
+
+Lista do agente, a partir de D10 e D11; o dono não foi perguntado.
+
+| Must never | Mechanism | Criterion |
+| --- | --- | --- |
+| a tela inteira ser pintada duas vezes | o ajuste de tom é feito em cada material, na única passada | 3 |
+| a sombra do cenário ser desenhada a cada quadro | ligada uma vez, sem atualização automática | 2 |
+| nome ou barra de vida sumir no fundo mais escuro | são da página, com contorno próprio, e não passam pela luz | 4 |
+
+## External behavior
+
+None - nenhum terceiro é tocado
+
+## Shape
+
+1. in: `apps/client/src/render/stage.ts` (exists) - pede a luz ao montar a cena
+2. `apps/client/src/render/atmosphere.ts` (new) - sol, céu, névoa, sombra e tom
+3. out: a cena; `apps/client/src/render/portrait.ts` (exists) usa o mesmo tom, para a pessoa ser a mesma no mundo
+
+```mermaid
+flowchart LR
+    S[1. stage.ts] --> A[2. atmosphere.ts] --> O[3. cena e retrato]
+```
+
+**Changes underneath**
+
+| Front | What changes |
+| --- | --- |
+| stored data | nothing to migrate |
+| readers | none |
+| shared code | none - a luz sai de dentro de `stage.ts` |
+
+Data: none - nada gravado é tocado
+
+States: none - nada aqui passa por estados
+
+## Surface
+
+None - nothing consumed outside
+
+## Landing
+
+None - reverter o pull request desfaz tudo
+
+- Nothing else in this change is hard to reverse
+
+## Criteria
+
+### S1: OPE-33, fim de tarde (P1)
+
+**Acceptance Criteria**
+
+1. The light SHALL ser a de um fim de tarde fixo: sol baixo a oeste, mais quente que o céu, e sombra que alcança o mapa inteiro
+2. The shadow do cenário SHALL ser desenhada uma vez; as pessoas e os monstros SHALL seguir com a mancha sob os pés
+3. The picture SHALL sair em uma passada, e a cena com 100 pessoas SHALL ficar em até 400 chamadas e 1 milhão de triângulos
+4. The names e as barras de vida SHALL continuar legíveis, na sombra e na névoa
+5. IF a máquina é lenta THEN a resolução SHALL cair como hoje, e a luz SHALL não mudar
+6. The far end do mundo SHALL se desfazer na névoa antes de a câmera deixar de desenhar, e o que está perto SHALL ficar nítido
+
+## Out of scope
+
+| Excluded | Why |
+| --- | --- |
+| dia e noite, clima | luz fixa basta para a cara (Design Doc) |
+| sombra real de pessoas | redesenhar 100 corpos por quadro estoura D10 |
+
+## Assumptions
+
+O horário e a sombra das pessoas foram aprovados com o Design Doc. A linha abaixo é do agente.
+
+| Assumption | Chosen default | Rationale | Confirmed? |
+| --- | --- | --- | --- |
+| lado do sol | oeste, sobre o mar | a vila fica a leste dele, e a sombra cai para dentro da terra | n |
+
+**Open questions:** a premissa acima - decidida pelo agente, sem bloquear a construção.
+
+## Answers
+
+none - no question was asked
+
+## Differences from the source
+
+None - o go-live segue à espera da medição de quadros por segundo em notebook simples, pendente com o dono
+
+## Sources
+
+- Linear OPE-33 - binding - título e linha da issue
+- Linear, Design Doc 7d1b3c05 - binding - fatia Atmosphere, D10 e D11
+- Linear, TDD cea13468 - binding - seções 9 e 11
