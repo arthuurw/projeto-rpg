@@ -15,6 +15,7 @@ import { createToast, Panels } from './panels.ts';
 import { randomUuid } from './random-uuid.ts';
 import { Stage } from './render/stage.ts';
 import { explain } from './skills-panel.ts';
+import { SoundControl } from './sound/control.ts';
 import { TradeWindow } from './trade-window.ts';
 import { WorldState } from './world-state.ts';
 
@@ -137,7 +138,7 @@ function when(until: number | null): string {
   return `${text('until')} ${date}.`;
 }
 
-function start(stage: Stage, state: WorldState): Orders {
+function start(stage: Stage, state: WorldState, sound: SoundControl): Orders {
   const url = new URL('/ws', location.href);
   url.protocol = location.protocol === 'https:' ? 'wss:' : 'ws:';
   const toast = createToast(element('toast'));
@@ -217,7 +218,8 @@ function start(stage: Stage, state: WorldState): Orders {
     tradeWindow.refresh();
     chat.refresh();
     drawNames(stage.labels(labels));
-    if (debugging) showDebug(stage, state);
+    sound.refresh();
+    if (debugging) showDebug(stage, state, sound);
     requestAnimationFrame(refresh);
   };
   refresh();
@@ -245,7 +247,7 @@ function showMaintenance({ maintenanceAt }: WorldState): void {
   setText(notice, `${text('maintenance')} ${left}`);
 }
 
-function showDebug({ info }: Stage, { self, entities }: WorldState): void {
+function showDebug({ info }: Stage, { self, entities }: WorldState, sound: SoundControl): void {
   element('debug').hidden = false;
   setText(
     element('debug'),
@@ -254,6 +256,7 @@ function showDebug({ info }: Stage, { self, entities }: WorldState): void {
       `calls ${info.calls}`,
       `triangles ${info.triangles}`,
       `entities ${entities.size}`,
+      `sounds ${sound.info.playing}`,
       `tile ${self?.x},${self?.y}`,
     ].join('\n'),
   );
@@ -272,12 +275,20 @@ async function play(): Promise<void> {
   // Only then the server is called: it does not wait long for a page that opens a connection and says nothing.
   await stage.drawn();
   if (leaving.signal.aborted) return stage.stop();
-  const orders = start(stage, state);
+  const sound = new SoundControl(state, text, leaving.signal);
+  const orders = start(stage, state, sound);
   // Lets the browser tests click on a tile, cross the map and look at what the page knows.
   if (debugging) {
     const { ground, effects } = stage;
     Object.assign(window, {
-      rpg: { state, orders, ground, effects, screenOf: (tile: Tile) => stage.screenOf(tile) },
+      rpg: {
+        state,
+        orders,
+        ground,
+        effects,
+        sound: sound.info,
+        screenOf: (tile: Tile) => stage.screenOf(tile),
+      },
     });
   }
 }

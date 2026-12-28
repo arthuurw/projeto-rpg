@@ -24,6 +24,8 @@ export type Hit = NonNullable<TickMessage['hits']>[number] & {
   striker: EntityState | undefined;
   struck: EntityState | undefined;
 };
+/** Something to be heard once. */
+export type Noise = { kind: 'blow'; hit: Hit } | { kind: 'gathered' | 'level' | 'coins' | 'item' };
 export type Speech = NonNullable<TickMessage['said']>[number];
 export type Grave = NonNullable<PrivateState['graves']>[number];
 
@@ -67,6 +69,8 @@ export class WorldState {
   readonly gains: Array<{ skill: string; before: number; after: number }> = [];
   /** Gains worth showing on the character, for whoever draws it to empty. */
   readonly glows: Array<'gathered' | 'level'> = [];
+  /** Everything with a sound of its own, for whoever plays them to empty. */
+  readonly noises: Noise[] = [];
   /** How trades ended, to be told. */
   readonly endedTrades: Array<'done' | 'failed' | 'cancelled'> = [];
   /** Deaths to be told, each with whether it left a new grave. */
@@ -117,7 +121,9 @@ export class WorldState {
           const entity = this.entities.get(hit.target);
           if (entity) entity.health = { now: hit.health, max: hit.max };
           const who = (id: string) => before.get(id) ?? this.entities.get(id);
-          this.hits.push({ ...hit, striker: who(hit.by), struck: who(hit.target) });
+          const seen = { ...hit, striker: who(hit.by), struck: who(hit.target) };
+          this.hits.push(seen);
+          this.noises.push({ kind: 'blow', hit: seen });
         }
         this.chat.push(...(message.said ?? []));
         for (const { id, steps } of message.move) {
@@ -135,7 +141,9 @@ export class WorldState {
           if (entity) entity.look = look;
         }
         if (message.you) {
-          this.notice(message.you.skills);
+          const gathered = this.notice(message.you.skills);
+          // What was just gathered is heard as such, and not as something changing places too.
+          if (!gathered) this.noticeThings(message.you);
           this.learn(message.you);
         }
         break;
@@ -143,14 +151,32 @@ export class WorldState {
     }
   }
 
-  private notice(skills: Readonly<Record<string, number>> = this.skills): void {
+  /** Returns whether something was gathered. */
+  private notice(skills: Readonly<Record<string, number>> = this.skills): boolean {
+    let gathered = false;
     for (const [skill, after] of Object.entries(skills)) {
       const before = this.skills[skill] ?? 0;
       if (after <= before) continue;
       this.gains.push({ skill, before, after });
-      if (levelAt(after) > levelAt(before)) this.glows.push('level');
-      else if (GATHERING.has(skill)) this.glows.push('gathered');
+      const isLevel = levelAt(after) > levelAt(before);
+      if (GATHERING.has(skill)) gathered = true;
+      if (!isLevel && !GATHERING.has(skill)) continue;
+      const kind = isLevel ? 'level' : 'gathered';
+      this.glows.push(kind);
+      this.noises.push({ kind });
     }
+    return gathered;
+  }
+
+  private noticeThings({ inventory, equipment }: PrivateState): void {
+    const coinsIn = (held: readonly Held[]) =>
+      held.reduce((sum, { item, quantity }) => sum + (item === 'coin' ? quantity : 0), 0);
+    const listOf = (held: readonly Held[]) => held.map(({ slot, item, quantity }) => [slot, item, quantity]);
+    const changed = (now: readonly Held[] | undefined, before: readonly Held[]) =>
+      now !== undefined && JSON.stringify(listOf(now)) !== JSON.stringify(listOf(before));
+    if (inventory && coinsIn(inventory) !== coinsIn(this.inventory)) this.noises.push({ kind: 'coins' });
+    else if (changed(inventory, this.inventory) || changed(equipment, this.equipment))
+      this.noises.push({ kind: 'item' });
   }
 
   private learn(you: PrivateState): void {

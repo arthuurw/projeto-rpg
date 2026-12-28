@@ -1,0 +1,183 @@
+import type { Terrain, WorldMap } from '@rpg/content';
+import type { EntityState, Noise, WorldState } from '../world-state.ts';
+
+export type Sound =
+  | 'step_soft'
+  | 'step_hard'
+  | 'step_wood'
+  | 'cut'
+  | 'punch'
+  | 'miss'
+  | 'fall'
+  | 'mining'
+  | 'smithing'
+  | 'cooking'
+  | 'fishing'
+  | 'gathered'
+  | 'coins'
+  | 'item'
+  | 'click'
+  | 'level';
+
+/** Something to be heard, as loud as `volume` says, from 0 to 1. */
+export interface Cue {
+  sound: Sound;
+  volume: number;
+  /** How fast it is played; slower is also lower. */
+  rate: number;
+}
+
+/** Tiles from which nothing is heard; people farther than this are out of sight as well. */
+export const EARSHOT = 16;
+/** Up to this many tiles it is as loud as if it were here. */
+const CLOSE = 1.5;
+/** Tiles between two steps, of someone running. */
+const STRIDE = 1;
+/** A jump longer than this is not a walk: they woke up in town, or the page was away. */
+const LEAP = 4;
+
+const UNDERFOOT: Record<Terrain, { sound: Sound; rate: number }> = {
+  water: { sound: 'step_soft', rate: 0.7 },
+  sand: { sound: 'step_soft', rate: 0.9 },
+  grass: { sound: 'step_soft', rate: 1.05 },
+  path: { sound: 'step_hard', rate: 1 },
+  dirt: { sound: 'step_hard', rate: 0.88 },
+  rock: { sound: 'step_hard', rate: 1.1 },
+  mud: { sound: 'step_soft', rate: 0.72 },
+  bog: { sound: 'step_soft', rate: 0.7 },
+  seabed: { sound: 'step_soft', rate: 0.78 },
+  plank: { sound: 'step_wood', rate: 0.9 },
+};
+const STEP_VOLUME = 0.35;
+
+/** What work sounds like, and the seconds between two strokes; the first two follow the arm that is seen. */
+const WORK: Record<string, { sound: Sound; every: number; volume: number }> = {
+  mining: { sound: 'mining', every: 1.07, volume: 0.6 },
+  smithing: { sound: 'smithing', every: 1.07, volume: 0.6 },
+  cooking: { sound: 'cooking', every: 1.6, volume: 0.5 },
+  fishing: { sound: 'fishing', every: 3.4, volume: 0.5 },
+};
+
+/** What happens to the player is heard as it is, wherever they are. */
+const OWN: Partial<Record<Noise['kind'], { sound: Sound; volume: number }>> = {
+  gathered: { sound: 'gathered', volume: 0.7 },
+  level: { sound: 'level', volume: 0.9 },
+  coins: { sound: 'coins', volume: 0.6 },
+  item: { sound: 'item', volume: 0.5 },
+};
+
+export function volumeAt(distance: number): number {
+  const share = 1 - (distance - CLOSE) / (EARSHOT - CLOSE);
+  return Math.min(1, Math.max(0, share)) ** 2;
+}
+
+/** Turns what the page knows of the world into what is heard. */
+export class Ears {
+  private readonly map: WorldMap;
+  private readonly walks = new Map<string, { x: number; y: number; since: number }>();
+  /** Seconds until the next stroke of whoever is at work. */
+  private readonly strokes = new Map<string, { doing: string; left: number }>();
+
+  constructor(map: WorldMap) {
+    this.map = map;
+  }
+
+  listen(state: WorldState, elapsed: number): Cue[] {
+    const noises = state.noises.splice(0);
+    const { self } = state;
+    if (!self) return [];
+    const cues: Cue[] = [];
+    const hear = (sound: Sound, at: { x: number; y: number }, volume: number, rate = 1) => {
+      const heard = volume * volumeAt(Math.hypot(at.x - self.motion.x, at.y - self.motion.y));
+      if (heard > 0) cues.push({ sound, volume: heard, rate });
+    };
+    for (const noise of noises) {
+      if (noise.kind === 'blow') {
+        const { striker, struck, damage, health } = noise.hit;
+        const at = struck?.motion ?? striker?.motion;
+        if (!at) continue;
+        if (damage === 0) hear('miss', at, 0.5);
+        else hear(striker?.look.weapon ? 'cut' : 'punch', at, 0.9);
+        if (health === 0 && struck?.monster) hear('fall', at, 0.8);
+        continue;
+      }
+      const own = OWN[noise.kind];
+      if (own) cues.push({ ...own, rate: 1 });
+    }
+    for (const entity of state.entities.values()) {
+      const underfoot = this.stepOf(entity);
+      if (underfoot) hear(underfoot.sound, entity.motion, STEP_VOLUME, underfoot.rate);
+      const work = this.strokeOf(entity, elapsed);
+      if (work) hear(work.sound, entity.motion, work.volume);
+    }
+    for (const known of [this.walks, this.strokes])
+      for (const id of known.keys()) if (!state.entities.has(id)) known.delete(id);
+    return cues;
+  }
+
+  private stepOf({ id, motion: { x, y } }: EntityState): { sound: Sound; rate: number } | null {
+    const walk = this.walks.get(id);
+    if (!walk) {
+      this.walks.set(id, { x, y, since: 0 });
+      return null;
+    }
+    const went = Math.hypot(x - walk.x, y - walk.y);
+    const since = went > LEAP ? 0 : walk.since + went;
+    // A slow frame may take several steps at once, and one sound tells it.
+    this.walks.set(id, { x, y, since: since % STRIDE });
+    const [column, row] = [Math.round(x), Math.round(y)];
+    if (since < STRIDE || !this.map.contains(column, row)) return null;
+    return UNDERFOOT[this.map.terrainAt(column, row)];
+  }
+
+  private strokeOf({ id, look, motion }: EntityState, elapsed: number) {
+    const doing = motion.moving ? null : look.doing;
+    const work = doing ? WORK[doing] : undefined;
+    if (!doing || !work) {
+      this.strokes.delete(id);
+      return null;
+    }
+    const last = this.strokes.get(id);
+    // The first comes when the arm falls, half a stroke after it goes up.
+    const left = (last?.doing === doing ? last.left : work.every / 2) - elapsed;
+    this.strokes.set(id, { doing, left: left > 0 ? left : work.every });
+    return left > 0 ? null : work;
+  }
+}
+
+/** Up to this many tiles from them they are as loud as they get. */
+const BESIDE = 3;
+/** Tiles past that from the margin at which the sea is no longer heard, and from the houses for the town. */
+const SEA_REACH = 12;
+const TOWN_REACH = 9;
+
+/** How loud each background is at a place, from 0 to 1. */
+export class Backgrounds {
+  private readonly shore: Array<{ x: number; y: number }> = [];
+  private readonly town: Array<{ x: number; y: number }> = [];
+
+  constructor(map: WorldMap) {
+    for (let y = 0; y < map.size; y++) {
+      for (let x = 0; x < map.size; x++) {
+        if (map.regionAt(x, y).id === 'porto_candeia') this.town.push({ x, y });
+        if (map.terrainAt(x, y) !== 'water') continue;
+        const beside = [
+          [x - 1, y],
+          [x + 1, y],
+          [x, y - 1],
+          [x, y + 1],
+        ] as const;
+        if (beside.some(([a, b]) => map.isWalkable(a, b))) this.shore.push({ x, y });
+      }
+    }
+  }
+
+  at(x: number, y: number): { sea: number; town: number } {
+    const near = (tiles: ReadonlyArray<{ x: number; y: number }>, reach: number) => {
+      let nearest = Number.POSITIVE_INFINITY;
+      for (const tile of tiles) nearest = Math.min(nearest, Math.hypot(tile.x - x, tile.y - y));
+      return Math.min(1, Math.max(0, 1 - (nearest - BESIDE) / reach)) ** 1.5;
+    };
+    return { sea: near(this.shore, SEA_REACH), town: near(this.town, TOWN_REACH) };
+  }
+}

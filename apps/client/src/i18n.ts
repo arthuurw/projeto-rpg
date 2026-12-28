@@ -136,6 +136,8 @@ const pt = {
   level: 'nível',
   grave: 'Seu túmulo',
   miss: 'errou',
+  'sound.mute': 'Sem som',
+  'sound.volume': 'Volume',
   dead: 'Você caiu…',
   'died.away_nothing': 'Enquanto você estava fora, seu personagem caiu e acordou na cidade. Não perdeu nada.',
   'died.away_grave':
@@ -319,6 +321,8 @@ const en: Record<TextKey, string> = {
   level: 'level',
   grave: 'Your grave',
   miss: 'missed',
+  'sound.mute': 'Mute',
+  'sound.volume': 'Volume',
   dead: 'You fell…',
   'died.away_nothing': 'While you were away, your character fell and woke up in town. Nothing was lost.',
   'died.away_grave':

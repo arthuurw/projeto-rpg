@@ -1,0 +1,251 @@
+import { readFileSync } from 'node:fs';
+import { items, worldMap } from '@rpg/content';
+import { beforeEach, describe, expect, it } from 'vitest';
+import places from '../src/assets/sounds/sounds.json' with { type: 'json' };
+import { keepPreference, readPreference } from '../src/sound/preference.ts';
+import { Backgrounds, type Cue, EARSHOT, Ears, volumeAt } from '../src/sound/rules.ts';
+import { MAX_VOICES, Voices } from '../src/sound/voices.ts';
+import { WorldState } from '../src/world-state.ts';
+
+const look = { weapon: null, shield: null, doing: null };
+const person = (id: string, x: number, y: number, change: object = {}) => ({
+  id,
+  kind: 'player' as const,
+  name: id,
+  x,
+  y,
+  look: { ...look, ...change },
+});
+const monster = (id: string, x: number, y: number) => ({
+  id,
+  kind: 'monster' as const,
+  monster: 'drowned_deckhand',
+  health: 6,
+  x,
+  y,
+});
+const named = (cues: Cue[]) => cues.map(({ sound }) => sound);
+
+let state: WorldState;
+let ears: Ears;
+const tell = (news: object) =>
+  state.apply({ type: 'tick', tick: 2, enter: [], move: [], leave: [], ...news });
+/** Has someone walk to a tile and returns what was heard on the way, in small frames. */
+function walk(id: string, x: number, y: number): Cue[] {
+  tell({ move: [{ id, steps: [[x, y]] }] });
+  return Array.from({ length: 20 }, () => {
+    for (const { motion } of state.entities.values()) motion.update(50);
+    return ears.listen(state, 0.05);
+  }).flat();
+}
+
+function enter(x: number, y: number, ...others: Array<ReturnType<typeof person | typeof monster>>) {
+  state = new WorldState();
+  ears = new Ears(worldMap);
+  const entities = [person('me', x, y), ...others];
+  const you = { inventory: [{ slot: 0, item: 'coin', quantity: 5 }], equipment: [], skills: { mining: 10 } };
+  state.apply({ type: 'welcome', tick: 1, tickMs: 600, self: 'me', entities, you });
+  expect(ears.listen(state, 0.05)).toEqual([]);
+}
+beforeEach(() => enter(45, 50));
+
+describe('what is heard', () => {
+  it('has each step sound like the ground it is on', () => {
+    expect(named(walk('me', 45, 51))).toEqual(['step_hard']);
+    const on = (terrain: string) => {
+      for (let y = 1; y < worldMap.size; y++)
+        for (let x = 1; x < worldMap.size; x++)
+          if (worldMap.terrainAt(x, y) === terrain && worldMap.terrainAt(x - 1, y) === terrain)
+            return { x, y };
+      throw new Error(`no ${terrain}`);
+    };
+    const heard = ['plank', 'grass', 'sand', 'mud', 'seabed'].map((terrain) => {
+      const { x, y } = on(terrain);
+      enter(x - 1, y);
+      const [step, ...rest] = walk('me', x, y);
+      expect(rest).toEqual([]);
+      return [step?.sound, step?.rate];
+    });
+    expect(heard.map(([sound]) => sound)).toEqual([
+      'step_wood',
+      'step_soft',
+      'step_soft',
+      'step_soft',
+      'step_soft',
+    ]);
+    // Wet ground sounds lower than dry.
+    for (const wet of heard.slice(3)) expect(wet[1]).toBeLessThan(heard[2]?.[1] as number);
+  });
+
+  it('is silent for whoever wakes up in town', () => {
+    tell({ leave: ['me'], enter: [person('me', 20, 37)] });
+    expect(ears.listen(state, 0.05)).toEqual([]);
+  });
+
+  it('tells blows with a weapon, with a fist, missed and deadly apart', () => {
+    enter(45, 50, monster('m', 46, 50), person('ana', 47, 50, { weapon: 'iron_sword' }));
+    const blow = (by: string, damage: number, health: number, target = 'm') => {
+      tell({
+        hits: [{ by, target, damage, health, max: 6 }],
+        leave: health === 0 && target === 'm' ? ['m'] : [],
+      });
+      return named(ears.listen(state, 0.05));
+    };
+    expect(blow('ana', 2, 4)).toEqual(['cut']);
+    expect(blow('me', 1, 3)).toEqual(['punch']);
+    expect(blow('me', 0, 3)).toEqual(['miss']);
+    // People do not fall with the cry of a monster.
+    expect(blow('m', 10, 0, 'ana')).toEqual(['punch']);
+    expect(blow('ana', 3, 0)).toEqual(['cut', 'fall']);
+  });
+
+  it('repeats the sound of work for as long as it lasts', () => {
+    const during = (doing: string, seconds: number) => {
+      enter(45, 50, person('ana', 46, 50, { doing }));
+      return Array.from({ length: seconds * 10 }, () => named(ears.listen(state, 0.1))).flat();
+    };
+    for (const doing of ['mining', 'smithing', 'cooking']) {
+      const heard = during(doing, 10);
+      expect(new Set(heard)).toEqual(new Set([doing]));
+      expect(heard.length).toBeGreaterThan(4);
+      expect(heard.length).toBeLessThan(12);
+    }
+    expect(during('fishing', 10)).toHaveLength(3);
+    expect(during('dead', 10)).toEqual([]);
+    tell({ look: [{ id: 'ana', ...look }] });
+    expect(ears.listen(state, 5)).toEqual([]);
+  });
+
+  it('is what the player gains, spends and moves around, each once', () => {
+    const heard = (you: object) => {
+      tell({ you });
+      return named(ears.listen(state, 0.05));
+    };
+    const coins = { slot: 0, item: 'coin', quantity: 5 };
+    const ore = { slot: 1, item: 'copper_ore', quantity: 1 };
+    expect(heard({ skills: { mining: 20 }, inventory: [coins, ore] })).toEqual(['gathered']);
+    expect(heard({ skills: { mining: 50 } })).toEqual(['level']);
+    expect(heard({ inventory: [{ ...coins, quantity: 9 }] })).toEqual(['coins']);
+    expect(heard({ inventory: [{ ...coins, quantity: 9 }, ore] })).toEqual(['item']);
+    expect(heard({ equipment: [{ slot: 0, item: 'deck_knife', quantity: 1 }] })).toEqual(['item']);
+    // Told again as it was, or only held for a moment while it changes hands.
+    expect(heard({ inventory: [{ ...coins, quantity: 9, locked: true }, ore] })).toEqual([]);
+    expect(heard({ health: { now: 3, max: 10 } })).toEqual([]);
+    expect(items.coin).toBeDefined();
+  });
+
+  it('fades with distance, to nothing at the edge of sight', () => {
+    expect(EARSHOT).toBe(16);
+    expect([volumeAt(0), volumeAt(1), volumeAt(16), volumeAt(40)]).toEqual([1, 1, 0, 0]);
+    for (let distance = 2; distance < 16; distance++)
+      expect(volumeAt(distance)).toBeLessThan(volumeAt(distance - 1));
+    enter(45, 50, monster('near', 47, 50), monster('far', 55, 50), monster('gone', 62, 50));
+    const hits = ['near', 'far', 'gone'].map((target) => ({ by: 'x', target, damage: 1, health: 5, max: 6 }));
+    tell({ hits });
+    const cues = ears.listen(state, 0.05);
+    expect(cues).toHaveLength(2);
+    expect(cues[1]?.volume).toBeLessThan((cues[0]?.volume ?? 0) / 2);
+  });
+});
+
+describe('voices', () => {
+  it('are at most 16, and the weakest gives way to a stronger one', () => {
+    const voices = new Voices();
+    const cut: number[] = [];
+    const play = (volume: number) => voices.play(volume, () => () => cut.push(volume));
+    for (let i = 1; i <= MAX_VOICES; i++) expect(play(i / 20)).toBe(true);
+    expect([MAX_VOICES, voices.count]).toEqual([16, 16]);
+    expect(play(0.05)).toBe(false);
+    expect(play(0.01)).toBe(false);
+    expect(cut).toEqual([]);
+    expect(play(0.5)).toBe(true);
+    expect(cut).toEqual([0.05]);
+    expect(voices.count).toBe(16);
+  });
+
+  it('are free again when a sound ends', () => {
+    const voices = new Voices();
+    const ends: Array<() => void> = [];
+    for (let i = 0; i < 16; i++)
+      voices.play(1, (ended) => {
+        ends.push(ended);
+        return () => {};
+      });
+    expect(voices.play(1, () => () => {})).toBe(false);
+    ends[3]?.();
+    expect(voices.count).toBe(15);
+    expect(voices.play(0.1, () => () => {})).toBe(true);
+  });
+});
+
+describe('backgrounds', () => {
+  const backgrounds = new Backgrounds(worldMap);
+
+  it('are the sea by the sea and the town in town, and little of either by the mine', () => {
+    expect(backgrounds.at(17, 37).sea).toBeGreaterThan(0.9);
+    expect(backgrounds.at(17, 37).town).toBeLessThan(0.3);
+    expect(backgrounds.at(45, 47).town).toBe(1);
+    expect(backgrounds.at(45, 47).sea).toBeLessThan(0.5);
+    const mine = backgrounds.at(78, 16);
+    expect(mine.sea + mine.town).toBeLessThan(0.15);
+  });
+
+  it('come and go little by little', () => {
+    for (let x = 14; x < 90; x += 0.25) {
+      const [here, there] = [backgrounds.at(x, 40), backgrounds.at(x + 0.25, 40)];
+      expect(Math.abs(here.sea - there.sea)).toBeLessThan(0.08);
+      expect(Math.abs(here.town - there.town)).toBeLessThan(0.08);
+    }
+  });
+});
+
+describe('preference', () => {
+  const storeWith = (value: string | null) => {
+    let kept = value;
+    return () => ({
+      getItem: () => kept,
+      setItem: (_: string, next: string) => {
+        kept = next;
+      },
+    });
+  };
+
+  it('starts at half, and is remembered', () => {
+    const store = storeWith(null);
+    expect(readPreference(store)).toEqual({ volume: 0.5, muted: false });
+    keepPreference(store, { volume: 0.2, muted: true });
+    expect(readPreference(store)).toEqual({ volume: 0.2, muted: true });
+  });
+
+  it('is half again when what was kept is of no use, or nothing can be kept', () => {
+    for (const kept of [
+      '{',
+      '7',
+      'null',
+      '{"volume":9,"muted":false}',
+      '{"volume":"1","muted":true}',
+      '{"volume":0.3}',
+    ])
+      expect(readPreference(storeWith(kept))).toEqual({ volume: 0.5, muted: false });
+    const refusing = () => {
+      throw new Error('SecurityError');
+    };
+    expect(readPreference(refusing)).toEqual({ volume: 0.5, muted: false });
+    expect(() => keepPreference(refusing, { volume: 1, muted: false })).not.toThrow();
+  });
+});
+
+it('has every sound in the file, one after the other', () => {
+  const all = Object.values(places.effects).flat();
+  for (const [i, { at, seconds }] of all.entries()) {
+    expect(seconds).toBeGreaterThan(0.02);
+    const next = all[i + 1];
+    if (next) expect(at + seconds).toBeLessThan(next.at);
+  }
+  const { size } = {
+    size: readFileSync(new URL('../src/assets/sounds/effects.mp3', import.meta.url)).length,
+  };
+  // 64 kbit/s.
+  const last = all.at(-1);
+  expect(size / 8000).toBeGreaterThan((last?.at ?? 0) + (last?.seconds ?? 0));
+});
