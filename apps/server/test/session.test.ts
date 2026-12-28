@@ -576,14 +576,20 @@ describe('leaving and coming back', () => {
   it('erases who an account was, and keeps the character under a name nobody can take', async () => {
     world = await startWorld();
     const ana = await logIn(world.url, 'ana');
-    await createCharacter(world.url, ana, 'Ana');
+    await createCharacter(world.url, ana, 'Ana', {
+      body: 'regular_a',
+      hair: 'long_grey',
+      skin: 'tone_1',
+    });
     await logIn(world.url, 'sem-personagem');
     const client = await database();
     const run = { query: (sql: string, values?: unknown[]) => client.query(sql, values) };
     expect(await deleteAccount(run, { name: 'ANA' })).toBe('deleted');
     expect(await deleteAccount(run, { provider: 'github', providerId: 'sem-personagem' })).toBe('deleted');
     expect(await deleteAccount(run, { name: 'Ana' })).toBe('not_found');
-    expect(await rows('SELECT name FROM character')).toEqual([{ name: 'Jogador#1' }]);
+    expect(await rows('SELECT name, appearance FROM character')).toEqual([
+      { name: 'Jogador#1', appearance: null },
+    ]);
     expect(await rows("SELECT * FROM account WHERE provider <> 'deleted'")).toEqual([]);
     expect(await rows('SELECT * FROM login_session')).toEqual([]);
     expect((await createCharacter(world.url, await logIn(world.url, 'ana'), 'Ana')).status).toBe(201);

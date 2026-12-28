@@ -106,6 +106,8 @@ export async function enterGame(
           ? `create.${reason}`
           : 'create.failed',
       );
+      // On a short window the button and this are too far apart to be seen together.
+      error.scrollIntoView({ block: 'nearest' });
     });
   });
   isCreated = true;

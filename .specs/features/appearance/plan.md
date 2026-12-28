@@ -3,7 +3,7 @@
 **Approved**: 2026-12-28 - user: "sim" - dito ao TDD de Direção de arte, cuja aprovação o `AGENTS.md` estende a este plano; o dono não viu este arquivo
 **Settled mid-build:** none
 **Review:** sent at e9a34f8
-**Fix pass:** pending
+**Fix pass:** done - os 3 achados: o painel deixa lugar para o "Sair" (1), a recusa rola até a vista (2), e excluir a conta apaga a aparência (3). Das notas: a conta da cor da roupa não muda se o pacote ganhar outra cor, e o foco do teclado se distingue da escolha
 **Break the plan:** not run as a round of its own - a porta sem volta (a coluna e os ids das opções) já vem decidida no TDD 4.5 e 4.6 e em D12; a revisão recebe a ordem de atacá-la antes de qualquer integração
 
 ## Problem

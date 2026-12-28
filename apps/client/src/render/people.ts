@@ -71,7 +71,8 @@ export interface Looks {
   dye: number;
 }
 
-const COMMON_DYES = DYES.peasant.length;
+/** Those there were when characters began to be made: one more would change the clothes of everybody. */
+const COMMON_DYES = 3;
 
 /** Clothes over a body, and which of their colours. */
 export interface Dress {

@@ -122,7 +122,7 @@ export async function deleteAccount(
      ), unsaid AS (
        DELETE FROM chat_message USING character c WHERE c.id = character_id AND c.account_id = $1
      )
-     UPDATE character SET name = 'Jogador#' || id, name_key = 'jogador#' || id WHERE account_id = $1`,
+     UPDATE character SET name = 'Jogador#' || id, name_key = 'jogador#' || id, appearance = NULL WHERE account_id = $1`,
     [accountId, timeZone],
   );
   return 'deleted';

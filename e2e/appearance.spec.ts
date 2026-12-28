@@ -81,3 +81,27 @@ test('nobody has to wait for the portrait, nor to have one', async ({ page }) =>
     await server.dispose();
   }
 });
+
+test('on a small window the way out and the reason of a refusal are in sight', async ({ page }) => {
+  const server = await startGame();
+  try {
+    await comeIn(page, server.url);
+    for (const [width, height] of [
+      [1280, 720],
+      [1024, 600],
+      [740, 360],
+      [390, 664],
+      [320, 568],
+    ] as const) {
+      await page.setViewportSize({ width, height });
+      // Only tried: nothing is over it.
+      await page.getByRole('button', { name: 'Sair' }).click({ trial: true });
+      await page.getByLabel('Nome do seu personagem').fill('Jo');
+      await page.getByRole('button', { name: 'Criar personagem' }).click();
+      const refusal = page.getByRole('alert').filter({ hasText: 'Este nome não é permitido.' });
+      await expect(refusal).toBeInViewport({ ratio: 1 });
+    }
+  } finally {
+    await server.dispose();
+  }
+});

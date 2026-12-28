@@ -326,7 +326,8 @@ body:has(#entry:not([hidden])) {
 
 #entry:has(#create:not([hidden])) {
   width: min(38rem, 94vw);
-  max-height: 96vh;
+  /* Room above and below, so that the way out stays in sight. */
+  max-height: calc(100vh - 7rem);
   overflow-y: auto;
 }
 
@@ -388,8 +389,8 @@ body:has(#entry:not([hidden])) {
 }
 
 #looks label:has(:focus-visible) {
-  outline: 2px solid var(--gold);
-  outline-offset: 2px;
+  outline: 2px solid var(--cream);
+  outline-offset: 3px;
 }
 
 #looks input {

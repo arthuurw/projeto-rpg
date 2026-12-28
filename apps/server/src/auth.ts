@@ -189,7 +189,6 @@ export function createAuth({
   };
 }
 
-/** The `name` in the body, or an empty string. */
 /** A page opened before there was a choice sends only the name. */
 async function readNewcomer(request: IncomingMessage): Promise<{ name: string; appearance?: unknown }> {
   const body = (await readJsonBody(request, MAX_BODY_BYTES)) as {
