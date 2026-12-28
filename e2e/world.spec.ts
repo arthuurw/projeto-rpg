@@ -9,6 +9,7 @@ interface Tile {
 /** What the page exposes with `?debug`. */
 interface Debug {
   screenOf(tile: Tile): Tile;
+  ground: { seaSeconds: number; details: number };
   state: { selfId: string; self?: Tile; entities: Map<string, Tile & { monster: string | null }> };
 }
 
@@ -85,6 +86,26 @@ test('a click on a building walks up to it', async ({ browser }) => {
   await expect.poll(() => selfTile(page), { timeout: 10_000 }).toMatchObject({ y: 44 });
   await page.waitForTimeout(1500);
   expect(await selfTile(page)).toMatchObject({ y: 44 });
+});
+
+test('the sea moves without leaps, and there are things on the ground', async ({ browser }) => {
+  const page = await join(browser);
+  const ground = () => page.evaluate(() => ({ ...(Reflect.get(window, 'rpg') as Debug).ground }));
+  await expect.poll(async () => (await ground()).details).toBeGreaterThan(50);
+  const { seaSeconds } = await ground();
+  await expect.poll(async () => (await ground()).seaSeconds).toBeGreaterThan(seaSeconds);
+
+  /** How far the sea went while the page drew nothing for 3 seconds, as a hidden one does. */
+  const leap = await page.evaluate(async () => {
+    const { ground } = Reflect.get(window, 'rpg') as Debug;
+    const before = ground.seaSeconds;
+    const until = performance.now() + 3000;
+    while (performance.now() < until);
+    for (let i = 0; i < 2; i++) await new Promise(requestAnimationFrame);
+    return ground.seaSeconds - before;
+  });
+  expect(leap).toBeGreaterThan(0);
+  expect(leap).toBeLessThan(1);
 });
 
 test('the camera turns, zooms, and clicks still land on the right tile', async ({ browser }) => {

@@ -3,11 +3,13 @@ import * as THREE from 'three';
 import type { Label } from '../names.ts';
 import type { EntityState, Hit, WorldState } from '../world-state.ts';
 import { type Character, type CharacterLibrary, loadCharacters, poseFor } from './characters.ts';
+import { WATER_LEVEL } from './ground.ts';
 import { GroundItems } from './ground-items.ts';
+import { loadGroundTextures } from './ground-material.ts';
 import { Orbit } from './orbit.ts';
 import { loadScenery } from './scenery.ts';
 import { Sharpness } from './sharpness.ts';
-import { createTerrain, type TerrainView, WATER_LEVEL } from './terrain.ts';
+import { createTerrain, type TerrainView } from './terrain.ts';
 import { createGravestone, Workplaces } from './workplaces.ts';
 
 const SKY = 0xa9cbd8;
@@ -101,7 +103,7 @@ export class Stage {
   private readonly clerks: Array<{ character: Character; heading: number }>;
 
   static async load(canvas: HTMLCanvasElement, map: WorldMap, state: WorldState): Promise<Stage> {
-    const terrain = createTerrain(map);
+    const terrain = createTerrain(map, await loadGroundTextures());
     const [scenery, library] = await Promise.all([loadScenery(map, terrain.heightAt), loadCharacters()]);
     return new Stage(canvas, map, state, terrain, scenery, library);
   }
@@ -176,6 +178,11 @@ export class Stage {
     const point = new THREE.Vector3(x, surface, y).project(this.camera);
     const { left, top, width, height } = this.renderer.domElement.getBoundingClientRect();
     return { x: left + ((point.x + 1) / 2) * width, y: top + ((1 - point.y) / 2) * height };
+  }
+
+  /** What the ground is showing, for tests to look at. */
+  get ground(): TerrainView['info'] {
+    return this.terrain.info;
   }
 
   /** Names of people, counters and things in sight, for those in front of the camera. */
@@ -374,6 +381,7 @@ export class Stage {
     this.marker.visible = this.markerAge < 1;
     (this.marker.material as THREE.MeshBasicMaterial).opacity = 1 - this.markerAge;
 
+    this.terrain.update(elapsed, this.focus);
     this.renderer.render(this.scene, this.camera);
     this.info.calls = this.renderer.info.render.calls;
     this.info.triangles = this.renderer.info.render.triangles;

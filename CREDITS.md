@@ -15,6 +15,7 @@ Todo arquivo de arte do jogo aparece aqui, com fonte, autor e licença. Só entr
 | `apps/client/src/assets/models/drowned_sailor.glb`   | KayKit Skeletons 1.0, commit `15b62b9`                                                                                  | Kay Lousberg | CC0     |
 | `apps/client/src/assets/models/scenery.glb`          | [KayKit Medieval Hexagon 1.0](https://github.com/KayKit-Game-Assets/KayKit-Medieval-Hexagon-Pack-1.0), commit `84fa4e9` | Kay Lousberg | CC0     |
 | `apps/client/src/assets/models/gear.glb`             | KayKit Adventurers 1.0, commit `672074b`                                                                                | Kay Lousberg | CC0     |
+| `apps/client/src/assets/textures/ground.webp`        | [ambientCG](https://ambientcg.com): os arquivos e as versões estão em `scripts/assets/ground.ts`                        | ambientCG    | CC0     |
 | `apps/client/src/assets/icons/bread.svg`             | feito para este projeto                                                                                                 | Projeto RPG  | CC0     |
 | `apps/client/src/assets/icons/coin.svg`              | feito para este projeto                                                                                                 | Projeto RPG  | CC0     |
 | `apps/client/src/assets/icons/deck_knife.svg`        | feito para este projeto                                                                                                 | Projeto RPG  | CC0     |
@@ -54,4 +55,4 @@ Todo arquivo de arte do jogo aparece aqui, com fonte, autor e licença. Só entr
 | `apps/client/src/assets/icons/tidesteel_sword.svg`   | feito para este projeto                                                                                                 | Projeto RPG  | CC0     |
 | `apps/client/public/favicon.svg`                     | feito para este projeto                                                                                                 | Projeto RPG  | CC0     |
 
-Os modelos são gerados a partir dos pacotes originais por `scripts/assets/build.ts`.
+Os modelos e as texturas são gerados a partir dos pacotes originais por `scripts/assets/build.ts`.

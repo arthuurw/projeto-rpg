@@ -1,27 +1,10 @@
 import type { Terrain, WorldMap } from '@rpg/content';
 import * as THREE from 'three';
+import { GroundDetail } from './detail.ts';
+import { GROUND, noise, WATER_LEVEL } from './ground.ts';
+import { groundMaterial, plankMaterial, waterMaterial } from './ground-material.ts';
 
-const LOOK: Record<Terrain, { height: number; color: number }> = {
-  water: { height: -1.3, color: 0x2f5d73 },
-  sand: { height: -0.12, color: 0xd9c48c },
-  grass: { height: 0, color: 0x6f9a4e },
-  path: { height: 0, color: 0xb3a486 },
-  dirt: { height: 0, color: 0x9a7b56 },
-  rock: { height: 2.6, color: 0x7d7a78 },
-  mud: { height: -0.1, color: 0x6b6242 },
-  bog: { height: -0.6, color: 0x3f4a35 },
-  seabed: { height: -0.19, color: 0xa59a7a },
-  // Planks float over the sea floor and are drawn apart.
-  plank: { height: -1.3, color: 0x2f5d73 },
-};
-export const WATER_LEVEL = -0.25;
 const PLANK_TOP = 0.12;
-
-/** Repeatable noise in [0, 1): the same tile always looks the same. */
-export function noise(x: number, y: number, salt = 0): number {
-  const value = Math.sin(x * 127.1 + y * 311.7 + salt * 74.7) * 43758.5453;
-  return value - Math.floor(value);
-}
 
 export interface TerrainView {
   readonly group: THREE.Group;
@@ -29,9 +12,12 @@ export interface TerrainView {
   readonly ground: THREE.Object3D[];
   /** Height of the ground, in world units; tile centres are at whole coordinates. */
   heightAt(x: number, y: number): number;
+  /** Moves the sea, and keeps what lies on the ground around whoever plays. */
+  update(elapsed: number, focus: { x: number; z: number }): void;
+  readonly info: { seaSeconds: number; details: number };
 }
 
-export function createTerrain(map: WorldMap): TerrainView {
+export function createTerrain(map: WorldMap, textures: THREE.DataArrayTexture): TerrainView {
   const { size } = map;
   const corners = new Float32Array((size + 1) * (size + 1));
   for (let y = 0; y <= size; y++) {
@@ -50,29 +36,39 @@ export function createTerrain(map: WorldMap): TerrainView {
     return north * (1 - v) + south * v;
   }
 
-  const ground = new THREE.Mesh(
-    groundGeometry(map, cornerAt),
-    new THREE.MeshLambertMaterial({ vertexColors: true, flatShading: true }),
-  );
+  const ground = new THREE.Mesh(groundGeometry(map, cornerAt), groundMaterial(map, textures));
   ground.receiveShadow = true;
 
+  const seaSeconds = { value: 0 };
   const water = new THREE.Mesh(
     new THREE.PlaneGeometry(size * 3, size * 3).rotateX(-Math.PI / 2),
-    new THREE.MeshLambertMaterial({ color: 0x3f86a3, transparent: true, opacity: 0.8 }),
+    waterMaterial(size, corners, seaSeconds),
   );
   water.position.set(size / 2, WATER_LEVEL, size / 2);
 
   // Under the edge of the map, so the open sea has the same depth of colour as the shore.
   const seaFloor = new THREE.Mesh(
     new THREE.PlaneGeometry(size * 3, size * 3).rotateX(-Math.PI / 2),
-    new THREE.MeshLambertMaterial({ color: LOOK.water.color }),
+    new THREE.MeshLambertMaterial({ color: GROUND.water.color }),
   );
-  seaFloor.position.set(size / 2, LOOK.water.height - 0.05, size / 2);
+  seaFloor.position.set(size / 2, GROUND.water.height - 0.05, size / 2);
 
-  const planks = createPlanks(map);
+  const planks = createPlanks(map, plankMaterial(textures));
+  const detail = new GroundDetail(map, heightAt);
   const group = new THREE.Group();
-  group.add(seaFloor, ground, water, planks);
-  return { group, ground: [ground, water, planks], heightAt };
+  group.add(seaFloor, ground, water, planks, detail.group);
+  const info = { seaSeconds: 0, details: 0 };
+  return {
+    group,
+    ground: [ground, water, planks],
+    heightAt,
+    update(elapsed, focus) {
+      seaSeconds.value += elapsed;
+      detail.update(focus);
+      Object.assign(info, { seaSeconds: seaSeconds.value, details: detail.count });
+    },
+    info,
+  };
 }
 
 function cornerHeight(map: WorldMap, x: number, y: number): number {
@@ -85,7 +81,7 @@ function cornerHeight(map: WorldMap, x: number, y: number): number {
     .filter(([cx, cy]) => map.contains(cx as number, cy as number))
     .map(([cx, cy]) => map.terrainAt(cx as number, cy as number));
   const average = (terrains: Terrain[]) =>
-    terrains.reduce((sum, terrain) => sum + LOOK[terrain].height, 0) / terrains.length;
+    terrains.reduce((sum, terrain) => sum + GROUND[terrain].height, 0) / terrains.length;
   // Slopes belong to the tiles nobody walks on, so characters never climb a cliff or wade into the sea.
   const flat = around.filter((terrain) => !['rock', 'water', 'plank', 'bog'].includes(terrain));
   if (flat.length > 0) return average(flat);
@@ -95,8 +91,19 @@ function cornerHeight(map: WorldMap, x: number, y: number): number {
 
 function groundGeometry(map: WorldMap, cornerAt: (x: number, y: number) => number): THREE.BufferGeometry {
   const positions: number[] = [];
-  const colors: number[] = [];
-  const color = new THREE.Color();
+  const normals: number[] = [];
+  const uvs: number[] = [];
+  const shades: number[] = [];
+  /** Of the slope at a corner, so that light rolls over the ground instead of showing its squares. */
+  const slope = (cx: number, cy: number) => {
+    const near = (x: number, y: number) =>
+      cornerAt(Math.min(map.size, Math.max(0, x)), Math.min(map.size, Math.max(0, y)));
+    return new THREE.Vector3(
+      near(cx - 1, cy) - near(cx + 1, cy),
+      2,
+      near(cx, cy - 1) - near(cx, cy + 1),
+    ).normalize();
+  };
   for (let y = 0; y < map.size; y++) {
     for (let x = 0; x < map.size; x++) {
       const vertex = (cx: number, cy: number) => positions.push(cx - 0.5, cornerAt(cx, cy), cy - 0.5);
@@ -119,19 +126,36 @@ function groundGeometry(map: WorldMap, cornerAt: (x: number, y: number) => numbe
               [0, 1],
               [1, 1],
             ] as const);
-      for (const [dx, dy] of quad) vertex(x + dx, y + dy);
-      color.set(LOOK[map.terrainAt(x, y)].color).multiplyScalar(0.94 + noise(x, y, 1) * 0.12);
-      for (let i = 0; i < 6; i++) colors.push(color.r, color.g, color.b);
+      for (const [dx, dy] of quad) {
+        const [cx, cy] = [x + dx, y + dy];
+        vertex(cx, cy);
+        const { x: east, y: up, z: south } = slope(cx, cy);
+        normals.push(east, up, south);
+        // Broad patches, wider than the textures, hide that they repeat.
+        shades.push(0.86 + (noise(cx, cy, 1) + noise(cx >> 2, cy >> 2, 2)) * 0.14);
+      }
+      for (const from of [0, 3]) uvs.push(...projection(positions, positions.length - 18 + from * 3));
     }
   }
   const geometry = new THREE.BufferGeometry();
   geometry.setAttribute('position', new THREE.Float32BufferAttribute(positions, 3));
-  geometry.setAttribute('color', new THREE.Float32BufferAttribute(colors, 3));
-  geometry.computeVertexNormals();
+  geometry.setAttribute('normal', new THREE.Float32BufferAttribute(normals, 3));
+  geometry.setAttribute('uv', new THREE.Float32BufferAttribute(uvs, 2));
+  geometry.setAttribute('shade', new THREE.Float32BufferAttribute(shades, 1));
   return geometry;
 }
 
-function createPlanks(map: WorldMap): THREE.InstancedMesh {
+/** Where the texture lies on a triangle: seen from above, or from the side on a cliff, where it would stretch. */
+function projection(positions: number[], from: number): number[] {
+  const corners = [0, 3, 6].map((i) => new THREE.Vector3().fromArray(positions, from + i));
+  const [a, b, c] = corners as [THREE.Vector3, THREE.Vector3, THREE.Vector3];
+  const facing = b.clone().sub(a).cross(c.clone().sub(a)).normalize();
+  const isCliff = facing.y < 0.6;
+  const facesEast = Math.abs(facing.x) > Math.abs(facing.z);
+  return corners.flatMap(({ x, y, z }) => (isCliff ? [facesEast ? z : x, -y] : [x, z]));
+}
+
+function createPlanks(map: WorldMap, material: THREE.Material): THREE.InstancedMesh {
   const boards: THREE.Matrix4[] = [];
   for (let y = 0; y < map.size; y++) {
     for (let x = 0; x < map.size; x++) {
@@ -143,11 +167,7 @@ function createPlanks(map: WorldMap): THREE.InstancedMesh {
       }
     }
   }
-  const mesh = new THREE.InstancedMesh(
-    new THREE.BoxGeometry(0.46, 0.12, 1),
-    new THREE.MeshLambertMaterial({ color: 0x8a6844 }),
-    boards.length,
-  );
+  const mesh = new THREE.InstancedMesh(new THREE.BoxGeometry(0.46, 0.12, 1), material, boards.length);
   boards.forEach((matrix, index) => {
     mesh.setMatrixAt(index, matrix);
   });
@@ -157,7 +177,6 @@ function createPlanks(map: WorldMap): THREE.InstancedMesh {
 
 /** Colour of each terrain as `#rrggbb`, for the minimap. */
 export function terrainColor(terrain: Terrain): string {
-  if (terrain === 'plank') return '#8a6844';
   if (terrain === 'water') return '#3f86a3';
-  return `#${LOOK[terrain].color.toString(16).padStart(6, '0')}`;
+  return `#${GROUND[terrain].color.toString(16).padStart(6, '0')}`;
 }
