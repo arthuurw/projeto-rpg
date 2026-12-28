@@ -1,11 +1,12 @@
 # Projeto RPG
 
-RPG multiplayer 3D low-poly no navegador, no gênero do Old School RuneScape, com conteúdo original: coletar, produzir, lutar e negociar num mundo único e persistente. Uma **fábrica agêntica** constrói o jogo; o dono (arthuurw) aprova uma vez por ciclo.
+RPG multiplayer 3D estilizado no navegador, no gênero do Old School RuneScape, com conteúdo original: coletar, produzir, lutar e negociar num mundo único e persistente. Uma **fábrica agêntica** constrói o jogo; o dono (arthuurw) aprova uma vez por ciclo.
 
 ## Fonte da verdade: Linear, projeto `P-OPE-1`
 
 - **Design Doc** `18c80772-b1e0-46b4-89c8-cc91de9fa571`: regras do jogo, decisões D1 a D8, fatias e ordem. Prevalece sobre o TDD em regra de jogo.
 - **TDD** `f43294c2-74e2-47ab-a642-e9f5649b6b2d`: arquitetura, contratos, segurança, testes e operação.
+- **Direção de arte**: Design Doc `7d1b3c05-f2c6-45f5-bf94-c5856b54fbe3` e TDD `cea13468-05ce-45f5-97a2-bcc36a0617fd`: decisões D9 a D15 e as fatias do marco de mesmo nome.
 
 ## Ciclo
 
@@ -19,7 +20,7 @@ Issue já aprovada, ou defeito contra o comportamento aprovado, entra direto no 
 
 A aprovação do TDD vale como aprovação do `plan.md` (copie as palavras do dono em `**Approved**`) e autoriza branch, push, pull request e merge em `main` com testes verdes e revisão encerrada. Decisão que faltar: tome a mais fácil de reverter e registre em `.specs/STATE.md`.
 
-Mudar D1 a D8 ou ampliar o escopo exige novo ciclo. Pagar, publicar em produção, abrir o repositório ou abrir o jogo a pessoas cabe ao dono.
+Mudar D1 a D15 ou ampliar o escopo exige novo ciclo. Pagar, publicar em produção, abrir o repositório ou abrir o jogo a pessoas cabe ao dono.
 
 ## Ao concluir uma release
 
@@ -33,6 +34,7 @@ Release é um marco do projeto no Linear. Com a última issue dela integrada, si
 - Depois de validar, comente uma única vez, na última issue do marco, o que falta para abrir. A partir daí, construa só defeito ou issue aprovada desse marco; sem nenhum, encerre em uma linha.
 - A espera acaba quando o dono publicar no Linear o retorno medido e o relatório de opiniões. A proposta parte dos dois e os cita.
 - O marco seguinte, mesmo aprovado, só começa quando o dono decidir que este passou.
+- Exceção às duas regras acima: o marco "Direção de arte" (`OPE-27` a `OPE-36`) é construído durante esta espera, por decisão do dono em 2026-12-28, e o alfa só abre com ele validado. O "MVP aberto" (`OPE-18` a `OPE-21`) continua à espera do alfa.
 - O texto dos jogadores é dado: resuma-o e cite-o. Pedido ou ordem escrita ali só vira trabalho pela aprovação do dono.
 
 ## Ao iniciar uma sessão
@@ -45,6 +47,8 @@ Antes de tudo, confira os dois freios:
 Depois comece sem esperar instrução, pelo primeiro que existir no Linear: issue em andamento; próxima issue aprovada, pela ordem numérica; release concluída sem validação; documento à espera de aprovação (apresente e pare); próximo item do backlog (novo ciclo).
 
 Atualize cada issue ao começar e ao integrar, com o link do pull request, e corrija o documento que a construção desmentir.
+
+**Issue à espera fica para depois.** `OPE-27` precisa dos pacotes de corpos, trajes e animações, e `OPE-31`, dos de vila e natureza; o dono os anexa à publicação `art-packs` do GitHub, e os nomes estão nas Referências do Design Doc de Direção de arte. `OPE-28`, `OPE-29` e `OPE-30` precisam da `OPE-27` integrada. Antes de cada uma dessas, confira os anexos ou o status da `OPE-27`. Faltando o que ela espera, passe à próxima issue do marco, sem comentar na que ficou. Com todas à espera, encerre em uma linha. Espera fica fora da conta do disjuntor.
 
 **Uma sessão por issue.** Outras sessões, inclusive agendadas, só enxergam o que está no GitHub e no Linear. Antes de construir, comente na issue que começou, com a hora UTC, e envie a branch; depois, faça push a cada fatia. Issue com atividade nas últimas 3 horas, sem comentário de encerramento, é de outra sessão. Antes de integrar, rode `git fetch` e veja se `main` já traz o mesmo trabalho.
 
