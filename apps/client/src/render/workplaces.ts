@@ -1,7 +1,7 @@
 import { type ResourceNode, resources, type Skill, type Station, type WorldMap } from '@rpg/content';
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
-import { WATER_LEVEL } from './terrain.ts';
+import { WATER_LEVEL } from './ground.ts';
 
 /** Just over the water, to be seen. */
 const SEA_LEVEL = WATER_LEVEL + 0.03;
