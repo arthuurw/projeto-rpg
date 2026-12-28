@@ -64,22 +64,36 @@ describe('what is heard', () => {
       enter(x - 1, y);
       const [step, ...rest] = walk('me', x, y);
       expect(rest).toEqual([]);
-      return [step?.sound, step?.rate];
+      return step?.sound;
     });
-    expect(heard.map(([sound]) => sound)).toEqual([
-      'step_wood',
-      'step_soft',
-      'step_soft',
-      'step_soft',
-      'step_soft',
-    ]);
-    // Wet ground sounds lower than dry.
-    for (const wet of heard.slice(3)) expect(wet[1]).toBeLessThan(heard[2]?.[1] as number);
+    expect(heard).toEqual(['step_wood', 'step_soft', 'step_soft', 'step_wet', 'step_wet']);
   });
 
   it('is silent for whoever wakes up in town', () => {
     tell({ leave: ['me'], enter: [person('me', 20, 37)] });
     expect(ears.listen(state, 0.05)).toEqual([]);
+  });
+
+  it('leaves out what was walked while nobody was listening, and goes on from there', () => {
+    enter(45, 50, person('ana', 40, 50));
+    tell({ hits: [{ by: 'x', target: 'me', damage: 1, health: 9, max: 10 }] });
+    const steps = [41, 42, 43, 44].map((x) => [x, 51]);
+    tell({ move: [{ id: 'ana', steps }] });
+    ears.resume(state);
+    const heard = Array.from({ length: 30 }, () => {
+      for (const { motion } of state.entities.values()) motion.update(50);
+      return ears.listen(state, 0.05);
+    }).flat();
+    expect(state.entities.get('ana')?.motion).toMatchObject({ x: 44, moving: false });
+    expect(heard).toEqual([]);
+    expect(named(walk('ana', 45, 51))).toEqual(['step_hard']);
+  });
+
+  it('has the blow that kills heard by whoever already woke up in town', () => {
+    enter(70, 20);
+    tell({ hits: [{ by: 'x', target: 'me', damage: 9, health: 0, max: 10 }] });
+    tell({ leave: ['me'], enter: [person('me', 45, 47)] });
+    expect(ears.listen(state, 0.05)).toMatchObject([{ sound: 'punch', volume: 0.9 }]);
   });
 
   it('tells blows with a weapon, with a fist, missed and deadly apart', () => {
@@ -124,7 +138,7 @@ describe('what is heard', () => {
     const coins = { slot: 0, item: 'coin', quantity: 5 };
     const ore = { slot: 1, item: 'copper_ore', quantity: 1 };
     expect(heard({ skills: { mining: 20 }, inventory: [coins, ore] })).toEqual(['gathered']);
-    expect(heard({ skills: { mining: 50 } })).toEqual(['level']);
+    expect(heard({ skills: { mining: 50 } })).toEqual(['gathered', 'level']);
     expect(heard({ inventory: [{ ...coins, quantity: 9 }] })).toEqual(['coins']);
     expect(heard({ inventory: [{ ...coins, quantity: 9 }, ore] })).toEqual(['item']);
     expect(heard({ equipment: [{ slot: 0, item: 'deck_knife', quantity: 1 }] })).toEqual(['item']);
@@ -149,17 +163,18 @@ describe('what is heard', () => {
 });
 
 describe('voices', () => {
-  it('are at most 16, and the weakest gives way to a stronger one', () => {
+  it('are at most 16, and the farthest gives way to a closer one', () => {
     const voices = new Voices();
     const cut: number[] = [];
-    const play = (volume: number) => voices.play(volume, () => () => cut.push(volume));
-    for (let i = 1; i <= MAX_VOICES; i++) expect(play(i / 20)).toBe(true);
-    expect([MAX_VOICES, voices.count]).toEqual([16, 16]);
-    expect(play(0.05)).toBe(false);
-    expect(play(0.01)).toBe(false);
+    const play = (distance: number) => voices.play(distance, () => () => cut.push(distance));
+    expect(MAX_VOICES).toBe(16);
+    for (let distance = 1; distance <= 16; distance++) expect(play(distance / 2)).toBe(true);
+    expect(voices.count).toBe(16);
+    expect(play(8)).toBe(false);
+    expect(play(12)).toBe(false);
     expect(cut).toEqual([]);
-    expect(play(0.5)).toBe(true);
-    expect(cut).toEqual([0.05]);
+    expect(play(4)).toBe(true);
+    expect(cut).toEqual([8]);
     expect(voices.count).toBe(16);
   });
 
@@ -174,7 +189,7 @@ describe('voices', () => {
     expect(voices.play(1, () => () => {})).toBe(false);
     ends[3]?.();
     expect(voices.count).toBe(15);
-    expect(voices.play(0.1, () => () => {})).toBe(true);
+    expect(voices.play(9, () => () => {})).toBe(true);
   });
 });
 

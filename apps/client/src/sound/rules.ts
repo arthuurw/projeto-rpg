@@ -5,6 +5,7 @@ export type Sound =
   | 'step_soft'
   | 'step_hard'
   | 'step_wood'
+  | 'step_wet'
   | 'cut'
   | 'punch'
   | 'miss'
@@ -23,6 +24,8 @@ export type Sound =
 export interface Cue {
   sound: Sound;
   volume: number;
+  /** How far away it is, in tiles: with too much to hear, the farthest gives way. */
+  distance: number;
   /** How fast it is played; slower is also lower. */
   rate: number;
 }
@@ -37,15 +40,15 @@ const STRIDE = 1;
 const LEAP = 4;
 
 const UNDERFOOT: Record<Terrain, { sound: Sound; rate: number }> = {
-  water: { sound: 'step_soft', rate: 0.7 },
+  water: { sound: 'step_wet', rate: 0.85 },
   sand: { sound: 'step_soft', rate: 0.9 },
   grass: { sound: 'step_soft', rate: 1.05 },
   path: { sound: 'step_hard', rate: 1 },
   dirt: { sound: 'step_hard', rate: 0.88 },
   rock: { sound: 'step_hard', rate: 1.1 },
-  mud: { sound: 'step_soft', rate: 0.72 },
-  bog: { sound: 'step_soft', rate: 0.7 },
-  seabed: { sound: 'step_soft', rate: 0.78 },
+  mud: { sound: 'step_wet', rate: 0.9 },
+  bog: { sound: 'step_wet', rate: 0.85 },
+  seabed: { sound: 'step_wet', rate: 1.05 },
   plank: { sound: 'step_wood', rate: 0.9 },
 };
 const STEP_VOLUME = 0.35;
@@ -77,9 +80,17 @@ export class Ears {
   private readonly walks = new Map<string, { x: number; y: number; since: number }>();
   /** Seconds until the next stroke of whoever is at work. */
   private readonly strokes = new Map<string, { doing: string; left: number }>();
+  /** Who is still walking what they walked while nobody was listening. */
+  private readonly late = new Set<string>();
 
   constructor(map: WorldMap) {
     this.map = map;
+  }
+
+  /** After a while without listening: what went on is over, even if it is still to be seen. */
+  resume(state: WorldState): void {
+    state.noises.length = 0;
+    for (const { id, motion } of state.entities.values()) if (motion.moving) this.late.add(id);
   }
 
   listen(state: WorldState, elapsed: number): Cue[] {
@@ -88,13 +99,15 @@ export class Ears {
     if (!self) return [];
     const cues: Cue[] = [];
     const hear = (sound: Sound, at: { x: number; y: number }, volume: number, rate = 1) => {
-      const heard = volume * volumeAt(Math.hypot(at.x - self.motion.x, at.y - self.motion.y));
-      if (heard > 0) cues.push({ sound, volume: heard, rate });
+      const distance = Math.hypot(at.x - self.motion.x, at.y - self.motion.y);
+      const heard = volume * volumeAt(distance);
+      if (heard > 0) cues.push({ sound, volume: heard, distance, rate });
     };
     for (const noise of noises) {
       if (noise.kind === 'blow') {
         const { striker, struck, damage, health } = noise.hit;
-        const at = struck?.motion ?? striker?.motion;
+        // Whoever fell may have woken up in town already, and it is still on them that the blow fell.
+        const at = struck?.id === self.id ? self.motion : (struck?.motion ?? striker?.motion);
         if (!at) continue;
         if (damage === 0) hear('miss', at, 0.5);
         else hear(striker?.look.weapon ? 'cut' : 'punch', at, 0.9);
@@ -102,7 +115,7 @@ export class Ears {
         continue;
       }
       const own = OWN[noise.kind];
-      if (own) cues.push({ ...own, rate: 1 });
+      if (own) cues.push({ ...own, distance: 0, rate: 1 });
     }
     for (const entity of state.entities.values()) {
       const underfoot = this.stepOf(entity);
@@ -110,12 +123,14 @@ export class Ears {
       const work = this.strokeOf(entity, elapsed);
       if (work) hear(work.sound, entity.motion, work.volume);
     }
-    for (const known of [this.walks, this.strokes])
+    for (const known of [this.walks, this.strokes, this.late])
       for (const id of known.keys()) if (!state.entities.has(id)) known.delete(id);
     return cues;
   }
 
-  private stepOf({ id, motion: { x, y } }: EntityState): { sound: Sound; rate: number } | null {
+  private stepOf({ id, motion }: EntityState): { sound: Sound; rate: number } | null {
+    const { x, y } = motion;
+    if (!motion.moving) this.late.delete(id);
     const walk = this.walks.get(id);
     if (!walk) {
       this.walks.set(id, { x, y, since: 0 });
@@ -126,7 +141,7 @@ export class Ears {
     // A slow frame may take several steps at once, and one sound tells it.
     this.walks.set(id, { x, y, since: since % STRIDE });
     const [column, row] = [Math.round(x), Math.round(y)];
-    if (since < STRIDE || !this.map.contains(column, row)) return null;
+    if (since < STRIDE || this.late.has(id) || !this.map.contains(column, row)) return null;
     return UNDERFOOT[this.map.terrainAt(column, row)];
   }
 

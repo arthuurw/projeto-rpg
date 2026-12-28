@@ -93,6 +93,18 @@ test('the world is silent until the first click, and then it is heard as loud as
   await expect(mute).toHaveAttribute('aria-pressed', 'true');
 });
 
+test('a page that is no longer in the world is silent', async ({ page }) => {
+  await enterAsNewcomer(page, game.url);
+  await comeBack(page);
+  await step(page);
+  await expect.poll(async () => (await heard(page)).state).toBe('running');
+  const other = await page.context().newPage();
+  await comeBack(other);
+  await expect(page.locator('#notice')).toContainText('foi aberto em outro lugar', { timeout: 30_000 });
+  await expect.poll(async () => (await heard(page)).state).toBe('off');
+  await other.close();
+});
+
 test('the game goes on without sounds, and asks for them again', async ({ page }) => {
   const errors: string[] = [];
   page.on('pageerror', (error) => errors.push(error.message));

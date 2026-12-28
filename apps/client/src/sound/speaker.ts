@@ -42,13 +42,13 @@ export class Speaker {
     if (this.context) this.master?.gain.setTargetAtTime(this.loudness, this.context.currentTime, GLIDE);
   }
 
-  play({ sound, volume, rate }: Cue): void {
+  play({ sound, volume, distance, rate }: Cue): void {
     const { context, master, effects } = this;
     const takes = places.effects[sound];
     const take = takes[Math.floor(Math.random() * takes.length)];
     if (!context || !master || !effects || !take || context.state !== 'running' || this.loudness === 0)
       return;
-    const isPlayed = this.voices.play(volume, (ended) => {
+    const isPlayed = this.voices.play(distance, (ended) => {
       const source = context.createBufferSource();
       const gain = context.createGain();
       source.buffer = effects;

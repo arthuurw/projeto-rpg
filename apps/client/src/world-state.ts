@@ -159,11 +159,11 @@ export class WorldState {
       if (after <= before) continue;
       this.gains.push({ skill, before, after });
       const isLevel = levelAt(after) > levelAt(before);
-      if (GATHERING.has(skill)) gathered = true;
-      if (!isLevel && !GATHERING.has(skill)) continue;
-      const kind = isLevel ? 'level' : 'gathered';
-      this.glows.push(kind);
-      this.noises.push({ kind });
+      const isGathered = GATHERING.has(skill);
+      gathered ||= isGathered;
+      if (isGathered) this.noises.push({ kind: 'gathered' });
+      if (isLevel) this.noises.push({ kind: 'level' });
+      if (isLevel || isGathered) this.glows.push(isLevel ? 'level' : 'gathered');
     }
     return gathered;
   }

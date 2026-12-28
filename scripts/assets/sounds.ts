@@ -131,6 +131,24 @@ function chime(): Float32Array {
   return samples;
 }
 
+/** The foot leaving the wet ground, made for this game: a short hiss that closes as it dies. */
+function wet(step: Float32Array, seed: number): Float32Array {
+  const samples = new Float32Array(Math.round(RATE * 0.26));
+  let [low, band, random] = [0, 0, seed];
+  for (let i = 0; i < samples.length; i++) {
+    const seconds = i / RATE;
+    // Repeatable, so that the file only changes when something here does.
+    random = (random * 1_103_515_245 + 12_345) % 2 ** 31;
+    const cutoff = 500 + 2600 * Math.exp(-seconds * 16) + 700 * Math.sin(seconds * 95 + seed);
+    const pull = 2 * Math.sin((Math.PI * Math.max(200, cutoff)) / RATE);
+    low += pull * band;
+    band += pull * (random / 2 ** 30 - 1 - low - 0.35 * band);
+    const swell = Math.min(1, seconds * 90) * Math.exp(-seconds * 17);
+    samples[i] = band * swell * 0.9 + (step[i] ?? 0) * 0.5;
+  }
+  return samples;
+}
+
 /** Lays pieces over a circle of some seconds, so that its end runs into its beginning. */
 function circle(
   seconds: number,
@@ -204,7 +222,12 @@ const effects: Record<string, Array<{ at: number; seconds: number }>> = {};
 const sounds = Object.entries(EFFECTS).flatMap(([name, takes]) =>
   takes.map(([source, inside]) => [name, trimmed(read(source, inside))] as const),
 );
-for (const [name, samples] of [...sounds, ['level', trimmed(chime())] as const]) {
+const steps = sounds.filter(([name]) => name === 'step_soft');
+const own = [
+  ...steps.slice(0, 3).map(([, step], i) => ['step_wet', trimmed(wet(step, i + 1))] as const),
+  ['level', trimmed(chime())] as const,
+];
+for (const [name, samples] of [...sounds, ...own]) {
   const at = rounded(parts.reduce((sum, { length }) => sum + length, 0) / RATE);
   effects[name] = [...(effects[name] ?? []), { at, seconds: rounded(samples.length / RATE) }];
   parts.push(samples, gap);

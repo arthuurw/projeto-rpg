@@ -44,17 +44,21 @@ export class SoundControl {
       'click',
       ({ target }) => {
         if (target instanceof Element && target.closest('button'))
-          this.speaker.play({ sound: 'click', volume: 0.35, rate: 1 });
+          this.speaker.play({ sound: 'click', volume: 0.35, distance: 0, rate: 1 });
       },
       { signal: leaving },
     );
-    // What went on meanwhile is over.
-    document.addEventListener('visibilitychange', () => state.noises.splice(0), { signal: leaving });
-    leaving.addEventListener('abort', () => this.speaker.stop());
+    document.addEventListener('visibilitychange', () => this.ears.resume(state), { signal: leaving });
+    leaving.addEventListener('abort', () => this.stop());
   }
 
   get info(): Speaker['info'] {
     return this.speaker.info;
+  }
+
+  /** For good: this page is no longer in the world. */
+  stop(): void {
+    this.speaker.stop();
   }
 
   /** To be called every frame. */
@@ -62,8 +66,8 @@ export class SoundControl {
     const now = performance.now();
     const cues = this.ears.listen(this.state, (now - this.last) / 1000);
     this.last = now;
-    // The loudest first: they are the ones to be heard if there are not enough voices.
-    for (const cue of cues.sort((a, b) => b.volume - a.volume)) this.speaker.play(cue);
+    // The closest first: they are the ones to be heard if there are not enough voices.
+    for (const cue of cues.sort((a, b) => a.distance - b.distance)) this.speaker.play(cue);
     const { self } = this.state;
     this.speaker.surround(self ? this.backgrounds.at(self.motion.x, self.motion.y) : { sea: 0, town: 0 });
   }

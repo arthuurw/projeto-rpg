@@ -3,7 +3,7 @@
 **Approved**: 2026-12-28 - user: "sim" - dito ao TDD de Direção de arte, cuja aprovação o `AGENTS.md` estende a este plano; o dono não viu este arquivo
 **Settled mid-build:** none
 **Review:** sent at 56978c3
-**Fix pass:** <written when the fix pass is made>
+**Fix pass:** done - os 4 achados: página que perdeu o personagem, foi banida ou ficou velha cala (1); o que se andou com a aba escondida não soa na volta (2); lama e leito têm passo molhado próprio, feito aqui sobre o passo do Kenney, para manter um autor por família (3); a voz se disputa pela distância, como diz o Design Doc, e o critério 5 foi corrigido (4). Das notas, também: coletar e subir de nível soam os dois, e o golpe que mata soa para quem já acordou na vila
 **Break the plan:** not owed - nenhuma escrita em terceiro e nenhuma porta sem volta: o som é do cliente, e a preferência fica no navegador
 
 ## Problem
@@ -20,7 +20,7 @@ Lista do agente, a partir do Design Doc e do TDD; o dono não foi perguntado.
 | Must never | Mechanism | Criterion |
 | --- | --- | --- |
 | som antes de a pessoa tocar na página, ou com a aba escondida | o contexto de áudio só nasce em um clique ou tecla, e é suspenso quando a aba se esconde | 6, 7 |
-| cem pessoas virarem barulho, ou pesarem no computador | teto de 16 vozes; a mais fraca cede, e o que é mais fraco que todas nem começa | 5 |
+| cem pessoas virarem barulho, ou pesarem no computador | teto de 16 vozes; a mais distante cede, e o que é mais distante que todas nem começa | 5 |
 | som pesar na primeira carga, ou impedir de jogar | os arquivos só são pedidos depois do primeiro gesto; se faltarem, o jogo segue mudo | 6, 9 |
 | arte sem licença | só CC0 ou feito aqui, com linha em `CREDITS.md`, conferida por teste | 10 |
 
@@ -97,7 +97,7 @@ Do acervo ao alto-falante.
 2. WHEN um golpe acerta, erra ou mata um monstro THEN o jogo SHALL tocar um som próprio de cada caso, e arma SHALL soar diferente de soco
 3. WHILE alguém minera, forja, cozinha ou pesca à vista THEN o jogo SHALL repetir o som desse trabalho; WHEN quem joga coleta algo, sobe de nível, recebe ou gasta moedas, ou muda o que carrega THEN SHALL tocar o som disso; WHEN um botão é clicado THEN SHALL tocar um clique
 4. The volume de cada som SHALL cair com a distância de quem joga, até zero a 16 quadrados
-5. The game SHALL tocar no máximo 16 sons ao mesmo tempo, fora o ambiente; o mais fraco SHALL ceder a um mais forte, e um som mais fraco que todos SHALL não tocar
+5. The game SHALL tocar no máximo 16 sons ao mesmo tempo, fora o ambiente; o mais distante SHALL ceder a um mais próximo, e um som mais distante que todos SHALL não tocar
 6. WHILE ninguém clicou nem teclou na página THEN nada SHALL tocar nem ser baixado; IF os sons não puderem ser baixados THEN o jogo SHALL seguir mudo, sem aviso de erro, e SHALL tentar de novo no próximo gesto
 7. WHILE a aba está escondida THEN nada SHALL tocar, e o que aconteceu nesse tempo SHALL não tocar depois; WHEN quem joga sai do mundo THEN o som SHALL acabar
 
@@ -134,7 +134,7 @@ linhas abaixo são do agente, pela regra "tome a mais fácil de reverter"; por i
 
 | Assumption | Chosen default | Rationale | Confirmed? |
 | --- | --- | --- | --- |
-| famílias e autores | passos e interface: Kenney; golpes e trabalho: rubberduck; mar: jasinski; vila: Thimras; nível: feito aqui | um autor por família, como o default pede | n |
+| famílias e autores | passos e interface: Kenney; golpes e trabalho: rubberduck; mar: jasinski; vila: Thimras; nível e passo molhado: feitos aqui | um autor por família, como o default pede | n |
 | formato | MP3 | todo navegador atual o lê; OGG falha em Safari antigo | n |
 
 **Open questions:** as duas premissas acima - decididas pelo agente, sem bloquear a construção.

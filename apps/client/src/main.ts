@@ -115,6 +115,9 @@ async function dismissFeedback(): Promise<void> {
   await logOut();
 }
 
+/** There is no going on from these in this page. */
+const OVER = ['outdated', 'taken', 'signed_out', 'banned', 'closed'];
+
 function showStatus(
   status: ConnectionStatus | 'loading' | 'failed' | 'unreachable' | 'leaving',
   until?: number | null,
@@ -126,9 +129,7 @@ function showStatus(
   element('connection').hidden = !online;
   element('notice').hidden = online;
   setText(element('notice-text'), online ? '' : label);
-  reload.hidden = !['outdated', 'failed', 'unreachable', 'taken', 'signed_out', 'banned', 'closed'].includes(
-    status,
-  );
+  reload.hidden = ![...OVER, 'failed', 'unreachable'].includes(status);
 }
 
 /** End of a sanction, in words. */
@@ -150,6 +151,7 @@ function start(stage: Stage, state: WorldState, sound: SoundControl): Orders {
     tab: randomUuid(),
     onStatus(status, until) {
       showStatus(status, until);
+      if (OVER.includes(status)) sound.stop();
       // A refused connection does not say why; an ended login shows up here.
       if (status === 'offline') {
         fetchMe().then(
