@@ -1,6 +1,6 @@
 import { expect, type Page, test } from '@playwright/test';
 import { startGame } from '../tools/game-server.ts';
-import { clickTile, enterAsNewcomer, walk, whereIs } from './helpers.ts';
+import { clickTile, enterToLook, walk, whereIs } from './helpers.ts';
 
 interface Body {
   looks: { dye: number };
@@ -23,11 +23,7 @@ test('a person has an adult body in one drawing, runs, and looks the same to eve
   try {
     const [mine, theirs] = await Promise.all([one.newPage(), other.newPage()]);
     for (const page of [mine, theirs]) {
-      await enterAsNewcomer(page, `${server.url}/?debug`);
-      await page.goto(`${server.url}/?debug`);
-      await expect
-        .poll(() => page.evaluate(() => Boolean(Reflect.get(window, 'rpg')?.state.self)))
-        .toBe(true);
+      await enterToLook(page, server.url);
     }
     const me = await selfOf(mine);
     await expect.poll(async () => (await bodyOf(mine, me))?.doing).toBe('idle');
@@ -54,9 +50,7 @@ test('a person has an adult body in one drawing, runs, and looks the same to eve
 test('a body does what its person is doing, with the right thing in hand', async ({ page }) => {
   const server = await startGame();
   try {
-    await enterAsNewcomer(page, `${server.url}/?debug`);
-    await page.goto(`${server.url}/?debug`);
-    await expect.poll(() => page.evaluate(() => Boolean(Reflect.get(window, 'rpg')?.state.self))).toBe(true);
+    await enterToLook(page, server.url);
     const me = await selfOf(page);
     const { x, y } = await whereIs(page);
     /** Has the page hear of someone else, and says what their body does in each of the next frames. */
@@ -117,11 +111,7 @@ test('what one puts on shows on the body, for everyone, and comes off again', as
   try {
     const [mine, theirs] = await Promise.all([one.newPage(), other.newPage()]);
     for (const page of [mine, theirs]) {
-      await enterAsNewcomer(page, `${server.url}/?debug`);
-      await page.goto(`${server.url}/?debug`);
-      await expect
-        .poll(() => page.evaluate(() => Boolean(Reflect.get(window, 'rpg')?.state.self)))
-        .toBe(true);
+      await enterToLook(page, server.url);
     }
     const me = await selfOf(mine);
     const { looks } = (await bodyOf(mine, me)) as Body;
@@ -164,9 +154,7 @@ test('what one puts on shows on the body, for everyone, and comes off again', as
 test('the drowned sway, drag themselves along, and only hurry to a fight', async ({ page }) => {
   const server = await startGame();
   try {
-    await enterAsNewcomer(page, `${server.url}/?debug`);
-    await page.goto(`${server.url}/?debug`);
-    await expect.poll(() => page.evaluate(() => Boolean(Reflect.get(window, 'rpg')?.state.self))).toBe(true);
+    await enterToLook(page, server.url);
     const { x, y } = await whereIs(page);
     /** Has the page hear of something, and says what each of the drowned was seen doing since. */
     const show = (news: object) =>

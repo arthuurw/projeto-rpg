@@ -1,5 +1,6 @@
 import { expect, type Page, test } from '@playwright/test';
 import { startGame } from '../tools/game-server.ts';
+import { inTheWorld } from './helpers.ts';
 
 const selfOf = (page: Page) => page.evaluate(() => Reflect.get(window, 'rpg').state.selfId as string);
 const looksOf = (page: Page, id: string) =>
@@ -16,7 +17,7 @@ async function create(page: Page, address: string, name: string): Promise<void> 
   await page.getByRole('button', { name: 'Criar personagem' }).click();
   await expect(page.getByText('Conectado', { exact: true })).toBeVisible({ timeout: 30_000 });
   await page.goto(`${address}/?debug`);
-  await expect.poll(() => page.evaluate(() => Boolean(Reflect.get(window, 'rpg')?.state.self))).toBe(true);
+  await inTheWorld(page);
 }
 
 test('one chooses what to look like, sees it first, and is seen like that by everyone', async ({
