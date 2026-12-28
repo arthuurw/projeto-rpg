@@ -2,7 +2,7 @@
 
 **Approved**: 2026-12-28 - user: "sim" - dito ao TDD de Direção de arte, cuja aprovação o `AGENTS.md` estende a este plano; o dono não viu este arquivo
 **Settled mid-build:** none
-**Review:** pending
+**Review:** sent at e9a34f8
 **Fix pass:** pending
 **Break the plan:** not owed - nenhuma escrita em terceiro e nenhuma porta sem volta: é conteúdo e desenho
 
