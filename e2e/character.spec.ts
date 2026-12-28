@@ -71,9 +71,16 @@ test('a body does what its person is doing, with the right thing in hand', async
         }
         return { seen: [...seen], holding: { ...people().twin?.holding } };
       }, news);
-    const bare = { weapon: null, shield: null, head: null, body: null, doing: null };
+    const bare = { weapon: null, shield: null, head: null, body: null, doing: null, appearance: null };
     const twin = { id: 'twin', kind: 'player', name: 'Gêmeo', x: x + 1, y, look: bare };
-    const armed = { weapon: 'iron_sword', shield: 'plank_shield', head: null, body: null, doing: null };
+    const armed = {
+      weapon: 'iron_sword',
+      shield: 'plank_shield',
+      head: null,
+      body: null,
+      doing: null,
+      appearance: null,
+    };
     const look = (change: object) => show({ look: [{ id: 'twin', ...change }] });
     const blow = { by: 'twin', target: me, damage: 0, health: 10, max: 10 };
 

@@ -172,7 +172,7 @@ test('a blow is felt by those in it, and seen by the others', async ({ browser }
     id: self,
     kind: 'player',
     name: 'Ana',
-    look: { weapon: null, shield: null, head: null, body: null, doing: null },
+    look: { weapon: null, shield: null, head: null, body: null, doing: null, appearance: null },
   };
   await strike({ enter: [{ ...me, x: 70, y: 20 }], leave: [self] });
   await expect(ana.locator('#region')).toHaveText('Mina da Encosta');

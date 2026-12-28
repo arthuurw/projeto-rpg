@@ -27,10 +27,15 @@ export async function logIn(url: string, user?: string, provider = 'github'): Pr
   return { cookie };
 }
 
-export async function createCharacter(url: string, { cookie }: Account, name: string): Promise<Response> {
+export async function createCharacter(
+  url: string,
+  { cookie }: Account,
+  name: string,
+  appearance?: unknown,
+): Promise<Response> {
   return fetch(`${url}/characters`, {
     method: 'POST',
     headers: { cookie, origin: url, 'content-type': 'application/json' },
-    body: JSON.stringify({ name }),
+    body: JSON.stringify({ name, appearance }),
   });
 }

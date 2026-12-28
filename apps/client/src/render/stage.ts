@@ -8,7 +8,7 @@ import { GroundItems } from './ground-items.ts';
 import { loadGroundTextures } from './ground-material.ts';
 import { Impact } from './impact.ts';
 import { Orbit } from './orbit.ts';
-import type { Appearance } from './people.ts';
+import type { Looks } from './people.ts';
 import { loadScenery } from './scenery.ts';
 import { Sharpness } from './sharpness.ts';
 import { createTerrain, type TerrainView } from './terrain.ts';
@@ -20,10 +20,10 @@ const MAX_SHADOWS = 256;
 const NAME_HEIGHT = 2.05;
 const ITEM_LABEL_HEIGHT = 0.8;
 /** Looks of whoever stands behind each kind of counter. */
-const CLERKS: Partial<Record<Station['kind'], Appearance>> = {
-  bank: { body: 'male', hair: 'bearded', skin: 0xc08a5e, hairColor: 0x8d8a86, dye: 2 },
-  shop: { body: 'male', hair: 'cropped', skin: 0x6f4529, hairColor: 0x1f1a18, dye: 1 },
-  giver: { body: 'female', hair: 'buns', skin: 0xdba77f, hairColor: 0x8d8a86, dye: 0 },
+const CLERKS: Partial<Record<Station['kind'], Looks>> = {
+  bank: { body: 'male', hair: 'bearded', skin: '#c08a5e', hairColor: '#8d8a86', dye: 2 },
+  shop: { body: 'male', hair: 'cropped', skin: '#6f4529', hairColor: '#1f1a18', dye: 1 },
+  giver: { body: 'female', hair: 'buns', skin: '#dba77f', hairColor: '#8d8a86', dye: 0 },
 };
 /** Places to work are only named from this close, in tiles; there are many of them. */
 const NODE_LABEL_REACH = 7;

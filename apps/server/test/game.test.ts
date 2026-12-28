@@ -83,6 +83,7 @@ function setup(random = () => 0.5) {
         characterId: arrival.characterId ?? byTab.get(tab) ?? String(++characters),
         name: 'Ana',
         position: null,
+        appearance: null,
         stacks: [],
         xp: {},
         health: null,
@@ -128,7 +129,7 @@ describe('game', () => {
           x: 10,
           y: 10,
           name: 'Ana',
-          look: { weapon: null, shield: null, head: null, body: null, doing: null },
+          look: { weapon: null, shield: null, head: null, body: null, doing: null, appearance: null },
         },
       ],
       move: [],
@@ -222,7 +223,7 @@ describe('game', () => {
         x: 26,
         y: 10,
         name: 'Ana',
-        look: { weapon: null, shield: null, head: null, body: null, doing: null },
+        look: { weapon: null, shield: null, head: null, body: null, doing: null, appearance: null },
       },
     ]);
   });
@@ -522,6 +523,18 @@ describe('things changing hands', () => {
     a.act(3, { action: 'unequip', slot: 'head' });
     run();
     expect(b.last()).toMatchObject({ look: [{ id: 'p1', head: null, body: 'copper_cuirass' }] });
+  });
+
+  it('remembers what someone chose to look like while their exit is being written', () => {
+    const { game, join } = setup();
+    const appearance = { body: 'regular_b', hair: 'long_blond', skin: 'tone_1' };
+    const a = join('a', { appearance });
+    const b = join('b');
+    expect((b.last() as { entities: unknown[] }).entities).toContainEqual(
+      expect.objectContaining({ id: 'p1', look: expect.objectContaining({ appearance }) }),
+    );
+    a.leave();
+    expect(game.departed('1')).toMatchObject({ appearance });
   });
 
   it('shows a spent vein to whoever is there, comes later or connects again, until it is back', () => {

@@ -1,9 +1,9 @@
 import { readFileSync } from 'node:fs';
 import { type Document, NodeIO } from '@gltf-transform/core';
-import { items } from '@rpg/content';
+import { appearances, items } from '@rpg/content';
 import { beforeAll, describe, expect, it } from 'vitest';
 import {
-  appearanceOf,
+  appearanceFrom,
   BODIES,
   type Body,
   DYES,
@@ -11,6 +11,7 @@ import {
   FALL_SPEED,
   HAIR,
   LIMIT,
+  looksOf,
   MOTIONS,
   OUTFITS,
   PICTURE,
@@ -102,7 +103,7 @@ describe('the parts of a person', () => {
 });
 
 describe('what one wears', () => {
-  const looks = { ...appearanceOf('someone'), dye: 1 };
+  const looks = { dye: 1 };
   const modelOf = (item: string) => items[item]?.model;
   /** The armour of a knight is not in the free pack; the owner has yet to buy the one that has it. */
   const AWAITING_ART = ['copper', 'iron', 'tidesteel'].flatMap((metal) => [
@@ -175,41 +176,54 @@ describe('a fall', () => {
 });
 
 describe('the looks of someone who never chose them', () => {
-  const crowd = Array.from(
-    { length: 600 },
-    (_, i) => `00000000-0000-4000-8000-${String(i).padStart(12, '0')}`,
-  );
+  const crowd = Array.from({ length: 1000 }, (_, i) => `p${i + 1}`);
 
   it('are always the same', () => {
-    for (const id of crowd) expect(appearanceOf(id)).toEqual(appearanceOf(id));
-    expect(appearanceOf('7a1c6f0e-6f3e-4f0a-9f3e-2b8f5f1f0a11')).toMatchInlineSnapshot(`
-      {
-        "body": "male",
-        "dye": 0,
-        "hair": "parted",
-        "hairColor": 9059614,
-        "skin": 15780008,
-      }
+    expect(looksOf('p7', null)).toEqual(looksOf('p7', appearanceFrom('p7')));
+    expect(crowd.slice(0, 5).map((id) => Object.values(appearanceFrom(id)).join(' '))).toMatchInlineSnapshot(`
+      [
+        "regular_b parted_blond tone_1",
+        "regular_a parted_brown tone_4",
+        "regular_b cropped_brown tone_2",
+        "regular_b buns_red tone_4",
+        "regular_b cropped_brown tone_4",
+      ]
     `);
   });
 
-  it('spread over every option, even between ids that are almost the same', () => {
-    const looks = crowd.map(appearanceOf);
-    const seen = <T>(of: (look: (typeof looks)[number]) => T) => {
-      const counts = new Map<T, number>();
-      for (const look of looks) counts.set(of(look), (counts.get(of(look)) ?? 0) + 1);
-      return counts;
+  it('do not change when there is one more option of each', () => {
+    const more = {
+      ...appearances,
+      body: [...appearances.body, { id: 'new', model: 'male' as const }],
+      hair: [...appearances.hair, { id: 'new_black', style: 'new', color: '#000000' }],
+      skin: [...appearances.skin, { id: 'new', color: '#000000' }],
     };
-    const parts = [
-      { counts: seen(({ body }) => body), options: 2 },
-      { counts: seen(({ hair }) => hair), options: HAIR.length },
-      { counts: seen(({ skin }) => skin), options: 6 },
-      { counts: seen(({ hairColor }) => hairColor), options: 6 },
-      { counts: seen(({ dye }) => dye), options: 3 },
-    ];
-    for (const { counts, options } of parts) {
-      expect(counts.size).toBe(options);
-      for (const count of counts.values()) expect(count).toBeGreaterThan(crowd.length / options / 3);
+    for (const id of crowd) expect(appearanceFrom(id, more)).toEqual(appearanceFrom(id));
+  });
+
+  it('spread over every option, even between ids that are almost the same', () => {
+    const looks = crowd.map((id) => looksOf(id, null));
+    for (const part of ['body', 'hair', 'skin', 'hairColor', 'dye'] as const) {
+      const counts = new Map<unknown, number>();
+      for (const one of looks) counts.set(one[part], (counts.get(one[part]) ?? 0) + 1);
+      const options = { body: 2, hair: HAIR.length, skin: 6, hairColor: 5, dye: 3 }[part];
+      expect([part, counts.size]).toEqual([part, options]);
+      for (const count of counts.values()) expect(count).toBeGreaterThan(crowd.length / options / 4);
     }
+    // A beard is for whoever chooses it, on any body, but is not handed out to this one.
+    expect(looks.some(({ body, hair }) => body === 'female' && hair === 'bearded')).toBe(false);
+  });
+});
+
+describe('the looks someone chose', () => {
+  it('can be any combination of the options, whoever they are', () => {
+    for (const { id: body } of appearances.body)
+      for (const { id: hair } of appearances.hair)
+        for (const { id: skin } of appearances.skin) {
+          const chosen = { body, hair, skin };
+          expect(looksOf('p1', chosen)).toEqual(looksOf('', chosen));
+        }
+    const chosen = { body: 'regular_b', hair: 'buns_red', skin: 'tone_2' };
+    expect(looksOf('p1', chosen)).toMatchObject({ body: 'female', hair: 'buns', skin: '#dba77f' });
   });
 });

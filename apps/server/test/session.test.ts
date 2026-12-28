@@ -203,6 +203,64 @@ describe('characters', () => {
     expect(await me()).toEqual({ character: { name: 'João 2' } });
   });
 
+  it('keeps the looks that were chosen, refuses the ones that do not exist, and lets nobody be without', async () => {
+    world = await startWorld();
+    const looks = { body: 'regular_b', hair: 'buns_red', skin: 'tone_3' };
+    const account = await logIn(world.url);
+    for (const wrong of [
+      { ...looks, hair: 'buns_green' },
+      { ...looks, wings: 'two' },
+      { body: 'regular_b', skin: 'tone_3' },
+      { ...looks, skin: 3 },
+      [looks],
+      'regular_b',
+      7,
+    ]) {
+      const refused = await createCharacter(world.url, account, 'Ana', wrong);
+      expect([wrong, refused.status, await refused.json()]).toEqual([
+        wrong,
+        400,
+        { error: 'invalid_appearance' },
+      ]);
+    }
+    expect((await createCharacter(world.url, account, 'Ana', looks)).status).toBe(201);
+
+    // From a page opened before there was a choice.
+    const other = await logIn(world.url);
+    expect((await createCharacter(world.url, other, 'Bia')).status).toBe(201);
+    const [, bia] = [await play(world.url, account), await play(world.url, other)];
+    const seen = () => {
+      const [welcome] = bia.messages;
+      return welcome?.type === 'welcome' ? welcome.entities : [];
+    };
+    const lookOf = (name: string) => seen().find((one) => one.kind === 'player' && one.name === name);
+    expect(lookOf('Ana')).toMatchObject({ look: { appearance: looks } });
+    expect(lookOf('Bia')).toMatchObject({ look: { appearance: null } });
+
+    // An option from a version ahead of this one: it is not shown, and it is not lost either.
+    const client = new pg.Client(world.database.url);
+    await client.connect();
+    const third = await newPlayer(world.url, 'Cora');
+    await client.query(`UPDATE character SET appearance = '{"body":"giant"}' WHERE name = 'Cora'`);
+    const cora = await play(world.url, third);
+    expect(cora.messages[0]).toMatchObject({
+      entities: expect.arrayContaining([
+        expect.objectContaining({ name: 'Cora', look: expect.objectContaining({ appearance: null }) }),
+      ]),
+    });
+    cora.socket.close();
+    await vi.waitFor(
+      async () => {
+        const { rows } = await client.query(
+          "SELECT appearance, x IS NOT NULL AS saved FROM character WHERE name = 'Cora'",
+        );
+        expect(rows).toEqual([{ appearance: { body: 'giant' }, saved: true }]);
+      },
+      { timeout: 10_000 },
+    );
+    await client.end();
+  });
+
   it('gives a name to one person only, whatever the case and accents', async () => {
     world = await startWorld();
     const [a, b, c] = await Promise.all([logIn(world.url), logIn(world.url), logIn(world.url)]);

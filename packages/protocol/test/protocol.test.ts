@@ -65,7 +65,14 @@ describe('client messages', () => {
 });
 
 describe('server messages', () => {
-  const look = { weapon: 'deck_knife', shield: null, head: null, body: null, doing: 'mining' };
+  const look = {
+    weapon: 'deck_knife',
+    shield: null,
+    head: null,
+    body: null,
+    doing: 'mining',
+    appearance: null,
+  };
   const inventory = [
     { slot: 0, item: 'bread', quantity: 1 },
     { slot: 3, item: 'coin', quantity: 25, locked: true as const },

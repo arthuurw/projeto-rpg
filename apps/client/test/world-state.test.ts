@@ -2,7 +2,7 @@ import type { ServerMessage } from '@rpg/protocol';
 import { expect, it } from 'vitest';
 import { WorldState } from '../src/world-state.ts';
 
-const look = { weapon: null, shield: null, head: null, body: null, doing: null };
+const look = { weapon: null, shield: null, head: null, body: null, doing: null, appearance: null };
 const player = (id: string, x: number, y: number) => ({
   id,
   kind: 'player' as const,
@@ -68,7 +68,17 @@ it('keeps apart people, things on the ground and what only the player knows', ()
     enter: [thing],
     move: [],
     leave: [],
-    look: [{ id: 'p1', weapon: 'deck_knife', shield: null, head: null, body: null, doing: 'mining' }],
+    look: [
+      {
+        id: 'p1',
+        weapon: 'deck_knife',
+        shield: null,
+        head: null,
+        body: null,
+        doing: 'mining',
+        appearance: null,
+      },
+    ],
     you: { window: 'bank', bank: [bread] },
   });
   expect([...state.entities.keys()]).toEqual(['p1']);
@@ -79,6 +89,7 @@ it('keeps apart people, things on the ground and what only the player knows', ()
     head: null,
     body: null,
     doing: 'mining',
+    appearance: null,
   });
   expect([state.window, state.bank, state.inventory]).toEqual(['bank', [bread], [bread]]);
   const { revision } = state;

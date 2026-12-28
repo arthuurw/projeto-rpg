@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import {
+  appearances,
   buildMap,
   COIN,
   CONTENT_VERSION,
@@ -184,6 +185,26 @@ describe('the world', () => {
         expect(contentTexts.pt).toHaveProperty([`region.${worldMap.regionAt(x, y).id}`]);
       }
     }
+  });
+
+  it('names every option of the looks, and keeps the ones characters may already have', () => {
+    const keys = [
+      ...appearances.body.map(({ id }) => `body.${id}`),
+      ...appearances.hair.map(({ id, style }) => `color.${id.slice(style.length + 1)}`),
+      ...appearances.hair.map(({ style }) => `style.${style}`),
+      ...appearances.skin.map(({ id }) => `skin.${id}`),
+    ];
+    for (const key of keys) expect(contentTexts.pt).toHaveProperty([`appearance.${key}`]);
+    // Written in the database: they may gain company at the end, and never leave or change places (D12).
+    const { first, body, hair, skin } = appearances;
+    expect(first).toEqual({ body: 2, hair: 25, skin: 6 });
+    expect(body.slice(0, 2).map(({ id }) => id)).toEqual(['regular_a', 'regular_b']);
+    expect(hair.slice(0, 25).map(({ id }) => id)).toEqual(
+      ['parted', 'cropped', 'long', 'buns', 'bearded'].flatMap((style) =>
+        ['black', 'brown', 'red', 'blond', 'grey'].map((color) => `${style}_${color}`),
+      ),
+    );
+    expect(skin.slice(0, 6).map(({ id }) => id)).toEqual([1, 2, 3, 4, 5, 6].map((tone) => `tone_${tone}`));
   });
 
   it('changes version with the map, the texts or the terrains', () => {

@@ -544,7 +544,7 @@ export function createGameServer(
         config,
         store,
         publicUrl: () => publicUrl,
-        createCharacter: (accountId, name) => keeper.create(accountId, name),
+        createCharacter: (accountId, name, appearance) => keeper.create(accountId, name, appearance),
         onSignedOut(token) {
           for (const player of players) {
             if (player.token === token) player.connection.close(CLOSE_POLICY, 'signed_out');

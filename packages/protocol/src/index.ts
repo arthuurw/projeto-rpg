@@ -5,7 +5,7 @@ import { z } from 'zod';
 z.config({ jitless: true });
 
 /** Bumped whenever a client built before the change could no longer play. */
-export const PROTOCOL_VERSION = 11;
+export const PROTOCOL_VERSION = 12;
 
 /** Longest thing one can say, in characters. */
 export const MAX_SPEECH_LENGTH = 120;
@@ -119,6 +119,8 @@ const lookSchema = z.object({
   head: z.string().nullable(),
   body: z.string().nullable(),
   doing: z.string().nullable(),
+  /** The options they chose, by id; without it, everyone works out the same one from the id of the person. */
+  appearance: z.object({ body: z.string(), hair: z.string(), skin: z.string() }).nullable(),
 });
 
 const entitySchema = z.discriminatedUnion('kind', [

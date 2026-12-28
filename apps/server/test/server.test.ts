@@ -57,7 +57,7 @@ describe('handshake', () => {
           x: expect.any(Number),
           y: expect.any(Number),
           name: expect.any(String),
-          look: { weapon: null, shield: null, head: null, body: null, doing: null },
+          look: { weapon: null, shield: null, head: null, body: null, doing: null, appearance: null },
         },
       ],
       you: {

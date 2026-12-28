@@ -14,13 +14,13 @@ import motionsUrl from '../assets/models/motions.glb?url';
 import movesUrl from '../assets/models/moves.glb?url';
 import peopleUrl from '../assets/textures/people.webp?url';
 import {
-  type Appearance,
-  appearanceOf,
   BODIES,
   type Dress,
   DYES,
   dressFor,
   FALL_SPEED,
+  type Looks,
+  looksOf,
   MOTIONS,
   type Motion,
   type Outfit,
@@ -103,15 +103,28 @@ export function poseFor(doing: string | null): Pose {
   return (doing && WORK[doing]) || 'idle';
 }
 
-type Worn = Pick<Look, 'head' | 'body'>;
+type Worn = Pick<Look, 'head' | 'body' | 'appearance'>;
+const BARE: Worn = { head: null, body: null, appearance: null };
 
 export interface CharacterLibrary {
   /** The same person always looks the same, unless told how. */
-  create(id: string, wearing?: Worn, appearance?: Appearance): Character;
+  create(id: string, look?: Worn, looks?: Looks): Character;
   createMonster(model: string): Character;
 }
 
-export async function loadCharacters(): Promise<CharacterLibrary> {
+let library: Promise<CharacterLibrary> | null = null;
+
+/** Once for the page: whoever creates a character sees the same bodies the world will show. */
+export function loadCharacters(): Promise<CharacterLibrary> {
+  library ??= load();
+  // What fails may work the next time.
+  library.catch(() => {
+    library = null;
+  });
+  return library;
+}
+
+async function load(): Promise<CharacterLibrary> {
   const loader = new GLTFLoader();
   const [moves, motions, gear, picture, ...files] = await Promise.all([
     loader.loadAsync(movesUrl),
@@ -152,11 +165,11 @@ export async function loadCharacters(): Promise<CharacterLibrary> {
     ),
   );
   return {
-    create(id, wearing = { head: null, body: null }, appearance = appearanceOf(id)) {
-      const wardrobe = wardrobes.get(appearance.body);
-      if (!wardrobe) throw new Error(`no body called ${appearance.body}`);
-      const character = new Character(appearance, wardrobe.newBody(), wardrobe.rig, gear.scene, wardrobe);
-      character.wear(wearing);
+    create(id, look = BARE, looks = looksOf(id, look.appearance)) {
+      const wardrobe = wardrobes.get(looks.body);
+      if (!wardrobe) throw new Error(`no body called ${looks.body}`);
+      const character = new Character(looks, wardrobe.newBody(), wardrobe.rig, gear.scene, wardrobe);
+      character.wear(look);
       return character;
     },
     createMonster(model) {
@@ -229,11 +242,11 @@ class Wardrobe {
   }
 
   /** Sews what someone is wearing, and says how many triangles that is. */
-  dress(body: THREE.Object3D, appearance: Appearance, worn: Worn): Dress {
+  dress(body: THREE.Object3D, looks: Looks, worn: Pick<Worn, 'head' | 'body'>): Dress {
     const mesh = body.getObjectByName('dressed');
     if (!(mesh instanceof THREE.SkinnedMesh)) throw new Error('nothing to dress');
-    const { outfit, dye, hood } = dressFor(appearance, worn, (item) => items[item]?.model);
-    const { hair, skin, hairColor } = appearance;
+    const { outfit, dye, hood } = dressFor(looks, worn, (item) => items[item]?.model);
+    const { hair, skin, hairColor } = looks;
     const parts = [
       this.part(partNames.head),
       hood === null ? this.part(partNames.hair(hair)) : this.dyed(partNames.hood, 'ranger', hood),
@@ -269,7 +282,7 @@ class Wardrobe {
     return clothes;
   }
 
-  private sew(parts: THREE.BufferGeometry[], tints: Record<number, number>): THREE.BufferGeometry {
+  private sew(parts: THREE.BufferGeometry[], tints: Record<number, string>): THREE.BufferGeometry {
     const geometry = mergeGeometries(parts);
     const slots = geometry.getAttribute('_tint');
     const colors = new Float32Array(slots.count * 3).fill(1);
@@ -292,7 +305,7 @@ export class Character {
   readonly object = new THREE.Group();
   /** For tests to look at: how it looks, what it is made of, and what it was last seen doing. */
   readonly info: {
-    looks: Appearance | string;
+    looks: Looks | string;
     wearing: Dress | null;
     meshes: number;
     triangles: number;
@@ -315,12 +328,12 @@ export class Character {
     shield: { item: null, object: null },
   };
 
-  private worn: Worn | null = null;
+  private worn: Pick<Worn, 'head' | 'body'> | null = null;
   private readonly wardrobe: Wardrobe | null;
 
   /** `wardrobe` is where the clothes come from, for whoever changes them. */
   constructor(
-    looks: Appearance | string,
+    looks: Looks | string,
     body: THREE.Object3D,
     rig: Rig,
     shapes: THREE.Object3D,
@@ -404,7 +417,7 @@ export class Character {
   }
 
   /** Changes the clothes; cheap when nothing changed. */
-  wear({ head, body }: Worn): void {
+  wear({ head, body }: Pick<Worn, 'head' | 'body'>): void {
     const { info, worn, wardrobe } = this;
     if (!wardrobe || typeof info.looks === 'string' || (worn?.head === head && worn.body === body)) return;
     this.worn = { head, body };

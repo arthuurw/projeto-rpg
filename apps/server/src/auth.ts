@@ -1,4 +1,5 @@
 import type { IncomingMessage, ServerResponse } from 'node:http';
+import { type Appearance, isAppearance } from '@rpg/content';
 import { parseName } from '@rpg/rules';
 import { readJsonBody } from './body.ts';
 import type { Config } from './config.ts';
@@ -31,7 +32,7 @@ export interface AuthOptions {
   store: Store;
   /** Without a trailing slash; known once the server listens. */
   publicUrl: () => string;
-  createCharacter: (accountId: string, name: string) => Promise<CreateResult>;
+  createCharacter: (accountId: string, name: string, appearance: Appearance | null) => Promise<CreateResult>;
   /** The session ended: connections opened with it must go. */
   onSignedOut: (token: string) => void;
 }
@@ -128,9 +129,12 @@ export function createAuth({
     const session = token(request);
     const accountId = session ? await store.account(session) : null;
     if (!accountId) return sendJson(response, 401, { error: 'unauthorized' });
-    const name = parseName(await readName(request));
+    const { appearance = null, ...given } = await readNewcomer(request);
+    const name = parseName(given.name);
     if (!name || !isAcceptableName(name)) return sendJson(response, 400, { error: 'invalid_name' });
-    const result = await create(accountId, name);
+    if (appearance !== null && !isAppearance(appearance))
+      return sendJson(response, 400, { error: 'invalid_appearance' });
+    const result = await create(accountId, name, appearance);
     if (result === 'created') return sendJson(response, 201, { name });
     sendJson(response, 409, { error: result });
   }
@@ -186,9 +190,13 @@ export function createAuth({
 }
 
 /** The `name` in the body, or an empty string. */
-async function readName(request: IncomingMessage): Promise<string> {
-  const body = (await readJsonBody(request, MAX_BODY_BYTES)) as { name?: unknown } | null;
-  return typeof body?.name === 'string' ? body.name : '';
+/** A page opened before there was a choice sends only the name. */
+async function readNewcomer(request: IncomingMessage): Promise<{ name: string; appearance?: unknown }> {
+  const body = (await readJsonBody(request, MAX_BODY_BYTES)) as {
+    name?: unknown;
+    appearance?: unknown;
+  } | null;
+  return { name: typeof body?.name === 'string' ? body.name : '', appearance: body?.appearance };
 }
 
 export function sendJson(response: ServerResponse, status: number, body: unknown): void {

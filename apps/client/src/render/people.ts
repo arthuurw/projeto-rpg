@@ -1,3 +1,5 @@
+import { type Appearance, type AppearanceOptions, appearances } from '@rpg/content';
+
 /** What people are made of: the names the art script gives to the parts of a body, and the game asks for. */
 
 /** Triangles a dressed body may have, whatever is in its hands apart (D10). */
@@ -56,19 +58,17 @@ export type Motion = keyof typeof MOTIONS;
 /** Whoever falls wakes up in town a tick later, 600 ms, and has to be seen on the ground before that. */
 export const FALL_SPEED = 3;
 
-/** How someone looks under the clothes. */
-export interface Appearance {
+/** How someone looks under the clothes: the parts and the colours that the options stand for. */
+export interface Looks {
   body: Body;
   hair: Hair;
-  /** Colours, as in a style sheet. */
-  skin: number;
-  hairColor: number;
+  skin: string;
+  hairColor: string;
   /** Which of the colours of the common clothes. */
   dye: number;
 }
 
-const SKINS = [0xf0c8a8, 0xdba77f, 0xc08a5e, 0x9a6640, 0x6f4529, 0x4a2d1c];
-const HAIR_COLORS = [0x1f1a18, 0x3d2517, 0x6b4426, 0x8a3d1e, 0xb08a4a, 0x8d8a86];
+const COMMON_DYES = DYES.peasant.length;
 
 /** Clothes over a body, and which of their colours. */
 export interface Dress {
@@ -80,7 +80,7 @@ export interface Dress {
 
 /** What someone is seen in: what the items they wear say, and the common clothes for the rest. */
 export function dressFor(
-  { dye }: Appearance,
+  { dye }: Pick<Looks, 'dye'>,
   { head, body }: { head: string | null; body: string | null },
   modelOf: (item: string) => string | undefined,
 ): Dress {
@@ -98,21 +98,42 @@ export function worn(model: string | undefined): { shape: string; dye: number } 
   return shape && dye ? { shape, dye: Number(dye) } : null;
 }
 
-/** The same person always looks the same. */
-export function appearanceOf(id: string): Appearance {
+/** What someone looks like: as they chose, or else what comes out of their id, always the same. */
+export function looksOf(id: string, chosen: Appearance | null): Looks {
+  const { body, hair, skin } = chosen ?? appearanceFrom(id);
+  const [model, cut, tone] = [
+    appearances.body.find((option) => option.id === body),
+    appearances.hair.find((option) => option.id === hair),
+    appearances.skin.find((option) => option.id === skin),
+  ];
+  const style = HAIR.find((name) => name === cut?.style);
+  if (!model || !cut || !style || !tone) throw new Error(`no looks called ${body}, ${hair}, ${skin}`);
+  return {
+    body: model.model,
+    hair: style,
+    skin: tone.color,
+    hairColor: cut.color,
+    // Out of the rest, and not of the id, which nobody has while choosing: the portrait has to be right.
+    dye: hash(`${body} ${hair} ${skin}`) % COMMON_DYES,
+  };
+}
+
+/** Out of the first options only, so that one more option changes nobody who never chose (D12). */
+export function appearanceFrom(id: string, options: AppearanceOptions = appearances): Appearance {
   let seed = hash(id);
-  const pick = <T>(options: readonly T[]): T => {
-    const chosen = options[seed % options.length] as T;
-    seed = Math.floor(seed / options.length);
+  const pick = <T extends { id: string }>(from: readonly T[]): T => {
+    const chosen = from[seed % from.length] as T;
+    seed = Math.floor(seed / from.length);
     return chosen;
   };
-  const body = pick(BODIES);
+  const { first } = options;
+  const body = pick(options.body.slice(0, first.body));
+  const hair = options.hair.slice(0, first.hair);
   return {
-    body,
-    hair: pick(HAIR.filter((hair) => body === 'male' || hair !== 'bearded')),
-    skin: pick(SKINS),
-    hairColor: pick(HAIR_COLORS),
-    dye: pick([0, 1, 2]),
+    body: body.id,
+    // Anyone may choose a beard, but nobody is given one with this body.
+    hair: pick(hair.filter(({ style }) => body.model === 'male' || style !== 'bearded')).id,
+    skin: pick(options.skin.slice(0, first.skin)).id,
   };
 }
 
