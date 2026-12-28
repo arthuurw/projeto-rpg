@@ -2,34 +2,14 @@ import type { WorldMap } from '@rpg/content';
 import * as THREE from 'three';
 import groundUrl from '../assets/textures/ground.webp?url';
 import { DEPTH_FROM_BYTE, depthByte, TEXTURE_SIZE, TEXTURES, texturesByTile } from './ground.ts';
+import { loadLayers } from './layers.ts';
 
 /** How many tiles a texture covers before it repeats. */
 const TILES_PER_TEXTURE = 4;
 
 /** Every ground texture, one per layer, in the order of `TEXTURES`. */
-export async function loadGroundTextures(): Promise<THREE.DataArrayTexture> {
-  const image = await new THREE.ImageLoader().loadAsync(groundUrl);
-  const canvas = document.createElement('canvas');
-  canvas.width = TEXTURE_SIZE;
-  canvas.height = TEXTURE_SIZE * TEXTURES.length;
-  const context = canvas.getContext('2d', { willReadFrequently: true });
-  if (!context) throw new Error('no 2d context');
-  context.drawImage(image, 0, 0);
-  const { data } = context.getImageData(0, 0, canvas.width, canvas.height);
-  const textures = new THREE.DataArrayTexture(
-    new Uint8Array(data.buffer),
-    TEXTURE_SIZE,
-    TEXTURE_SIZE,
-    TEXTURES.length,
-  );
-  textures.colorSpace = THREE.SRGBColorSpace;
-  textures.wrapS = THREE.RepeatWrapping;
-  textures.wrapT = THREE.RepeatWrapping;
-  textures.magFilter = THREE.LinearFilter;
-  textures.minFilter = THREE.LinearMipmapLinearFilter;
-  textures.generateMipmaps = true;
-  textures.needsUpdate = true;
-  return textures;
+export function loadGroundTextures(): Promise<THREE.DataArrayTexture> {
+  return loadLayers(groundUrl, TEXTURE_SIZE, TEXTURES.length);
 }
 
 /** Blends, at each point, the textures of the four tiles around it. */
