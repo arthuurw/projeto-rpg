@@ -1,6 +1,14 @@
 {
   "drowned_deckhand": {
-    "model": "drowned_deckhand",
+    "model": {
+      "body": "male",
+      "hair": "long",
+      "hairColor": "#4f6b3c",
+      "skin": "#8fc2ae",
+      "clothes": "peasant/0",
+      "wear": "#9cc4b4",
+      "size": 0.9
+    },
     "health": 6,
     "attack": 2,
     "strength": 2,
@@ -15,7 +23,15 @@
     ]
   },
   "drowned_sailor": {
-    "model": "drowned_sailor",
+    "model": {
+      "body": "male",
+      "hair": "bearded",
+      "hairColor": "#2f4a38",
+      "skin": "#6fa79a",
+      "clothes": "ranger/0",
+      "wear": "#b4d0cc",
+      "size": 1.02
+    },
     "health": 24,
     "attack": 14,
     "strength": 13,
@@ -31,7 +47,16 @@
     ]
   },
   "drowned_bosun": {
-    "model": "drowned_bosun",
+    "model": {
+      "body": "male",
+      "hair": "bearded",
+      "hairColor": "#5d6d66",
+      "skin": "#5f8f9a",
+      "clothes": "ranger/1",
+      "hood": "hood/1",
+      "wear": "#dfeaff",
+      "size": 1.2
+    },
     "health": 50,
     "attack": 28,
     "strength": 27,

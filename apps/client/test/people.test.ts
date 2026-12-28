@@ -1,6 +1,6 @@
 import { readFileSync } from 'node:fs';
 import { type Document, NodeIO } from '@gltf-transform/core';
-import { appearances, items } from '@rpg/content';
+import { appearances, items, monsters } from '@rpg/content';
 import { beforeAll, describe, expect, it } from 'vitest';
 import {
   appearanceFrom,
@@ -13,6 +13,7 @@ import {
   LIMIT,
   looksOf,
   MOTIONS,
+  monsterLooks,
   OUTFITS,
   PICTURE,
   partNames,
@@ -137,6 +138,34 @@ describe('what one wears', () => {
     expect(dressFor(looks, { head: 'hat', body: 'coat' }, wrong)).toEqual(common);
     // What is for one place says nothing in the other.
     expect(dressFor(looks, { head: 'padded_vest', body: 'wool_cap' }, modelOf)).toEqual(common);
+  });
+});
+
+describe('the drowned', () => {
+  it('all have a body and clothes that exist, and no two of them the same', () => {
+    const seen = Object.values(monsters).map(({ model }) => monsterLooks(model));
+    expect(new Set(seen.map(({ dress }) => JSON.stringify(dress))).size).toBe(seen.length);
+    const sizes = Object.values(monsters).map(({ model }) => model.size);
+    // The stronger, the larger: one can tell before reading the name.
+    expect(sizes).toEqual([...new Set(sizes)].sort((a, b) => a - b));
+  });
+
+  it('have the skin of nobody who may be a person', () => {
+    const redness = (color: string) =>
+      Number.parseInt(color.slice(1, 3), 16) - Number.parseInt(color.slice(5, 7), 16);
+    for (const { color } of appearances.skin) expect(redness(color)).toBeGreaterThan(0);
+    for (const { model } of Object.values(monsters)) expect(redness(model.skin)).toBeLessThan(0);
+  });
+
+  it('are refused in clothes nobody has', () => {
+    const { model } = monsters.drowned_bosun as (typeof monsters)[string];
+    for (const wrong of [
+      { clothes: 'ranger/9' },
+      { clothes: 'armour/0' },
+      { hair: 'none' },
+      { hood: 'ranger/1' },
+    ])
+      expect(() => monsterLooks({ ...model, ...wrong })).toThrow('no monster can wear');
   });
 });
 

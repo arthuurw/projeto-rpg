@@ -1,4 +1,4 @@
-import { type Appearance, type AppearanceOptions, appearances } from '@rpg/content';
+import { type Appearance, type AppearanceOptions, appearances, type MonsterKind } from '@rpg/content';
 
 /** What people are made of: the names the art script gives to the parts of a body, and the game asks for. */
 
@@ -45,7 +45,6 @@ export const partNames = {
 /** What the game asks a body to do, and the motion of the packs that does it; where there is none, the closest. */
 export const MOTIONS = {
   idle: 'Idle_Loop',
-  walk: 'Walk_Loop',
   run: 'Jog_Fwd_Loop',
   strike: 'Sword_Attack',
   punch: 'Punch_Cross',
@@ -53,6 +52,10 @@ export const MOTIONS = {
   die: 'Death01',
   chop: 'TreeChopping_Loop',
   use: 'Interact',
+  /** Of the drowned: they stand swaying, drag themselves along and tear at people. */
+  sway: 'Zombie_Idle_Loop',
+  drag: 'Zombie_Walk_Fwd_Loop',
+  claw: 'Zombie_Scratch',
 } as const;
 export type Motion = keyof typeof MOTIONS;
 /** Whoever falls wakes up in town a tick later, 600 ms, and has to be seen on the ground before that. */
@@ -93,6 +96,22 @@ export function dressFor(
       ? { outfit, dye: clothes.dye }
       : { outfit: 'peasant' as const, dye }),
     hood: isHooded ? cover.dye : null,
+  };
+}
+
+/** How one of the drowned looks, in the same terms as people. */
+export function monsterLooks({ body, hair, hairColor, skin, clothes, hood }: MonsterKind['model']): {
+  looks: Looks;
+  dress: Dress;
+} {
+  const style = HAIR.find((name) => name === hair);
+  const [outfit, cover] = [worn(clothes), worn(hood)];
+  const shape = OUTFITS.find((name) => name === outfit?.shape);
+  if (!style || !shape || !outfit || !DYES[shape][outfit.dye] || (hood && cover?.shape !== partNames.hood))
+    throw new Error(`no monster can wear ${clothes} and ${hair}`);
+  return {
+    looks: { body, hair: style, hairColor, skin, dye: outfit.dye },
+    dress: { outfit: shape, dye: outfit.dye, hood: cover?.dye ?? null },
   };
 }
 

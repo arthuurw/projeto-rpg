@@ -1,4 +1,4 @@
-import { monsters, type Station, type Tile, type WorldMap } from '@rpg/content';
+import type { Station, Tile, WorldMap } from '@rpg/content';
 import * as THREE from 'three';
 import type { Label } from '../names.ts';
 import type { EntityState, Hit, WorldState } from '../world-state.ts';
@@ -220,7 +220,7 @@ export class Stage {
       if (!character) continue;
       point.copy(character.object.position);
       const share = health && this.fights.has(id) ? health.now / health.max : undefined;
-      if (monster) place(id, 'monster', texts.monster(monster), NAME_HEIGHT, share);
+      if (monster) place(id, 'monster', texts.monster(monster), NAME_HEIGHT * character.size, share);
       else place(id, 'player', name, NAME_HEIGHT, share);
     }
     for (const [id, { text }] of this.bubbles) {
@@ -486,7 +486,7 @@ export class Stage {
     target.name = id;
     target.userData.monster = true;
     this.targets.add(target);
-    return this.library.createMonster(monsters[kind]?.model ?? '');
+    return this.library.createMonster(kind);
   }
 
   private showSpeech(elapsed: number): void {

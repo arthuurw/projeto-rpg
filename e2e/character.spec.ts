@@ -160,3 +160,62 @@ test('what one puts on shows on the body, for everyone, and comes off again', as
     await server.dispose();
   }
 });
+
+test('the drowned sway, drag themselves along, and only hurry to a fight', async ({ page }) => {
+  const server = await startGame();
+  try {
+    await enterAsNewcomer(page, `${server.url}/?debug`);
+    await page.goto(`${server.url}/?debug`);
+    await expect.poll(() => page.evaluate(() => Boolean(Reflect.get(window, 'rpg')?.state.self))).toBe(true);
+    const { x, y } = await whereIs(page);
+    /** Has the page hear of something, and says what each of the drowned was seen doing since. */
+    const show = (news: object) =>
+      page.evaluate(async (change) => {
+        const { state, people } = Reflect.get(window, 'rpg');
+        state.apply({ type: 'tick', tick: state.tick, enter: [], move: [], leave: [], ...change });
+        const seen: Record<string, string[]> = {};
+        for (let i = 0; i < 4; i++) {
+          await new Promise(requestAnimationFrame);
+          for (const [id, { doing }] of Object.entries(people() as Record<string, { doing: string }>))
+            if (id.startsWith('drowned_') && !seen[id]?.includes(doing))
+              seen[id] = [...(seen[id] ?? []), doing];
+        }
+        return seen;
+      }, news);
+    const kinds = ['drowned_deckhand', 'drowned_sailor', 'drowned_bosun'];
+    const each = <T>(value: (id: string) => T) => Object.fromEntries(kinds.map((id) => [id, value(id)]));
+    const enter = kinds.map((monster, i) => ({
+      id: monster,
+      kind: 'monster',
+      monster,
+      x: x + i,
+      y: y + 2,
+      health: 6,
+    }));
+    expect(await show({ enter })).toEqual(each(() => ['sway']));
+    const bodies = await Promise.all(kinds.map((id) => bodyOf(page, id)));
+    for (const body of bodies) {
+      expect(body?.meshes).toBe(1);
+      expect(body?.triangles).toBeGreaterThan(3000);
+      expect(body?.triangles).toBeLessThanOrEqual(6000);
+    }
+
+    const step = (dy: number) => ({
+      move: enter.map((one) => ({ id: one.id, steps: [[one.x, one.y + dy]] })),
+    });
+    for (const seen of Object.values(await show(step(1)))) {
+      expect(seen).toContain('drag');
+      expect(seen).not.toContain('run');
+    }
+    const me = await selfOf(page);
+    const hits = kinds.map((by) => ({ by, target: me, damage: 0, health: 10, max: 10 }));
+    for (const seen of Object.values(await show({ hits }))) expect(seen).toContain('claw');
+    for (const seen of Object.values(await show(step(2)))) expect(seen).toContain('run');
+
+    // It lies where it fell for a while, though it is no longer in the world.
+    const last = kinds.map((target) => ({ by: me, target, damage: 6, health: 0, max: 6 }));
+    expect(await show({ hits: last, leave: kinds })).toEqual(each(() => ['die']));
+  } finally {
+    await server.dispose();
+  }
+});
