@@ -1,11 +1,13 @@
 import { readFileSync } from 'node:fs';
 import { type Document, NodeIO } from '@gltf-transform/core';
+import { items } from '@rpg/content';
 import { beforeAll, describe, expect, it } from 'vitest';
 import {
   appearanceOf,
   BODIES,
   type Body,
   DYES,
+  dressFor,
   FALL_SPEED,
   HAIR,
   LIMIT,
@@ -14,6 +16,7 @@ import {
   PICTURE,
   partNames,
   TINT,
+  worn,
 } from '../src/render/people.ts';
 
 const asset = (path: string) => new URL(`../src/assets/${path}`, import.meta.url);
@@ -95,6 +98,42 @@ describe('the parts of a person', () => {
       expect(x + size).toBeLessThanOrEqual(PICTURE.width);
       expect(y + size).toBeLessThanOrEqual(PICTURE.height);
     }
+  });
+});
+
+describe('what one wears', () => {
+  const looks = { ...appearanceOf('someone'), dye: 1 };
+  const modelOf = (item: string) => items[item]?.model;
+  /** The armour of a knight is not in the free pack; the owner has yet to buy the one that has it. */
+  const AWAITING_ART = ['copper', 'iron', 'tidesteel'].flatMap((metal) => [
+    `${metal}_cuirass`,
+    `${metal}_helm`,
+  ]);
+
+  it('shows, for everything that goes on the head or the body, but the metal the pack does not have', () => {
+    const unseen = Object.entries(items).filter(([item, { slot, model }]) => {
+      if (slot !== 'head' && slot !== 'body') return false;
+      const { shape = '', dye = -1 } = worn(model) ?? {};
+      const outfit = slot === 'head' ? 'ranger' : OUTFITS.find((name) => name === shape);
+      const isThere = outfit && DYES[outfit][dye] && (slot === 'body' || shape === partNames.hood);
+      return !isThere || model !== modelOf(item);
+    });
+    expect(unseen.map(([item]) => item).sort()).toEqual(AWAITING_ART);
+  });
+
+  it('is the common clothes, in the colour of each one, until something else goes over them', () => {
+    const common = { outfit: 'peasant', dye: 1, hood: null };
+    expect(dressFor(looks, { head: null, body: null }, modelOf)).toEqual(common);
+    expect(dressFor(looks, { head: 'iron_helm', body: 'iron_cuirass' }, modelOf)).toEqual(common);
+    expect(dressFor(looks, { head: 'gone', body: 'gone' }, modelOf)).toEqual(common);
+    expect(dressFor(looks, { head: 'keeper_hood', body: null }, modelOf)).toEqual({ ...common, hood: 1 });
+    expect(dressFor(looks, { head: 'wool_cap', body: 'padded_vest' }, modelOf)).toEqual({
+      outfit: 'ranger',
+      dye: 2,
+      hood: 2,
+    });
+    // What is for one place says nothing in the other.
+    expect(dressFor(looks, { head: 'padded_vest', body: 'wool_cap' }, modelOf)).toEqual(common);
   });
 });
 

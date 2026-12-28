@@ -70,6 +70,34 @@ export interface Appearance {
 const SKINS = [0xf0c8a8, 0xdba77f, 0xc08a5e, 0x9a6640, 0x6f4529, 0x4a2d1c];
 const HAIR_COLORS = [0x1f1a18, 0x3d2517, 0x6b4426, 0x8a3d1e, 0xb08a4a, 0x8d8a86];
 
+/** Clothes over a body, and which of their colours. */
+export interface Dress {
+  outfit: Outfit;
+  dye: number;
+  /** The colour of the hood, if there is one; it covers the hair. */
+  hood: number | null;
+}
+
+/** What someone is seen in: what the items they wear say, and the common clothes for the rest. */
+export function dressFor(
+  { dye }: Appearance,
+  { head, body }: { head: string | null; body: string | null },
+  modelOf: (item: string) => string | undefined,
+): Dress {
+  const [clothes, cover] = [body, head].map((item) => (item ? worn(modelOf(item)) : null));
+  const outfit = OUTFITS.find((name) => name === clothes?.shape);
+  return {
+    ...(outfit && clothes ? { outfit, dye: clothes.dye } : { outfit: 'peasant' as const, dye }),
+    hood: cover?.shape === partNames.hood ? cover.dye : null,
+  };
+}
+
+/** `ranger/2` is the third colour of the clothes of a ranger. */
+export function worn(model: string | undefined): { shape: string; dye: number } | null {
+  const [, shape, dye] = /^([a-z]+)\/(\d)$/.exec(model ?? '') ?? [];
+  return shape && dye ? { shape, dye: Number(dye) } : null;
+}
+
 /** The same person always looks the same. */
 export function appearanceOf(id: string): Appearance {
   let seed = hash(id);

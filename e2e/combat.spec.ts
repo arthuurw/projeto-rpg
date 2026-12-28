@@ -168,7 +168,12 @@ test('a blow is felt by those in it, and seen by the others', async ({ browser }
   const passed = await strike({ enter: [passing] }, { hits: [last], leave: [passing.id] });
   expect(passed).toMatchObject({ ...landed, read: expect.arrayContaining(['5']) });
   // and the player falls far away and wakes up in town, where the camera already is.
-  const me = { id: self, kind: 'player', name: 'Ana', look: { weapon: null, shield: null, doing: null } };
+  const me = {
+    id: self,
+    kind: 'player',
+    name: 'Ana',
+    look: { weapon: null, shield: null, head: null, body: null, doing: null },
+  };
   await strike({ enter: [{ ...me, x: 70, y: 20 }], leave: [self] });
   await expect(ana.locator('#region')).toHaveText('Mina da Encosta');
   const death = { hits: [{ ...blow, by: monster.id, target: self, damage: 6, health: 0, max: 10 }] };

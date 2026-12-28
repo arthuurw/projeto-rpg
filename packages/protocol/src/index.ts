@@ -5,7 +5,7 @@ import { z } from 'zod';
 z.config({ jitless: true });
 
 /** Bumped whenever a client built before the change could no longer play. */
-export const PROTOCOL_VERSION = 10;
+export const PROTOCOL_VERSION = 11;
 
 /** Longest thing one can say, in characters. */
 export const MAX_SPEECH_LENGTH = 120;
@@ -112,10 +112,12 @@ const clientMessageSchema = z.discriminatedUnion('type', [
   reportSchema,
 ]);
 
-/** What others see of someone: what is in their hands, and the skill they are working at, or `dead`. */
+/** What others see of someone: what they wear, by item, and the skill they are working at, or `dead`. */
 const lookSchema = z.object({
   weapon: z.string().nullable(),
   shield: z.string().nullable(),
+  head: z.string().nullable(),
+  body: z.string().nullable(),
   doing: z.string().nullable(),
 });
 

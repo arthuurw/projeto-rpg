@@ -1,5 +1,11 @@
 import { randomUUID } from 'node:crypto';
-import { EQUIPMENT_SLOTS, items, type ResourceNode, type Tile, type WorldMap } from '@rpg/content';
+import {
+  EQUIPMENT_SLOTS,
+  type EquipmentSlot,
+  type ResourceNode,
+  type Tile,
+  type WorldMap,
+} from '@rpg/content';
 import type { Entity, Held, Intent, Look, PrivateState, ServerMessage, TickMessage } from '@rpg/protocol';
 import {
   type Action,
@@ -664,15 +670,13 @@ function toEntity(thing: Thing): Entity {
   return { id, kind: 'item', x, y, item: thing.item, quantity: thing.quantity };
 }
 
-/** Only what has a shape to show; the rest is the wearer's business. */
 function lookOf(player: Player): Look {
-  const shown = (slot: 'weapon' | 'shield') => {
-    const item = player.equipment.slots[EQUIPMENT_SLOTS.indexOf(slot)]?.item;
-    return item && items[item]?.model ? item : null;
-  };
+  const shown = (slot: EquipmentSlot) => player.equipment.slots[EQUIPMENT_SLOTS.indexOf(slot)]?.item ?? null;
   return {
     weapon: shown('weapon'),
     shield: shown('shield'),
+    head: shown('head'),
+    body: shown('body'),
     doing: isDead(player) ? 'dead' : workingAt(player),
   };
 }

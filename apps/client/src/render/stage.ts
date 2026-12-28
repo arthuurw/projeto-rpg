@@ -291,7 +291,7 @@ export class Stage {
   private addClerk({ id, kind, x, y, rotation }: Station) {
     const looks = CLERKS[kind];
     if (!looks) return null;
-    const character = this.library.create(id, looks);
+    const character = this.library.create(id, undefined, looks);
     const heading = THREE.MathUtils.degToRad(rotation);
     character.object.position.set(x, this.terrain.heightAt(x, y), y);
     character.object.rotation.y = heading;
@@ -437,6 +437,7 @@ export class Stage {
       const pace = monster && !this.fights.has(id) ? 'walk' : 'run';
       character.play(motion.moving ? pace : poseFor(doing));
       character.hold({ ...look, doing });
+      character.wear(look);
       const { x: mx, y: my } = motion;
       const work = doing && this.workplaces.nearest(doing, mx, my, this.map.stations);
       const facing = motion.moving ? null : work || this.foeOf(entity);
@@ -466,8 +467,8 @@ export class Stage {
 
   /** Someone who just came into sight. */
   private appear(entity: EntityState): Character {
-    const { id, monster } = entity;
-    const character = monster ? this.addMonster(id, monster) : this.library.create(id);
+    const { id, monster, look } = entity;
+    const character = monster ? this.addMonster(id, monster) : this.library.create(id, look);
     this.stand(character, entity);
     this.characters.set(id, character);
     this.scene.add(character.object);

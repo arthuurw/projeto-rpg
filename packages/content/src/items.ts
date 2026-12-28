@@ -25,7 +25,10 @@ const itemSchema = z.strictObject({
   speed: z.int().positive().optional(),
   /** Of anything worn: how much harder it is to be hit. */
   armour: z.int().nonnegative().optional(),
-  /** What others see in the character's hand. */
+  /**
+   * What others see: the shape in the hand or, on the head and the body, the clothes and which of their
+   * colours, as in `ranger/2`. Without it one wears the common clothes, and what is in the hand is not seen.
+   */
   model: z.string().optional(),
 });
 

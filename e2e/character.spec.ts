@@ -1,9 +1,10 @@
 import { expect, type Page, test } from '@playwright/test';
 import { startGame } from '../tools/game-server.ts';
-import { enterAsNewcomer, walk, whereIs } from './helpers.ts';
+import { clickTile, enterAsNewcomer, walk, whereIs } from './helpers.ts';
 
 interface Body {
-  looks: unknown;
+  looks: { dye: number };
+  wearing: { outfit: string; dye: number; hood: number | null };
   meshes: number;
   triangles: number;
   doing: string;
@@ -70,9 +71,9 @@ test('a body does what its person is doing, with the right thing in hand', async
         }
         return { seen: [...seen], holding: { ...people().twin?.holding } };
       }, news);
-    const bare = { weapon: null, shield: null, doing: null };
+    const bare = { weapon: null, shield: null, head: null, body: null, doing: null };
     const twin = { id: 'twin', kind: 'player', name: 'Gêmeo', x: x + 1, y, look: bare };
-    const armed = { weapon: 'iron_sword', shield: 'plank_shield', doing: null };
+    const armed = { weapon: 'iron_sword', shield: 'plank_shield', head: null, body: null, doing: null };
     const look = (change: object) => show({ look: [{ id: 'twin', ...change }] });
     const blow = { by: 'twin', target: me, damage: 0, health: 10, max: 10 };
 
@@ -99,6 +100,56 @@ test('a body does what its person is doing, with the right thing in hand', async
     expect((await show({ hits: [hurt] })).seen).toEqual(['die']);
     expect((await look(armed)).seen.at(-1)).toBe('idle');
   } finally {
+    await server.dispose();
+  }
+});
+
+test('what one puts on shows on the body, for everyone, and comes off again', async ({ browser }) => {
+  const server = await startGame();
+  const [one, other] = await Promise.all([browser.newContext(), browser.newContext()]);
+  try {
+    const [mine, theirs] = await Promise.all([one.newPage(), other.newPage()]);
+    for (const page of [mine, theirs]) {
+      await enterAsNewcomer(page, `${server.url}/?debug`);
+      await page.goto(`${server.url}/?debug`);
+      await expect
+        .poll(() => page.evaluate(() => Boolean(Reflect.get(window, 'rpg')?.state.self)))
+        .toBe(true);
+    }
+    const me = await selfOf(mine);
+    const { looks } = (await bodyOf(mine, me)) as Body;
+    const common = { outfit: 'peasant', dye: looks.dye, hood: null };
+    const bothSee = async (wearing: object) => {
+      for (const page of [mine, theirs])
+        await expect.poll(async () => (await bodyOf(page, me))?.wearing).toEqual(wearing);
+      const { meshes, triangles } = (await bodyOf(theirs, me)) as Body;
+      expect([meshes, triangles <= 6000]).toEqual([1, true]);
+    };
+    await bothSee(common);
+
+    await walk(mine, { x: 48, y: 44 });
+    await clickTile(mine, { x: 49, y: 42 }, 15);
+    await mine.locator('#goods').getByRole('button', { name: 'Gorro de lã', exact: true }).click();
+    await expect(mine.locator('#inventory').getByRole('button', { name: 'Gorro de lã' })).toBeVisible();
+    // With the store open, a click on what one carries sells it.
+    await mine.locator('#counter-close').click();
+    await expect(mine.locator('#counter')).toBeHidden();
+    await mine.locator('#inventory').getByRole('button', { name: 'Gorro de lã' }).click();
+    await bothSee({ ...common, hood: 2 });
+    // The rest costs more than a newcomer has, so this page only hears of it.
+    await theirs.evaluate((id) => {
+      const { state } = Reflect.get(window, 'rpg');
+      const { look } = state.entities.get(id);
+      const change = { id, ...look, head: 'keeper_hood', body: 'padded_vest' };
+      state.apply({ type: 'tick', tick: state.tick, enter: [], move: [], leave: [], look: [change] });
+    }, me);
+    await expect
+      .poll(async () => (await bodyOf(theirs, me))?.wearing)
+      .toEqual({ outfit: 'ranger', dye: 2, hood: 1 });
+    await mine.locator('#equipment').getByRole('button', { name: 'Gorro de lã' }).click();
+    await bothSee(common);
+  } finally {
+    await Promise.all([one.close(), other.close()]);
     await server.dispose();
   }
 });

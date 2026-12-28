@@ -17,7 +17,9 @@ import {
   type Appearance,
   appearanceOf,
   BODIES,
+  type Dress,
   DYES,
+  dressFor,
   FALL_SPEED,
   MOTIONS,
   type Motion,
@@ -49,8 +51,6 @@ interface Rig {
   /** Makes the model as tall as a person has to be to fit a door and a tile. */
   scale: number;
   fallSpeed: number;
-  /** The mesh was sewn for this body alone, and goes with it. */
-  isTailored: boolean;
 }
 
 /** From the bone at the wrist, whose Y goes along the fingers and whose Z leaves from the thumb. */
@@ -103,9 +103,11 @@ export function poseFor(doing: string | null): Pose {
   return (doing && WORK[doing]) || 'idle';
 }
 
+type Worn = Pick<Look, 'head' | 'body'>;
+
 export interface CharacterLibrary {
   /** The same person always looks the same, unless told how. */
-  create(id: string, appearance?: Appearance): Character;
+  create(id: string, wearing?: Worn, appearance?: Appearance): Character;
   createMonster(model: string): Character;
 }
 
@@ -133,7 +135,6 @@ export async function loadCharacters(): Promise<CharacterLibrary> {
         hands: PEOPLE_HANDS,
         scale: PEOPLE_SCALE,
         fallSpeed: FALL_SPEED,
-        isTailored: true,
       }),
     ]),
   );
@@ -151,10 +152,12 @@ export async function loadCharacters(): Promise<CharacterLibrary> {
     ),
   );
   return {
-    create(id, appearance = appearanceOf(id)) {
+    create(id, wearing = { head: null, body: null }, appearance = appearanceOf(id)) {
       const wardrobe = wardrobes.get(appearance.body);
       if (!wardrobe) throw new Error(`no body called ${appearance.body}`);
-      return new Character(appearance, wardrobe.dress(appearance), wardrobe.rig, gear.scene);
+      const character = new Character(appearance, wardrobe.newBody(), wardrobe.rig, gear.scene, wardrobe);
+      character.wear(wearing);
+      return character;
     },
     createMonster(model) {
       const body = monsters.get(model);
@@ -162,7 +165,7 @@ export async function loadCharacters(): Promise<CharacterLibrary> {
       return new Character(
         model,
         clone(body),
-        { clips, hands: DROWNED_HANDS, scale: DROWNED_SCALE, fallSpeed: 1, isTailored: false },
+        { clips, hands: DROWNED_HANDS, scale: DROWNED_SCALE, fallSpeed: 1 },
         gear.scene,
       );
     },
@@ -221,15 +224,25 @@ class Wardrobe {
     this.bare = body;
   }
 
-  dress({ hair, skin, hairColor, dye }: Appearance): THREE.Object3D {
-    const body = clone(this.bare);
-    const mesh = body.getObjectByName('dressed') as THREE.SkinnedMesh;
-    const clothes = this.dyed('peasant', dye);
-    mesh.geometry = this.sew([this.part(partNames.head), this.part(partNames.hair(hair)), clothes], {
-      [TINT.skin]: skin,
-      [TINT.hair]: hairColor,
-    });
-    return body;
+  newBody(): THREE.Object3D {
+    return clone(this.bare);
+  }
+
+  /** Sews what someone is wearing, and says how many triangles that is. */
+  dress(body: THREE.Object3D, appearance: Appearance, worn: Worn): Dress {
+    const mesh = body.getObjectByName('dressed');
+    if (!(mesh instanceof THREE.SkinnedMesh)) throw new Error('nothing to dress');
+    const { outfit, dye, hood } = dressFor(appearance, worn, (item) => items[item]?.model);
+    const { hair, skin, hairColor } = appearance;
+    const parts = [
+      this.part(partNames.head),
+      hood === null ? this.part(partNames.hair(hair)) : this.dyed(partNames.hood, 'ranger', hood),
+      this.dyed(partNames.outfit(outfit), outfit, dye),
+    ];
+    if (mesh.userData.isSewn) mesh.geometry.dispose();
+    mesh.geometry = this.sew(parts, { [TINT.skin]: skin, [TINT.hair]: hairColor });
+    mesh.userData.isSewn = true;
+    return { outfit, dye, hood };
   }
 
   private part(name: string): THREE.BufferGeometry {
@@ -239,8 +252,8 @@ class Wardrobe {
   }
 
   /** The clothes, taking their colour from another place in the picture; hands stay as they are. */
-  private dyed(outfit: Outfit, dye: number): THREE.BufferGeometry {
-    const plain = this.part(partNames.outfit(outfit));
+  private dyed(name: string, outfit: Outfit, dye: number): THREE.BufferGeometry {
+    const plain = this.part(name);
     const [from, to] = [DYES[outfit][0], DYES[outfit][dye]];
     if (!from || !to) throw new Error(`${outfit} does not come in colour ${dye}`);
     if (from === to) return plain;
@@ -280,6 +293,7 @@ export class Character {
   /** For tests to look at: how it looks, what it is made of, and what it was last seen doing. */
   readonly info: {
     looks: Appearance | string;
+    wearing: Dress | null;
     meshes: number;
     triangles: number;
     doing: Motion;
@@ -301,17 +315,30 @@ export class Character {
     shield: { item: null, object: null },
   };
 
-  constructor(looks: Appearance | string, body: THREE.Object3D, rig: Rig, shapes: THREE.Object3D) {
+  private worn: Worn | null = null;
+  private readonly wardrobe: Wardrobe | null;
+
+  /** `wardrobe` is where the clothes come from, for whoever changes them. */
+  constructor(
+    looks: Appearance | string,
+    body: THREE.Object3D,
+    rig: Rig,
+    shapes: THREE.Object3D,
+    wardrobe: Wardrobe | null = null,
+  ) {
+    this.wardrobe = wardrobe;
     this.body = body;
     this.shapes = shapes;
     body.scale.setScalar(rig.scale);
     this.object.add(body);
-    this.info = { looks, meshes: 0, triangles: 0, doing: 'idle', holding: { weapon: null, shield: null } };
-    body.traverse((mesh) => {
-      if (!(mesh instanceof THREE.Mesh)) return;
-      this.info.meshes++;
-      this.info.triangles += (mesh.geometry.index?.count ?? 0) / 3;
-    });
+    this.info = {
+      looks,
+      wearing: null,
+      meshes: 0,
+      triangles: 0,
+      doing: 'idle',
+      holding: { weapon: null, shield: null },
+    };
     this.rig = rig;
     this.mixer = new THREE.AnimationMixer(body);
     this.play('idle');
@@ -376,6 +403,20 @@ export class Character {
     return clip.duration / next.timeScale;
   }
 
+  /** Changes the clothes; cheap when nothing changed. */
+  wear({ head, body }: Worn): void {
+    const { info, worn, wardrobe } = this;
+    if (!wardrobe || typeof info.looks === 'string' || (worn?.head === head && worn.body === body)) return;
+    this.worn = { head, body };
+    info.wearing = wardrobe.dress(this.body, info.looks, this.worn);
+    [info.meshes, info.triangles] = [0, 0];
+    this.body.traverse((mesh) => {
+      if (!(mesh instanceof THREE.SkinnedMesh)) return;
+      info.meshes++;
+      info.triangles += (mesh.geometry.index?.count ?? 0) / 3;
+    });
+  }
+
   /** Puts things in the character's hands; cheap when nothing changed. */
   hold(look: Look): void {
     for (const hand of ['weapon', 'shield'] as const) {
@@ -420,7 +461,7 @@ export class Character {
     this.object.traverse((child) => {
       if (!(child instanceof THREE.SkinnedMesh)) return;
       child.skeleton.dispose();
-      if (this.rig.isTailored) child.geometry.dispose();
+      if (this.wardrobe) child.geometry.dispose();
     });
   }
 }

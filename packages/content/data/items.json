@@ -2,12 +2,12 @@
   "coin": { "value": 1, "stackable": true },
   "bread": { "value": 4, "heals": 3 },
   "deck_knife": { "value": 8, "slot": "weapon", "model": "dagger", "accuracy": 2, "power": 1, "speed": 3 },
-  "wool_cap": { "value": 12, "slot": "head", "armour": 1 },
+  "wool_cap": { "value": 12, "slot": "head", "model": "hood/2", "armour": 1 },
   "hammer": { "value": 9 },
   "fishing_line": { "value": 9 },
   "plank_shield": { "value": 18, "slot": "shield", "model": "shield_round", "armour": 2 },
   "pickaxe": { "value": 12 },
-  "padded_vest": { "value": 24, "slot": "body", "armour": 2 },
+  "padded_vest": { "value": 24, "slot": "body", "model": "ranger/2", "armour": 2 },
   "copper_ore": { "value": 4 },
   "copper_bar": { "value": 12 },
   "copper_sword": {
@@ -95,7 +95,7 @@
   "raw_grouper": { "value": 28 },
   "cooked_grouper": { "value": 50, "heals": 18 },
   "lantern": { "value": 30 },
-  "keeper_hood": { "value": 40, "slot": "head", "armour": 2 },
+  "keeper_hood": { "value": 40, "slot": "head", "model": "hood/1", "armour": 2 },
   "seaweed": { "value": 3 },
   "burnt_fish": { "value": 1 }
 }
