@@ -9,10 +9,10 @@ import { loadGroundTextures } from './ground-material.ts';
 import { Impact } from './impact.ts';
 import { Orbit } from './orbit.ts';
 import type { Looks } from './people.ts';
-import { loadScenery } from './scenery.ts';
+import { loadScenery, type Scenery } from './scenery.ts';
 import { Sharpness } from './sharpness.ts';
 import { createTerrain, type TerrainView } from './terrain.ts';
-import { createGravestone, Workplaces } from './workplaces.ts';
+import { Workplaces } from './workplaces.ts';
 
 const SKY = 0xa9cbd8;
 const MAX_SHADOWS = 256;
@@ -92,6 +92,7 @@ export class Stage {
   private readonly state: WorldState;
   private readonly terrain: TerrainView;
   private readonly library: CharacterLibrary;
+  private readonly scenery: Scenery;
   private readonly items: GroundItems;
   private readonly workplaces: Workplaces;
   /** Where a click on each monster lands; bodies in motion are poor targets. */
@@ -120,7 +121,7 @@ export class Stage {
     map: WorldMap,
     state: WorldState,
     terrain: TerrainView,
-    scenery: THREE.Group,
+    scenery: Scenery,
     library: CharacterLibrary,
   ) {
     this.map = map;
@@ -133,9 +134,10 @@ export class Stage {
 
     this.scene.background = new THREE.Color(SKY);
     this.scene.fog = new THREE.Fog(SKY, 34, 70);
-    this.scene.add(terrain.group, scenery, new THREE.HemisphereLight(0xdcecf5, 0x6f6550, 1.9));
+    this.scenery = scenery;
+    this.scene.add(terrain.group, scenery.group, new THREE.HemisphereLight(0xdcecf5, 0x6f6550, 1.9));
     this.addSun(map.size);
-    this.pickable = [...terrain.ground, scenery];
+    this.pickable = [...terrain.ground, scenery.group];
 
     this.shadows = new THREE.InstancedMesh(
       new THREE.CircleGeometry(0.42, 12).rotateX(-Math.PI / 2),
@@ -151,7 +153,7 @@ export class Stage {
     this.items = new GroundItems(terrain.heightAt);
     this.scene.add(this.items.group);
     this.pickable.push(this.items.group);
-    this.workplaces = new Workplaces(map, terrain.heightAt);
+    this.workplaces = new Workplaces(map, terrain.heightAt, scenery.piece);
     this.scene.add(this.workplaces.group);
     this.pickable.push(...this.workplaces.targets);
     this.scene.add(this.targets);
@@ -552,7 +554,7 @@ export class Stage {
     }
     for (const { id, x, y } of this.state.graves) {
       if (this.graves.has(id)) continue;
-      const stone = createGravestone();
+      const stone = this.scenery.piece('grave');
       stone.name = id;
       stone.userData.grave = true;
       stone.position.set(x, this.terrain.heightAt(x, y), y);

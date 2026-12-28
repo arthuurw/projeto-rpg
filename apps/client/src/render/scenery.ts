@@ -2,18 +2,40 @@ import type { MapObject, WorldMap } from '@rpg/content';
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import sceneryUrl from '../assets/models/scenery.glb?url';
+import picturesUrl from '../assets/textures/scenery.webp?url';
+import { loadLayers } from './layers.ts';
+import { CUT_OUT, type Furniture, MATTER_SIZE, MATTERS } from './matter.ts';
+
+/** How solid a point of a leaf has to be to be drawn. */
+const SOLID = 0.4;
+
+export interface Scenery {
+  /** Everything on the map, where it stands. */
+  group: THREE.Group;
+  /** What the game puts elsewhere, to be placed, copied or repeated. */
+  piece(name: Furniture): THREE.Mesh;
+}
 
 export async function loadScenery(
   map: WorldMap,
   heightAt: (x: number, y: number) => number,
-): Promise<THREE.Group> {
-  const { scene } = await new GLTFLoader().loadAsync(sceneryUrl);
+): Promise<Scenery> {
+  const [{ scene }, pictures] = await Promise.all([
+    new GLTFLoader().loadAsync(sceneryUrl),
+    loadLayers(picturesUrl, MATTER_SIZE, MATTERS.length),
+  ]);
+  const material = sceneryMaterial(pictures);
+  const shade = shadeMaterial(pictures);
+  const shapeOf = (model: string) => {
+    const source = scene.getObjectByName(model);
+    if (!(source instanceof THREE.Mesh)) throw new Error(`scenery has no model called ${model}`);
+    return source.geometry as THREE.BufferGeometry;
+  };
   const byModel = Map.groupBy(map.objects, ({ model }) => model);
   const group = new THREE.Group();
   for (const [model, objects] of byModel) {
-    const source = scene.getObjectByName(model);
-    if (!(source instanceof THREE.Mesh)) throw new Error(`scenery has no model called ${model}`);
-    const mesh = new THREE.InstancedMesh(source.geometry, source.material, objects.length);
+    const mesh = new THREE.InstancedMesh(shapeOf(model), material, objects.length);
+    mesh.customDepthMaterial = shade;
     objects.forEach((object, index) => {
       mesh.setMatrixAt(index, placement(object, heightAt));
     });
@@ -21,10 +43,87 @@ export async function loadScenery(
     mesh.receiveShadow = true;
     group.add(mesh);
   }
-  return group;
+  return {
+    group,
+    piece(name) {
+      const mesh = new THREE.Mesh(shapeOf(name), material);
+      mesh.customDepthMaterial = shade;
+      mesh.castShadow = true;
+      mesh.receiveShadow = true;
+      return mesh;
+    },
+  };
 }
 
-function placement(
+/** Reads the colour of each point from the picture of what that corner of the mesh is made of. */
+function takePictures(shader: THREE.WebGLProgramParametersWithUniforms, pictures: THREE.Texture): void {
+  shader.uniforms.pictures = { value: pictures };
+  shader.vertexShader = shader.vertexShader
+    .replace(
+      '#include <common>',
+      `#include <common>
+      attribute float _matter;
+      flat varying float vMatter;
+      varying vec2 vLie;`,
+    )
+    .replace(
+      '#include <begin_vertex>',
+      `#include <begin_vertex>
+      vMatter = _matter;
+      vLie = uv;`,
+    );
+  shader.fragmentShader = shader.fragmentShader.replace(
+    '#include <common>',
+    `#include <common>
+    uniform sampler2DArray pictures;
+    flat varying float vMatter;
+    varying vec2 vLie;`,
+  );
+}
+
+function sceneryMaterial(pictures: THREE.Texture): THREE.Material {
+  const material = new THREE.MeshLambertMaterial({ side: THREE.DoubleSide });
+  material.onBeforeCompile = (shader) => {
+    takePictures(shader, pictures);
+    const isLeaf = CUT_OUT.map((matter) => `vMatter == ${MATTERS.indexOf(matter).toFixed(1)}`).join(' || ');
+    shader.fragmentShader = shader.fragmentShader
+      .replace(
+        '#include <map_fragment>',
+        `vec4 matter = texture(pictures, vec3(vLie, vMatter));
+        if (matter.a < ${SOLID.toFixed(2)}) discard;
+        diffuseColor.rgb *= matter.rgb;`,
+      )
+      .replace(
+        '#include <normal_fragment_begin>',
+        `#include <normal_fragment_begin>
+        // Leaves take the light of the whole crown, whichever side of them is seen.
+        if (${isLeaf}) normal = normalize(vNormal);`,
+      )
+      .replace(
+        '#include <emissivemap_fragment>',
+        `if (vMatter == ${MATTERS.indexOf('glass').toFixed(1)}) totalEmissiveRadiance += matter.rgb * 0.7;`,
+      );
+  };
+  return material;
+}
+
+/** For the shadows, which have the holes between the leaves. */
+function shadeMaterial(pictures: THREE.Texture): THREE.Material {
+  const material = new THREE.MeshDepthMaterial({
+    depthPacking: THREE.RGBADepthPacking,
+    side: THREE.DoubleSide,
+  });
+  material.onBeforeCompile = (shader) => {
+    takePictures(shader, pictures);
+    shader.fragmentShader = shader.fragmentShader.replace(
+      '#include <map_fragment>',
+      `if (texture(pictures, vec3(vLie, vMatter)).a < ${SOLID.toFixed(2)}) discard;`,
+    );
+  };
+  return material;
+}
+
+export function placement(
   { x, y, size, rotation, scale }: MapObject,
   heightAt: (x: number, y: number) => number,
 ): THREE.Matrix4 {

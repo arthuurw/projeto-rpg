@@ -2,10 +2,10 @@ import { type ResourceNode, resources, type Skill, type Station, type WorldMap }
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { WATER_LEVEL } from './ground.ts';
+import type { Scenery } from './scenery.ts';
 
 /** Just over the water, to be seen. */
 const SEA_LEVEL = WATER_LEVEL + 0.03;
-const STONE = 0x77716c;
 /** What shines in each kind of place, or swims in it. */
 const COLORS: Record<string, number> = {
   copper_vein: 0xd98345,
@@ -20,7 +20,7 @@ const GONE = new THREE.Matrix4().makeScale(0, 0, 0);
 
 type HeightAt = (x: number, y: number) => number;
 
-/** Veins, shoals and what lies on the beach, plus the anvil and the oven. All of it is drawn from simple solids. */
+/** Veins, shoals and what lies on the beach, plus the anvil and the oven. What can be taken is made of simple solids. */
 export class Workplaces {
   readonly group = new THREE.Group();
   /** Meshes for a click to land on, larger than what is seen. */
@@ -35,17 +35,19 @@ export class Workplaces {
   private spent = new Set<string>();
   private time = 0;
 
-  constructor(map: WorldMap, heightAt: HeightAt) {
+  constructor(map: WorldMap, heightAt: HeightAt, piece: Scenery['piece']) {
     this.nodes = map.nodes;
     const kinds = Map.groupBy(map.nodes, ({ resource }) => resource.split('_').at(-1) ?? '');
     const veins = kinds.get('vein') ?? [];
-    const rocks = this.instances(
-      rockGeometry(),
-      veins,
-      (node) => place(node, heightAt(node.x, node.y)),
-      () => STONE,
-    );
+    const stones = piece('vein');
+    const rocks = new THREE.InstancedMesh(stones.geometry, stones.material, veins.length);
+    rocks.customDepthMaterial = stones.customDepthMaterial;
+    veins.forEach((node, index) => {
+      rocks.setMatrixAt(index, place(node, heightAt(node.x, node.y)));
+    });
     rocks.castShadow = true;
+    rocks.receiveShadow = true;
+    this.group.add(rocks);
     this.addYields(crystalGeometry(), veins, (node) => heightAt(node.x, node.y));
     this.addYields(weedGeometry(), kinds.get('bed') ?? [], (node) => heightAt(node.x, node.y));
     this.shoals.push(this.addYields(fishGeometry(), kinds.get('shoal') ?? [], () => SEA_LEVEL));
@@ -53,7 +55,7 @@ export class Workplaces {
       const height = resource.endsWith('_shoal') ? SEA_LEVEL : heightAt(x, y);
       this.addTarget(id, 'node', x, height + 0.4, y, 0.8);
     }
-    for (const station of map.stations) this.addStation(station, heightAt(station.x, station.y));
+    for (const station of map.stations) this.addStation(station, heightAt(station.x, station.y), piece);
   }
 
   /** `spent` are the ids of the nodes with nothing to give for now. */
@@ -113,16 +115,11 @@ export class Workplaces {
     return mesh;
   }
 
-  private addStation({ id, kind, x, y, rotation }: Station, height: number): void {
+  private addStation({ id, kind, x, y, rotation }: Station, height: number, piece: Scenery['piece']): void {
     if (kind !== 'forge' && kind !== 'stove') return;
-    const mesh = new THREE.Mesh(
-      kind === 'forge' ? anvilGeometry() : ovenGeometry(),
-      new THREE.MeshLambertMaterial({ vertexColors: true, flatShading: true }),
-    );
+    const mesh = piece(kind === 'forge' ? 'anvil' : 'oven');
     mesh.position.set(x, height, y);
     mesh.rotation.y = THREE.MathUtils.degToRad(rotation);
-    mesh.castShadow = true;
-    mesh.receiveShadow = true;
     this.group.add(mesh);
     this.addTarget(id, 'station', x, height + 0.6, y, 1.2);
   }
@@ -154,14 +151,6 @@ function merged(parts: THREE.BufferGeometry[]): THREE.BufferGeometry {
   const geometry = mergeGeometries(parts.map((part) => (part.index ? part.toNonIndexed() : part)));
   geometry.computeBoundingSphere();
   return geometry;
-}
-
-function rockGeometry(): THREE.BufferGeometry {
-  return merged([
-    new THREE.DodecahedronGeometry(0.42).scale(1.1, 1, 0.9).translate(0, 0.25, 0),
-    new THREE.DodecahedronGeometry(0.26).translate(0.32, 0.12, 0.2),
-    new THREE.DodecahedronGeometry(0.22).translate(-0.33, 0.1, -0.18),
-  ]);
 }
 
 function crystalGeometry(): THREE.BufferGeometry {
@@ -207,42 +196,6 @@ function colored(geometry: THREE.BufferGeometry, color: number): THREE.BufferGeo
   const values = Float32Array.from({ length: count * 3 }, (_, index) => [r, g, b][index % 3] ?? 0);
   flat.setAttribute('color', new THREE.BufferAttribute(values, 3));
   return flat;
-}
-
-function anvilGeometry(): THREE.BufferGeometry {
-  return merged([
-    colored(new THREE.CylinderGeometry(0.3, 0.34, 0.42, 8).translate(0, 0.21, 0), 0x7a5636),
-    colored(new THREE.BoxGeometry(0.36, 0.1, 0.26).translate(0, 0.47, 0), 0x454c52),
-    colored(new THREE.BoxGeometry(0.2, 0.14, 0.18).translate(0, 0.58, 0), 0x454c52),
-    colored(new THREE.BoxGeometry(0.56, 0.15, 0.28).translate(0.03, 0.72, 0), 0x5b646b),
-    colored(new THREE.ConeGeometry(0.1, 0.3, 6).rotateZ(Math.PI / 2).translate(-0.4, 0.73, 0), 0x5b646b),
-  ]);
-}
-
-function ovenGeometry(): THREE.BufferGeometry {
-  return merged([
-    colored(new THREE.BoxGeometry(0.95, 0.45, 0.95).translate(0, 0.22, 0), 0x8f8478),
-    colored(
-      new THREE.SphereGeometry(0.46, 8, 5, 0, Math.PI * 2, 0, Math.PI / 2).translate(0, 0.45, 0),
-      0xb5694a,
-    ),
-    colored(new THREE.CylinderGeometry(0.09, 0.11, 0.45, 6).translate(0, 1.02, -0.16), 0x8f8478),
-    colored(new THREE.BoxGeometry(0.36, 0.26, 0.1).translate(0, 0.58, 0.43), 0x2a1d16),
-    colored(new THREE.BoxGeometry(0.24, 0.1, 0.11).translate(0, 0.52, 0.44), 0xf08a35),
-  ]);
-}
-
-/** A cross of driftwood over a mound. */
-export function createGravestone(): THREE.Mesh {
-  const geometry = merged([
-    colored(
-      new THREE.SphereGeometry(0.45, 7, 4, 0, Math.PI * 2, 0, Math.PI / 2).scale(1, 0.4, 0.7),
-      0x7a6248,
-    ),
-    colored(new THREE.BoxGeometry(0.12, 0.95, 0.1).translate(0, 0.5, -0.12), 0xb8a487),
-    colored(new THREE.BoxGeometry(0.55, 0.12, 0.1).rotateZ(0.08).translate(0, 0.68, -0.1), 0xb8a487),
-  ]);
-  return new THREE.Mesh(geometry, new THREE.MeshLambertMaterial({ vertexColors: true, flatShading: true }));
 }
 
 /** What the hand holds while working; the handle runs along the hand's grip. */

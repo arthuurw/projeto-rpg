@@ -32,6 +32,7 @@ import {
   TINT,
   TINTED_LIGHT,
 } from '../../apps/client/src/render/people.ts';
+import { fewer } from './mesh.ts';
 import { Pack, run } from './pack.ts';
 
 const packs = process.argv[2] as string;
@@ -411,18 +412,7 @@ function reduce(name: string, part: Part, triangles: number): Part {
     looks.set(part.normals.slice(i * 3, i * 3 + 3), i * 5);
     looks.set(part.uvs.slice(i * 2, i * 2 + 2), i * 5 + 3);
   }
-  const [indices, error] = MeshoptSimplifier.simplifyWithAttributes(
-    new Uint32Array(part.indices),
-    new Float32Array(part.positions),
-    3,
-    looks,
-    5,
-    [0.2, 0.2, 0.2, 1, 1],
-    null,
-    Math.min(triangles * 3, part.indices.length),
-    1,
-    ['Permissive'],
-  );
+  const { indices, error } = fewer({ ...part, looks }, triangles);
   console.log(
     `${name}: ${part.indices.length / 3} -> ${indices.length / 3} triangles, off by ${error.toFixed(4)}`,
   );
