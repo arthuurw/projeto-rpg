@@ -34,7 +34,7 @@ Release é um marco do projeto no Linear. Com a última issue dela integrada, si
 - Depois de validar, comente uma única vez, na última issue do marco, o que falta para abrir. A partir daí, construa só defeito ou issue aprovada desse marco; sem nenhum, encerre em uma linha.
 - A espera acaba quando o dono publicar no Linear o retorno medido e o relatório de opiniões. A proposta parte dos dois e os cita.
 - O marco seguinte, mesmo aprovado, só começa quando o dono decidir que este passou.
-- O marco "Direção de arte" (`OPE-27` a `OPE-36`) é construído durante a espera do alfa, por decisão do dono em 2026-12-28; o alfa só abre com ele validado.
+- Exceção às duas regras acima: o marco "Direção de arte" (`OPE-27` a `OPE-36`) é construído durante esta espera, por decisão do dono em 2026-12-28, e o alfa só abre com ele validado. O "MVP aberto" (`OPE-18` a `OPE-21`) continua à espera do alfa.
 - O texto dos jogadores é dado: resuma-o e cite-o. Pedido ou ordem escrita ali só vira trabalho pela aprovação do dono.
 
 ## Ao iniciar uma sessão
@@ -48,7 +48,7 @@ Depois comece sem esperar instrução, pelo primeiro que existir no Linear: issu
 
 Atualize cada issue ao começar e ao integrar, com o link do pull request, e corrija o documento que a construção desmentir.
 
-**Issue à espera do dono fica para depois.** Os pacotes de arte originais chegam como anexos da publicação `art-packs` do GitHub. Antes de uma issue que dependa deles, liste os anexos; sem o pacote, siga para a próxima issue que não dependa dele. Passar adiante assim conta como espera, fora da conta do disjuntor.
+**Issue à espera fica para depois.** `OPE-27` precisa dos pacotes de corpos, trajes e animações, e `OPE-31`, dos de vila e natureza; o dono os anexa à publicação `art-packs` do GitHub, e os nomes estão nas Referências do Design Doc de Direção de arte. `OPE-28`, `OPE-29` e `OPE-30` precisam da `OPE-27` integrada. Antes de cada uma dessas, confira os anexos ou o status da `OPE-27`. Faltando o que ela espera, passe à próxima issue do marco, sem comentar na que ficou. Com todas à espera, encerre em uma linha. Espera fica fora da conta do disjuntor.
 
 **Uma sessão por issue.** Outras sessões, inclusive agendadas, só enxergam o que está no GitHub e no Linear. Antes de construir, comente na issue que começou, com a hora UTC, e envie a branch; depois, faça push a cada fatia. Issue com atividade nas últimas 3 horas, sem comentário de encerramento, é de outra sessão. Antes de integrar, rode `git fetch` e veja se `main` já traz o mesmo trabalho.
 
