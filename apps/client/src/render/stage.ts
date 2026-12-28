@@ -8,6 +8,7 @@ import { GroundItems } from './ground-items.ts';
 import { loadGroundTextures } from './ground-material.ts';
 import { Impact } from './impact.ts';
 import { Orbit } from './orbit.ts';
+import type { Appearance } from './people.ts';
 import { loadScenery } from './scenery.ts';
 import { Sharpness } from './sharpness.ts';
 import { createTerrain, type TerrainView } from './terrain.ts';
@@ -16,10 +17,14 @@ import { createGravestone, Workplaces } from './workplaces.ts';
 const SKY = 0xa9cbd8;
 const MAX_SHADOWS = 256;
 /** A little above the head of a character, in tiles. */
-const NAME_HEIGHT = 1.9;
+const NAME_HEIGHT = 2.05;
 const ITEM_LABEL_HEIGHT = 0.8;
-/** Body of whoever stands behind each kind of counter. */
-const CLERKS: Partial<Record<Station['kind'], number>> = { bank: 2, shop: 0, giver: 3 };
+/** Looks of whoever stands behind each kind of counter. */
+const CLERKS: Partial<Record<Station['kind'], Appearance>> = {
+  bank: { body: 'male', hair: 'bearded', skin: 0xc08a5e, hairColor: 0x8d8a86, dye: 2 },
+  shop: { body: 'male', hair: 'cropped', skin: 0x6f4529, hairColor: 0x1f1a18, dye: 1 },
+  giver: { body: 'female', hair: 'buns', skin: 0xdba77f, hairColor: 0x8d8a86, dye: 0 },
+};
 /** Places to work are only named from this close, in tiles; there are many of them. */
 const NODE_LABEL_REACH = 7;
 /** Seconds a fallen monster stays where it fell. */
@@ -192,6 +197,11 @@ export class Stage {
     return this.impact.info;
   }
 
+  /** Everybody who has a body right now, for tests to look at. */
+  get people(): Record<string, Character['info']> {
+    return Object.fromEntries([...this.characters].map(([id, { info }]) => [id, info]));
+  }
+
   /** Names of people, counters and things in sight, for those in front of the camera. */
   labels(texts: StageTexts): Label[] {
     const { left, top, width, height } = this.renderer.domElement.getBoundingClientRect();
@@ -279,9 +289,9 @@ export class Stage {
   }
 
   private addClerk({ id, kind, x, y, rotation }: Station) {
-    const body = CLERKS[kind];
-    if (body === undefined) return null;
-    const character = this.library.create(id, body);
+    const looks = CLERKS[kind];
+    if (!looks) return null;
+    const character = this.library.create(id, looks);
     const heading = THREE.MathUtils.degToRad(rotation);
     character.object.position.set(x, this.terrain.heightAt(x, y), y);
     character.object.rotation.y = heading;
@@ -407,7 +417,7 @@ export class Stage {
       const since = this.fallen.get(id);
       if (since !== undefined && since < FALLEN_SECONDS) {
         this.fallen.set(id, since + elapsed);
-        character.play('Death_A');
+        character.play('die');
         character.update(elapsed, character.object.rotation.y);
         continue;
       }
@@ -424,7 +434,7 @@ export class Stage {
       motion.update(elapsed * 1000);
       this.stand(character, entity);
       const doing = motion.moving ? null : look.doing;
-      const pace = monster && !this.fights.has(id) ? 'Walking_A' : 'Running_A';
+      const pace = monster && !this.fights.has(id) ? 'walk' : 'run';
       character.play(motion.moving ? pace : poseFor(doing));
       character.hold({ ...look, doing });
       const { x: mx, y: my } = motion;
@@ -511,14 +521,14 @@ export class Stage {
     this.fights.set(by, { foe: target, left: FIGHT_SECONDS });
     this.fights.set(target, { foe: by, left: FIGHT_SECONDS });
     const armed = this.state.entities.get(by)?.look.weapon;
-    this.characters.get(by)?.gesture(armed ? '1H_Melee_Attack_Chop' : 'Unarmed_Melee_Attack_Punch_A');
+    this.characters.get(by)?.gesture(armed ? 'strike' : 'punch');
     // Whoever came into sight since the last frame has no body yet, and may even have fallen already.
     const body = this.characters.get(target) ?? (struck && this.appear(struck));
     if (!body) return;
     // The camera follows the player: whoever fell and woke up in town since the last frame sees it there.
     const self = target === this.state.selfId ? this.state.self : undefined;
     if (self && self !== struck) this.stand(body, self);
-    if (damage > 0 && health > 0) body.gesture('Hit_A');
+    if (damage > 0 && health > 0) body.gesture('hurt');
     if (health === 0) this.fallen.set(target, 0);
     const at = body.object.position.clone();
     const from = striker ? { x: striker.motion.x, z: striker.motion.y } : at;

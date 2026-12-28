@@ -34,10 +34,6 @@ const skeletons = join(
 
 /** File to write, and where each body comes from; all of them share one skeleton, and so the motions. */
 const CHARACTERS: Record<string, string> = {
-  barbarian: join(adventurers, 'Barbarian.glb'),
-  knight: join(adventurers, 'Knight.glb'),
-  mage: join(adventurers, 'Mage.glb'),
-  rogue: join(adventurers, 'Rogue.glb'),
   drowned_deckhand: join(skeletons, 'Skeleton_Minion.glb'),
   drowned_sailor: join(skeletons, 'Skeleton_Rogue.glb'),
   drowned_bosun: join(skeletons, 'Skeleton_Warrior.glb'),

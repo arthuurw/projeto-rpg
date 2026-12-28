@@ -1,36 +1,86 @@
 import { items } from '@rpg/content';
 import type { Look } from '@rpg/protocol';
 import * as THREE from 'three';
-import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
+import { type GLTF, GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { clone } from 'three/addons/utils/SkeletonUtils.js';
-import barbarianUrl from '../assets/models/barbarian.glb?url';
 import bosunUrl from '../assets/models/drowned_bosun.glb?url';
 import deckhandUrl from '../assets/models/drowned_deckhand.glb?url';
 import sailorUrl from '../assets/models/drowned_sailor.glb?url';
+import femaleUrl from '../assets/models/female.glb?url';
 import gearUrl from '../assets/models/gear.glb?url';
-import knightUrl from '../assets/models/knight.glb?url';
-import mageUrl from '../assets/models/mage.glb?url';
+import maleUrl from '../assets/models/male.glb?url';
 import motionsUrl from '../assets/models/motions.glb?url';
-import rogueUrl from '../assets/models/rogue.glb?url';
+import movesUrl from '../assets/models/moves.glb?url';
+import peopleUrl from '../assets/textures/people.webp?url';
+import {
+  type Appearance,
+  appearanceOf,
+  BODIES,
+  DYES,
+  MOTIONS,
+  type Motion,
+  type Outfit,
+  PICTURE,
+  partNames,
+  TINT,
+  TINTED_LIGHT,
+} from './people.ts';
 import { toolFor } from './workplaces.ts';
 
-/** The models are about 2.2 units tall; this makes a person fit a door and a tile. */
-const SCALE = 0.72;
 const FADE_SECONDS = 0.15;
 const FLASH_SECONDS = 0.2;
 const FLASH_LIGHT = 0.5;
 /** Turning speed, as the share of the remaining turn done per second. */
 const TURN_RATE = 14;
 
-/** Bones, under the names the loader gives them. */
-type Hand = 'weapon' | 'shield';
-const HANDS: Record<Hand, string> = { weapon: 'handslotr', shield: 'handslotl' };
-
-export type Pose = 'Idle' | 'Running_A' | 'Walking_A' | '1H_Melee_Attack_Chop' | 'Use_Item' | 'Death_A';
+export type Pose = Extract<Motion, 'idle' | 'walk' | 'run' | 'chop' | 'use' | 'die'>;
 /** Done once, over whatever the character is doing. */
-export type Gesture = '1H_Melee_Attack_Chop' | 'Unarmed_Melee_Attack_Punch_A' | 'Hit_A';
+export type Gesture = Extract<Motion, 'strike' | 'punch' | 'hurt'>;
 
+type Hand = 'weapon' | 'shield';
+
+/** What it takes to move a body. */
+interface Rig {
+  clips: ReadonlyMap<Motion, THREE.AnimationClip>;
+  /** The bone each hand holds things with, under the name the loader gives it, and how they lie in it. */
+  hands: Record<Hand, { bone: string; grip: THREE.Matrix4 }>;
+  /** Makes the model as tall as a person has to be to fit a door and a tile. */
+  scale: number;
+  /** The mesh was sewn for this body alone, and goes with it. */
+  isTailored: boolean;
+}
+
+/** From the bone at the wrist, whose Y goes along the fingers and whose Z leaves from the thumb. */
+function grip(at: [number, number, number], turn: [number, number, number], size: number): THREE.Matrix4 {
+  return new THREE.Matrix4().compose(
+    new THREE.Vector3(...at),
+    new THREE.Quaternion().setFromEuler(new THREE.Euler(...turn)),
+    new THREE.Vector3().setScalar(size),
+  );
+}
+const PEOPLE_HANDS: Rig['hands'] = {
+  weapon: { bone: 'hand_r', grip: grip([-0.03, 0.09, 0.02], [Math.PI / 2, -Math.PI / 2, 0], 0.6) },
+  shield: { bone: 'hand_l', grip: grip([0.05, -0.02, 0], [0, -Math.PI / 2, 0], 0.62) },
+};
+const PEOPLE_SCALE = 0.98;
+
+const DROWNED_HANDS: Rig['hands'] = {
+  weapon: { bone: 'handslotr', grip: new THREE.Matrix4() },
+  shield: { bone: 'handslotl', grip: new THREE.Matrix4() },
+};
+const DROWNED_SCALE = 0.72;
+const DROWNED_MOTIONS: Record<Motion, string> = {
+  idle: 'Idle',
+  walk: 'Walking_A',
+  run: 'Running_A',
+  strike: '1H_Melee_Attack_Chop',
+  punch: 'Unarmed_Melee_Attack_Punch_A',
+  hurt: 'Hit_A',
+  die: 'Death_A',
+  chop: '1H_Melee_Attack_Chop',
+  use: 'Use_Item',
+};
 /** By the `model` of the monster; the sea has been at them. */
 const MONSTERS: Record<string, string> = {
   drowned_deckhand: deckhandUrl,
@@ -41,30 +91,51 @@ const DROWNED = 0x9fd8cf;
 
 /** How each skill looks from the outside; the others are done standing still. */
 const WORK: Record<string, Pose> = {
-  mining: '1H_Melee_Attack_Chop',
-  smithing: '1H_Melee_Attack_Chop',
-  cooking: 'Use_Item',
-  dead: 'Death_A',
+  mining: 'chop',
+  smithing: 'chop',
+  cooking: 'use',
+  dead: 'die',
 };
 
 export function poseFor(doing: string | null): Pose {
-  return (doing && WORK[doing]) || 'Idle';
+  return (doing && WORK[doing]) || 'idle';
 }
 
 export interface CharacterLibrary {
-  /** The same person always looks the same; `model` picks one of the bodies instead. */
-  create(id: string, model?: number): Character;
+  /** The same person always looks the same, unless told how. */
+  create(id: string, appearance?: Appearance): Character;
   createMonster(model: string): Character;
 }
 
 export async function loadCharacters(): Promise<CharacterLibrary> {
   const loader = new GLTFLoader();
-  const [motions, gear, ...models] = await Promise.all(
-    [motionsUrl, gearUrl, barbarianUrl, knightUrl, mageUrl, rogueUrl].map((url) => loader.loadAsync(url)),
+  const [moves, motions, gear, picture, ...files] = await Promise.all([
+    loader.loadAsync(movesUrl),
+    loader.loadAsync(motionsUrl),
+    loader.loadAsync(gearUrl),
+    new THREE.TextureLoader().loadAsync(peopleUrl),
+    ...[maleUrl, femaleUrl].map((url) => loader.loadAsync(url)),
+  ]);
+  picture.flipY = false;
+  picture.colorSpace = THREE.SRGBColorSpace;
+  const material = new THREE.MeshLambertMaterial({
+    map: picture,
+    vertexColors: true,
+    side: THREE.DoubleSide,
+  });
+  const wardrobes = new Map(
+    files.map(({ scene }, i) => [
+      BODIES[i],
+      new Wardrobe(scene, material, {
+        clips: movesFor(scene, moves),
+        hands: PEOPLE_HANDS,
+        scale: PEOPLE_SCALE,
+        isTailored: true,
+      }),
+    ]),
   );
-  if (!motions || !gear) throw new Error('no motions or gear');
-  const clips = new Map(motions.animations.map((clip) => [clip.name, clip]));
-  const bodies = models.map(({ scene }) => mergeBody(scene));
+
+  const clips = clipsOf(motions.animations, DROWNED_MOTIONS);
   const monsters = new Map(
     await Promise.all(
       Object.entries(MONSTERS).map(async ([model, url]) => {
@@ -77,23 +148,142 @@ export async function loadCharacters(): Promise<CharacterLibrary> {
     ),
   );
   return {
-    create(id, model = hash(id)) {
-      const body = bodies[model % bodies.length];
-      if (!body) throw new Error('no character models');
-      return new Character(clone(body), clips, gear.scene);
+    create(id, appearance = appearanceOf(id)) {
+      const wardrobe = wardrobes.get(appearance.body);
+      if (!wardrobe) throw new Error(`no body called ${appearance.body}`);
+      return new Character(appearance, wardrobe.dress(appearance), wardrobe.rig, gear.scene);
     },
     createMonster(model) {
       const body = monsters.get(model);
       if (!body) throw new Error(`no monster looks like ${model}`);
-      return new Character(clone(body), clips, gear.scene);
+      return new Character(
+        model,
+        clone(body),
+        { clips, hands: DROWNED_HANDS, scale: DROWNED_SCALE, isTailored: false },
+        gear.scene,
+      );
     },
   };
 }
 
+function clipsOf(clips: THREE.AnimationClip[], names: Record<Motion, string>): Rig['clips'] {
+  return new Map(
+    Object.entries(names).map(([motion, name]) => {
+      const clip = clips.find((one) => one.name === name);
+      if (!clip) throw new Error(`no motion called ${name}`);
+      return [motion as Motion, clip];
+    }),
+  );
+}
+
+/** The motions were made for one height of hips; each body has its own. */
+function movesFor(body: THREE.Object3D, { scene, animations }: GLTF): Rig['clips'] {
+  const hipsOf = (of: THREE.Object3D) => of.getObjectByName('pelvis')?.position ?? new THREE.Vector3();
+  // The bone hangs from the root, which has another idea of what is up: its length is the height.
+  const share = hipsOf(body).length() / hipsOf(scene).length();
+  return clipsOf(
+    animations.map((original) => {
+      const clip = original.clone();
+      for (const track of clip.tracks)
+        if (track.name === 'pelvis.position') track.values = track.values.map((value) => value * share);
+      return clip;
+    }),
+    MOTIONS,
+  );
+}
+
+/** Sews heads, hair and clothes of one kind of body into a single mesh, so that each person is one draw call. */
+class Wardrobe {
+  readonly rig: Rig;
+  private readonly parts = new Map<string, THREE.BufferGeometry>();
+  private readonly bare: THREE.Object3D;
+
+  constructor(scene: THREE.Object3D, material: THREE.Material, rig: Rig) {
+    this.rig = rig;
+    const body = scene.getObjectByName('body');
+    const meshes: THREE.SkinnedMesh[] = [];
+    body?.traverse((child) => {
+      if (child instanceof THREE.SkinnedMesh) meshes.push(child);
+    });
+    const [first] = meshes;
+    if (!body || !first) throw new Error('a body without parts');
+    for (const mesh of meshes) {
+      this.parts.set(mesh.name, mesh.geometry);
+      if (mesh !== first) mesh.removeFromParent();
+    }
+    first.name = 'dressed';
+    first.material = material;
+    // The bounds of the resting pose do not follow the animation; the scene culls people by distance instead.
+    first.frustumCulled = false;
+    this.bare = body;
+  }
+
+  dress({ hair, skin, hairColor, dye }: Appearance): THREE.Object3D {
+    const body = clone(this.bare);
+    const mesh = body.getObjectByName('dressed') as THREE.SkinnedMesh;
+    const clothes = this.dyed('peasant', dye);
+    mesh.geometry = this.sew([this.part(partNames.head), this.part(partNames.hair(hair)), clothes], {
+      [TINT.skin]: skin,
+      [TINT.hair]: hairColor,
+    });
+    return body;
+  }
+
+  private part(name: string): THREE.BufferGeometry {
+    const part = this.parts.get(name);
+    if (!part) throw new Error(`no part called ${name}`);
+    return part;
+  }
+
+  /** The clothes, taking their colour from another place in the picture; hands stay as they are. */
+  private dyed(outfit: Outfit, dye: number): THREE.BufferGeometry {
+    const plain = this.part(partNames.outfit(outfit));
+    const [from, to] = [DYES[outfit][0], DYES[outfit][dye]];
+    if (!from || !to) throw new Error(`${outfit} does not come in colour ${dye}`);
+    if (from === to) return plain;
+    const { width, height } = PICTURE;
+    const clothes = plain.clone();
+    const [uv, tint] = [clothes.getAttribute('uv'), clothes.getAttribute('_tint')];
+    const share = to.size / from.size;
+    for (let i = 0; i < uv.count; i++) {
+      if (tint.getX(i) !== TINT.none) continue;
+      const [u, v] = [uv.getX(i) * width - from.x, uv.getY(i) * height - from.y];
+      uv.setXY(i, (to.x + u * share) / width, (to.y + v * share) / height);
+    }
+    return clothes;
+  }
+
+  private sew(parts: THREE.BufferGeometry[], tints: Record<number, number>): THREE.BufferGeometry {
+    const geometry = mergeGeometries(parts);
+    const slots = geometry.getAttribute('_tint');
+    const colors = new Float32Array(slots.count * 3).fill(1);
+    const light = Object.entries(tints).map(([slot, color]) => {
+      const { r, g, b } = new THREE.Color(color).multiplyScalar(1 / TINTED_LIGHT);
+      return [Number(slot), [r, g, b]] as const;
+    });
+    const colorOf = new Map(light);
+    for (let i = 0; i < slots.count; i++) {
+      const color = colorOf.get(slots.getX(i));
+      if (color) colors.set(color, i * 3);
+    }
+    geometry.deleteAttribute('_tint');
+    geometry.setAttribute('color', new THREE.BufferAttribute(colors, 3));
+    return geometry;
+  }
+}
+
 export class Character {
   readonly object = new THREE.Group();
+  /** For tests to look at: how it looks, what it is made of, and what it was last seen doing. */
+  readonly info: {
+    looks: Appearance | string;
+    meshes: number;
+    triangles: number;
+    doing: Motion;
+    holding: Record<Hand, string | null>;
+  };
   private readonly mixer: THREE.AnimationMixer;
-  private readonly clips: ReadonlyMap<string, THREE.AnimationClip>;
+  private readonly rig: Rig;
   private action: THREE.AnimationAction | null = null;
   private pose: Pose | null = null;
   /** Seconds left of the gesture being made. */
@@ -108,26 +298,32 @@ export class Character {
     shield: { item: null, object: null },
   };
 
-  constructor(body: THREE.Object3D, clips: ReadonlyMap<string, THREE.AnimationClip>, shapes: THREE.Object3D) {
+  constructor(looks: Appearance | string, body: THREE.Object3D, rig: Rig, shapes: THREE.Object3D) {
     this.body = body;
     this.shapes = shapes;
-    body.scale.setScalar(SCALE);
+    body.scale.setScalar(rig.scale);
     this.object.add(body);
-    this.clips = clips;
+    this.info = { looks, meshes: 0, triangles: 0, doing: 'idle', holding: { weapon: null, shield: null } };
+    body.traverse((mesh) => {
+      if (!(mesh instanceof THREE.Mesh)) return;
+      this.info.meshes++;
+      this.info.triangles += (mesh.geometry.index?.count ?? 0) / 3;
+    });
+    this.rig = rig;
     this.mixer = new THREE.AnimationMixer(body);
-    this.play('Idle');
+    this.play('idle');
   }
 
   play(pose: Pose): void {
-    if (pose === this.pose || (this.gesturing > 0 && pose === 'Idle')) return;
-    this.start(pose, pose === 'Death_A');
+    if (pose === this.pose || (this.gesturing > 0 && pose === 'idle')) return;
+    this.start(pose, pose === 'die');
     this.pose = pose;
     this.gesturing = 0;
   }
 
   /** Once, and then back to standing; nothing interrupts a death. */
   gesture(name: Gesture): void {
-    if (this.pose === 'Death_A') return;
+    if (this.pose === 'die') return;
     this.gesturing = this.start(name, true);
     this.pose = null;
   }
@@ -163,9 +359,10 @@ export class Character {
     this.lit = null;
   }
 
-  private start(name: string, once: boolean): number {
-    const clip = this.clips.get(name);
+  private start(name: Motion, once: boolean): number {
+    const clip = this.rig.clips.get(name);
     if (!clip) throw new Error(`no motion called ${name}`);
+    this.info.doing = name;
     const next = this.mixer.clipAction(clip).reset();
     next.setLoop(once ? THREE.LoopOnce : THREE.LoopRepeat, Number.POSITIVE_INFINITY);
     next.clampWhenFinished = once;
@@ -185,12 +382,22 @@ export class Character {
       if (held.item === item) continue;
       held.object?.removeFromParent();
       const shape = item && items[item]?.model;
-      const object = item?.startsWith('tool:')
+      let object = item?.startsWith('tool:')
         ? toolFor(item.slice('tool:'.length))
         : shape
           ? (this.shapes.getObjectByName(shape)?.clone() ?? null)
           : null;
-      if (object) this.body.getObjectByName(HANDS[hand])?.add(object);
+      if (object) {
+        const { bone, grip } = this.rig.hands[hand];
+        const holder = new THREE.Group();
+        holder.applyMatrix4(grip);
+        holder.add(object);
+        const wrist = this.body.getObjectByName(bone);
+        if (!wrist) throw new Error(`no hand called ${bone}`);
+        wrist.add(holder);
+        object = holder;
+      }
+      this.info.holding[hand] = object && item;
       this.held[hand] = { item, object };
     }
   }
@@ -207,7 +414,9 @@ export class Character {
     this.fade(FLASH_SECONDS);
     this.mixer.stopAllAction();
     this.object.traverse((child) => {
-      if (child instanceof THREE.SkinnedMesh) child.skeleton.dispose();
+      if (!(child instanceof THREE.SkinnedMesh)) return;
+      child.skeleton.dispose();
+      if (this.rig.isTailored) child.geometry.dispose();
     });
   }
 }
@@ -290,10 +499,4 @@ function cleanGeometry(geometry: THREE.BufferGeometry): THREE.BufferGeometry {
     clean.setAttribute(name, new THREE.BufferAttribute(values, source.itemSize));
   }
   return clean;
-}
-
-function hash(text: string): number {
-  let value = 0;
-  for (const char of text) value = (value * 31 + char.charCodeAt(0)) >>> 0;
-  return value;
 }
