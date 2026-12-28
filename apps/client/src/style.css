@@ -563,6 +563,7 @@ button {
 
 #names .miss {
   font-size: 0.8rem;
+  font-weight: 700;
   color: #d7e6ea;
   animation: none;
 }

@@ -3,7 +3,7 @@
 **Approved**: 2026-12-28 - user: "sim" - dito ao TDD de Direção de arte, cuja aprovação o `AGENTS.md` estende a este plano; o dono não viu este arquivo
 **Settled mid-build:** none
 **Review:** sent at 8a51ba9
-**Fix pass:** <written when the fix pass is made>
+**Fix pass:** done - os 3 achados, pela raiz: o golpe entra na fila com quem bateu e quem apanhou como estavam ao ser ouvido, então aparece mesmo que o alvo já tenha saído (1), as faíscas sabem de onde veio (3), e quem morreu e acordou na vila entre dois quadros vê o golpe onde está a câmera (2). Das notas, também: segundo golpe durante o clarão, e o peso da letra do aviso de erro
 **Break the plan:** not owed - nenhuma escrita em terceiro e nenhuma porta sem volta: são efeitos desenhados no cliente
 
 ## Problem

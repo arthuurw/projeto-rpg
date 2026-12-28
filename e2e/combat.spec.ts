@@ -112,12 +112,13 @@ test('a blow is felt by those in it, and seen by the others', async ({ browser }
   const ana = await someoneAt(browser, 'Ana', 45, 50);
   const monster = { id: 'm-test', kind: 'monster', monster: 'drowned_deckhand', health: 6, x: 45, y: 52 };
   /** Has the page hear of some blows, and returns what they set off and how far the world moved meanwhile. */
-  const strike = (change: object) =>
-    ana.evaluate(async (news) => {
+  const strike = (...changes: object[]) =>
+    ana.evaluate(async (all) => {
       const { state, effects, screenOf } = Reflect.get(window, 'rpg');
       const before = { ...effects };
       const places = new Set<string>();
-      state.apply({ type: 'tick', tick: state.tick, enter: [], move: [], leave: [], ...news });
+      for (const news of all)
+        state.apply({ type: 'tick', tick: state.tick, enter: [], move: [], leave: [], ...news });
       for (let i = 0; i < 4; i++) {
         await new Promise(requestAnimationFrame);
         places.add(JSON.stringify(screenOf({ x: 45, y: 47 })));
@@ -129,7 +130,7 @@ test('a blow is felt by those in it, and seen by the others', async ({ browser }
         shakes: shakes - before.shakes,
         places: places.size,
       };
-    }, change);
+    }, changes);
   const self = await ana.evaluate(() => Reflect.get(window, 'rpg').state.selfId);
   const blow = { by: 'x', target: monster.id, damage: 2, health: 4, max: 6 };
   await atRest(ana, () => ana.evaluate(() => Reflect.get(window, 'rpg').screenOf({ x: 45, y: 47 })));
@@ -152,7 +153,20 @@ test('a blow is felt by those in it, and seen by the others', async ({ browser }
     felt,
   );
   await ana.emulateMedia({ reducedMotion: 'reduce' });
-  expect(await strike({ hits: [{ ...blow, by: self }] })).toEqual({ ...felt, shakes: 0 });
+  const calm = { ...felt, shakes: 0 };
+  expect(await strike({ hits: [{ ...blow, by: self }] })).toEqual(calm);
+
+  // Between two frames of a slow page: someone comes into sight and falls,
+  const passing = { ...monster, id: 'm-passing', x: 47 };
+  const last = { ...blow, target: passing.id, health: 0 };
+  expect(await strike({ enter: [passing] }, { hits: [last], leave: [passing.id] })).toEqual(calm);
+  // and the player falls far away and wakes up in town, where the camera already is.
+  const me = { id: self, kind: 'player', name: 'Ana', look: { weapon: null, shield: null, doing: null } };
+  await strike({ enter: [{ ...me, x: 70, y: 20 }], leave: [self] });
+  await expect(ana.locator('#region')).toHaveText('Mina da Encosta');
+  const death = { hits: [{ ...blow, by: monster.id, target: self, damage: 3, health: 0, max: 10 }] };
+  await strike(death, { enter: [{ ...me, x: 45, y: 50 }], leave: [self] });
+  await expect(ana.locator('#names .damage', { hasText: '3' })).toBeInViewport();
 });
 
 test('beats one of the drowned and takes what it left', async ({ browser }) => {

@@ -422,7 +422,7 @@ export class Stage {
       const { id, motion, look, monster } = entity;
       const character = this.characters.get(id) ?? this.appear(entity);
       motion.update(elapsed * 1000);
-      character.object.position.set(motion.x, this.terrain.heightAt(motion.x, motion.y), motion.y);
+      this.stand(character, entity);
       const doing = motion.moving ? null : look.doing;
       const pace = monster && !this.fights.has(id) ? 'Walking_A' : 'Running_A';
       character.play(motion.moving ? pace : poseFor(doing));
@@ -455,12 +455,17 @@ export class Stage {
   }
 
   /** Someone who just came into sight. */
-  private appear({ id, motion, monster }: EntityState): Character {
+  private appear(entity: EntityState): Character {
+    const { id, monster } = entity;
     const character = monster ? this.addMonster(id, monster) : this.library.create(id);
-    character.object.position.set(motion.x, this.terrain.heightAt(motion.x, motion.y), motion.y);
+    this.stand(character, entity);
     this.characters.set(id, character);
     this.scene.add(character.object);
     return character;
+  }
+
+  private stand({ object }: Character, { motion: { x, y } }: EntityState): void {
+    object.position.set(x, this.terrain.heightAt(x, y), y);
   }
 
   private addMonster(id: string, kind: string): Character {
@@ -502,20 +507,22 @@ export class Stage {
   }
 
   private showHit(hit: Hit): void {
-    const { by, target, damage, health } = hit;
+    const { by, target, damage, health, striker, struck } = hit;
     this.fights.set(by, { foe: target, left: FIGHT_SECONDS });
     this.fights.set(target, { foe: by, left: FIGHT_SECONDS });
     const armed = this.state.entities.get(by)?.look.weapon;
     this.characters.get(by)?.gesture(armed ? '1H_Melee_Attack_Chop' : 'Unarmed_Melee_Attack_Punch_A');
-    const fresh = this.state.entities.get(target);
-    // Whoever came into sight since the last frame has no body yet, and may have been hit already.
-    const struck = this.characters.get(target) ?? (fresh && this.appear(fresh));
-    if (!struck) return;
-    if (damage > 0 && health > 0) struck.gesture('Hit_A');
+    // Whoever came into sight since the last frame has no body yet, and may even have fallen already.
+    const body = this.characters.get(target) ?? (struck && this.appear(struck));
+    if (!body) return;
+    // The camera follows the player: whoever fell and woke up in town since the last frame sees it there.
+    const self = target === this.state.selfId ? this.state.self : undefined;
+    if (self && self !== struck) this.stand(body, self);
+    if (damage > 0 && health > 0) body.gesture('Hit_A');
     if (health === 0) this.fallen.set(target, 0);
-    const at = struck.object.position.clone();
-    const from = this.characters.get(by)?.object.position ?? at;
-    if (this.impact.strike(hit, this.state.selfId, at, from)) struck.flash();
+    const at = body.object.position.clone();
+    const from = striker ? { x: striker.motion.x, z: striker.motion.y } : at;
+    if (this.impact.strike(hit, this.state.selfId, at, from)) body.flash();
     this.splats.push({ id: `hit${++this.splatCount}`, damage, at, age: 0 });
   }
 

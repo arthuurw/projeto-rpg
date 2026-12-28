@@ -19,7 +19,11 @@ export interface EntityState {
 
 export type Activity = NonNullable<PrivateState['activity']>;
 
-export type Hit = NonNullable<TickMessage['hits']>[number];
+/** With those in it as they were when it was heard: by the time it is drawn they may be gone, or elsewhere. */
+export type Hit = NonNullable<TickMessage['hits']>[number] & {
+  striker: EntityState | undefined;
+  struck: EntityState | undefined;
+};
 export type Speech = NonNullable<TickMessage['said']>[number];
 export type Grave = NonNullable<PrivateState['graves']>[number];
 
@@ -99,8 +103,10 @@ export class WorldState {
         for (const entity of message.entities) this.add(entity);
         this.learn(message.you);
         break;
-      case 'tick':
+      case 'tick': {
         this.tick = message.tick;
+        // Whoever falls leaves in the same news as the blow.
+        const before = new Map(this.entities);
         for (const id of message.leave) {
           this.entities.delete(id);
           this.ground.delete(id);
@@ -110,7 +116,8 @@ export class WorldState {
         for (const hit of message.hits ?? []) {
           const entity = this.entities.get(hit.target);
           if (entity) entity.health = { now: hit.health, max: hit.max };
-          this.hits.push(hit);
+          const who = (id: string) => before.get(id) ?? this.entities.get(id);
+          this.hits.push({ ...hit, striker: who(hit.by), struck: who(hit.target) });
         }
         this.chat.push(...(message.said ?? []));
         for (const { id, steps } of message.move) {
@@ -132,6 +139,7 @@ export class WorldState {
           this.learn(message.you);
         }
         break;
+      }
     }
   }
 

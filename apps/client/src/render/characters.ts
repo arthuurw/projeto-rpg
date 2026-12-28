@@ -136,6 +136,7 @@ export class Character {
   flash(): void {
     if (this.lit) {
       this.lit.age = 0;
+      this.fade(0);
       return;
     }
     this.body.traverse((mesh) => {

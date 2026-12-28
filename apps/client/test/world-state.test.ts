@@ -118,6 +118,7 @@ it('knows monsters, how hurt everyone is and what the player left behind', () =>
     you,
   });
   expect(state.entities.get('m1')).toMatchObject({ monster: 'drowned_sailor', health: { now: 20, max: 24 } });
+  const [striker, struck] = [state.entities.get('m1'), state.entities.get('p1')];
   const hit = { by: 'm1', target: 'p1', damage: 9, health: 0, max: 10 };
   state.apply({
     type: 'tick',
@@ -128,7 +129,9 @@ it('knows monsters, how hurt everyone is and what the player left behind', () =>
     hits: [hit],
     you: { health: { now: 0, max: 10 } },
   });
-  expect([state.hits, state.self?.health, state.health.now]).toEqual([[hit], { now: 0, max: 10 }, 0]);
+  // Who was in it is kept: the one that fell is no longer in sight.
+  const felt = [{ ...hit, striker, struck }];
+  expect([state.hits, state.self?.health, state.health.now]).toEqual([felt, { now: 0, max: 10 }, 0]);
   expect(state.entities.has('m1')).toBe(false);
   const grave = { id: 'g', x: 1, y: 1, expiresAt: 1500, items: [{ item: 'coin', quantity: 3 }] };
   const born = { ...player('p1', 45, 47) };
