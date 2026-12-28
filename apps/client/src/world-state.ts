@@ -1,5 +1,6 @@
-import { monsters } from '@rpg/content';
+import { monsters, resources, type Skill } from '@rpg/content';
 import type { Entity, Held, Look, PrivateState, ServerMessage, TickMessage } from '@rpg/protocol';
+import { levelAt } from '@rpg/rules';
 import { Motion } from './motion.ts';
 
 export interface EntityState {
@@ -18,9 +19,16 @@ export interface EntityState {
 
 export type Activity = NonNullable<PrivateState['activity']>;
 
-export type Hit = NonNullable<TickMessage['hits']>[number];
+/** With those in it as they were when it was heard: by the time it is drawn they may be gone, or elsewhere. */
+export type Hit = NonNullable<TickMessage['hits']>[number] & {
+  striker: EntityState | undefined;
+  struck: EntityState | undefined;
+};
 export type Speech = NonNullable<TickMessage['said']>[number];
 export type Grave = NonNullable<PrivateState['graves']>[number];
+
+/** Skills that take something out of the world. */
+const GATHERING: ReadonlySet<string> = new Set<Skill>(Object.values(resources).map(({ skill }) => skill));
 
 export type GroundItem = Extract<Entity, { kind: 'item' }>;
 
@@ -57,6 +65,8 @@ export class WorldState {
   readonly hits: Hit[] = [];
   /** Experience earned since someone last looked, for them to empty. */
   readonly gains: Array<{ skill: string; before: number; after: number }> = [];
+  /** Gains worth showing on the character, for whoever draws it to empty. */
+  readonly glows: Array<'gathered' | 'level'> = [];
   /** How trades ended, to be told. */
   readonly endedTrades: Array<'done' | 'failed' | 'cancelled'> = [];
   /** Deaths to be told, each with whether it left a new grave. */
@@ -93,8 +103,10 @@ export class WorldState {
         for (const entity of message.entities) this.add(entity);
         this.learn(message.you);
         break;
-      case 'tick':
+      case 'tick': {
         this.tick = message.tick;
+        // Whoever falls leaves in the same news as the blow.
+        const before = new Map(this.entities);
         for (const id of message.leave) {
           this.entities.delete(id);
           this.ground.delete(id);
@@ -104,7 +116,8 @@ export class WorldState {
         for (const hit of message.hits ?? []) {
           const entity = this.entities.get(hit.target);
           if (entity) entity.health = { now: hit.health, max: hit.max };
-          this.hits.push(hit);
+          const who = (id: string) => before.get(id) ?? this.entities.get(id);
+          this.hits.push({ ...hit, striker: who(hit.by), struck: who(hit.target) });
         }
         this.chat.push(...(message.said ?? []));
         for (const { id, steps } of message.move) {
@@ -126,13 +139,17 @@ export class WorldState {
           this.learn(message.you);
         }
         break;
+      }
     }
   }
 
   private notice(skills: Readonly<Record<string, number>> = this.skills): void {
     for (const [skill, after] of Object.entries(skills)) {
       const before = this.skills[skill] ?? 0;
-      if (after > before) this.gains.push({ skill, before, after });
+      if (after <= before) continue;
+      this.gains.push({ skill, before, after });
+      if (levelAt(after) > levelAt(before)) this.glows.push('level');
+      else if (GATHERING.has(skill)) this.glows.push('gathered');
     }
   }
 
