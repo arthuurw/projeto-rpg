@@ -1,0 +1,44 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1600" height="900" viewBox="0 0 1600 900" preserveAspectRatio="xMidYMax slice">
+  <title>harbor</title>
+  <defs>
+    <linearGradient id="sky" x2="0" y2="1">
+      <stop offset="0" stop-color="#16202f" />
+      <stop offset=".55" stop-color="#3d3a4d" />
+      <stop offset=".85" stop-color="#8d5a45" />
+      <stop offset="1" stop-color="#d08a4a" />
+    </linearGradient>
+    <linearGradient id="sea" x2="0" y2="1">
+      <stop offset="0" stop-color="#7c5646" />
+      <stop offset=".25" stop-color="#2f4150" />
+      <stop offset="1" stop-color="#0c141d" />
+    </linearGradient>
+    <radialGradient id="sun">
+      <stop offset="0" stop-color="#ffdf9a" stop-opacity=".9" />
+      <stop offset=".3" stop-color="#ffb866" stop-opacity=".45" />
+      <stop offset="1" stop-color="#ff9a4a" stop-opacity="0" />
+    </radialGradient>
+    <linearGradient id="beam" x1="1" x2="0">
+      <stop offset="0" stop-color="#ffe9b0" stop-opacity=".55" />
+      <stop offset="1" stop-color="#ffe9b0" stop-opacity="0" />
+    </linearGradient>
+  </defs>
+  <path d="M0 0h1600v580H0Z" fill="url(#sky)" />
+  <circle cx="470" cy="575" r="420" fill="url(#sun)" />
+  <path d="M0 540c120-50 220-60 330-20s180 40 290 60H0Z" fill="#33303d" />
+  <path d="M900 580c90-70 200-90 330-60s240 10 370-30v90Z" fill="#292733" />
+  <path d="M0 575h1600v325H0Z" fill="url(#sea)" />
+  <path d="M380 596h180M330 622h280M400 650h150M350 684h240M430 722h90" stroke="#ffcf8a" stroke-width="5" stroke-linecap="round" opacity=".35" />
+  <path d="M60 640h170M700 634h190M880 690h230M130 730h220M640 770h260" stroke="#9fb4c4" stroke-width="3" stroke-linecap="round" opacity=".16" />
+  <path d="M1226 262 0 120v210Z" fill="url(#beam)" />
+  <path d="M1060 640c40-60 110-86 200-86 130 0 230 30 340 24v322h-600c0-90 20-200 60-260Z" fill="#15131a" />
+  <path d="M1190 560 1204 290h52l14 270Z" fill="#1f1c25" />
+  <path d="M1198 400h65l3 50h-71ZM1204 300h52l2 40h-56Z" fill="#2c2733" />
+  <path d="M1192 282h76v12h-76ZM1208 244h44v38h-44Z" fill="#15131a" />
+  <path d="M1214 249h32v28h-32Z" fill="#ffe3a0" />
+  <path d="M1202 244 1230 214 1258 244Z" fill="#15131a" />
+  <path d="M1330 566v-50l44-34 44 34v54ZM1440 572v-38l34-28 34 28v42Z" fill="#1b1820" />
+  <path d="M1362 530h14v16h-14ZM1466 546h11v13h-11Z" fill="#f2b45c" />
+  <path d="M0 760h560v18H0ZM40 760v140h16V760ZM190 760v140h16V760ZM340 760v140h16V760ZM490 760v140h16V760Z" fill="#120f14" />
+  <path d="M676 700c50 16 150 16 206 0l-26 38H704Z" fill="#17141a" />
+  <path d="M776 700V560h6v140ZM786 572c44 34 56 72 58 116h-58ZM772 590c-30 30-44 60-48 98h48Z" fill="#1d1922" />
+</svg>
