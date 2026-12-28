@@ -19,6 +19,8 @@ describe('late afternoon', () => {
   it('throws shadows on every corner of the world, up to the top of the tallest building', () => {
     sun.updateMatrixWorld();
     sun.target.updateMatrixWorld();
+    // As the renderer does the first time it draws the shadows.
+    sun.shadow.camera.updateProjectionMatrix();
     sun.shadow.updateMatrices(sun);
     const seen = new THREE.Frustum().setFromProjectionMatrix(
       new THREE.Matrix4().multiplyMatrices(
