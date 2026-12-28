@@ -64,7 +64,7 @@ Atualize cada issue ao começar e ao integrar, com o link do pull request, e cor
 - GitHub: `gh pr` é recusado; use `gh api repos/arthuurw/projeto-rpg/...`. Integre de dentro de um checkout com o remoto `origin`: sem ele, a trava não lê o CI e recusa.
 - Documentação em site bloqueado: leia a fonte oficial no GitHub, como `github/docs` e `discord/discord-api-docs`.
 - Integração contínua vermelha: leia no log o estado da página antes de supor causa, e não repita a execução na esperança de passar. A máquina de lá desenha a poucos quadros por segundo; `taskset -c 0,1` aproxima daqui.
-- O repositório é privado: a franquia do plano gratuito (US$ 12 por mês) dá cerca de 2.000 minutos de CI, e cada execução gasta cerca de 30. Antes de enviar, rode nesta máquina `npm run check` e os testes de navegador que a mudança toca.
+- O repositório é privado: a franquia do plano gratuito (US$ 12 por mês) dá cerca de 2.000 minutos de CI, e cada execução gasta cerca de 40. Antes de enviar, rode nesta máquina `npm run check` e os testes de navegador que a mudança toca.
 - Sem placa de vídeo: confira chamadas de desenho e triângulos, nunca conclua sobre quadros por segundo. Teste de navegador espera a condição, não um tempo fixo; antes de integrar um teste novo, repita-o com `--repeat-each 10`. O personagem novo nasce em lugar sorteado: escolha o alvo a partir de onde ele está, ou ande antes com `walk`, para que nenhum painel ou personagem receba o clique. Clique com `clickTile` de `e2e/helpers.ts`.
 
 ## Guardas
