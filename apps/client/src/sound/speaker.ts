@@ -42,7 +42,7 @@ export class Speaker {
     if (this.context) this.master?.gain.setTargetAtTime(this.loudness, this.context.currentTime, GLIDE);
   }
 
-  play({ sound, volume, distance, rate }: Cue): void {
+  play({ sound, volume, distance, rate, after = 0 }: Cue): void {
     const { context, master, effects } = this;
     const takes = places.effects[sound];
     const take = takes[Math.floor(Math.random() * takes.length)];
@@ -60,7 +60,7 @@ export class Speaker {
         gain.disconnect();
         ended();
       };
-      source.start(0, take.at, take.seconds + SLACK);
+      source.start(context.currentTime + after, take.at, take.seconds + SLACK);
       return () => source.stop();
     });
     if (isPlayed) this.info.played[sound] = (this.info.played[sound] ?? 0) + 1;

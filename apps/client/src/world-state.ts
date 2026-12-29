@@ -1,4 +1,4 @@
-import { monsters, resources, type Skill } from '@rpg/content';
+import { monsters, QUEST_DONE, resources, type Skill } from '@rpg/content';
 import type { Entity, Held, Look, MarketBook, PrivateState, ServerMessage, TickMessage } from '@rpg/protocol';
 import { levelAt } from '@rpg/rules';
 import { Motion } from './motion.ts';
@@ -25,12 +25,19 @@ export type Hit = NonNullable<TickMessage['hits']>[number] & {
   struck: EntityState | undefined;
 };
 /** Something to be heard once. */
-export type Noise = { kind: 'blow'; hit: Hit } | { kind: 'gathered' | 'level' | 'coins' | 'item' };
+export type Noise =
+  | { kind: 'blow'; hit: Hit }
+  | { kind: 'gathered' | 'level' | 'coins' | 'item' | 'death' | 'quest' | 'said' }
+  /** Somebody new wants to trade. */
+  | { kind: 'asked'; by: string };
 export type Speech = NonNullable<TickMessage['said']>[number];
 export type Grave = NonNullable<PrivateState['graves']>[number];
 
 /** Skills that take something out of the world. */
 const GATHERING: ReadonlySet<string> = new Set<Skill>(Object.values(resources).map(({ skill }) => skill));
+
+/** What a quest pays with, and has sounds of its own. */
+const REWARDS: ReadonlySet<Noise['kind']> = new Set(['coins', 'item', 'level']);
 
 export type GroundItem = Extract<Entity, { kind: 'item' }>;
 
@@ -150,15 +157,35 @@ export class WorldState {
           const entity = this.entities.get(id);
           if (entity) entity.look = look;
         }
+        if (message.said?.some(({ id }) => id !== this.selfId)) this.noises.push({ kind: 'said' });
         if (message.you) {
+          const heard = this.noises.length;
+          const finished = this.finishes(message.you.quests);
           const gathered = this.notice(message.you.skills);
           // What was just gathered is heard as such, and not as something changing places too.
           if (!gathered) this.noticeThings(message.you);
+          if (finished) {
+            // One piece of news, one signal: what the quest paid keeps quiet.
+            const paid = this.noises.splice(heard).filter(({ kind }) => !REWARDS.has(kind));
+            this.noises.push(...paid, { kind: 'quest' });
+          }
+          const { asked } = message.you;
+          if (asked && asked.id !== this.asked?.id) this.noises.push({ kind: 'asked', by: asked.id });
+          const wasDead = this.isDead;
           this.learn(message.you);
+          if (!wasDead && this.isDead) this.noises.push({ kind: 'death' });
         }
         break;
       }
     }
+  }
+
+  /** Whether a quest that was under way ends with this. */
+  private finishes(quests: PrivateState['quests']): boolean {
+    return (quests ?? []).some(
+      ({ quest, step }) =>
+        step === QUEST_DONE && this.quests.some((known) => known.quest === quest && known.step !== step),
+    );
   }
 
   /** Returns whether something was gathered. */

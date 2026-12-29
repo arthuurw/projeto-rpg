@@ -23,7 +23,7 @@ const VERSIONS = {
   'sfx_100_v2.zip': '0fc61b4494e2e893',
   'water-splash-slime-sfx.zip': '7cd39abb49d4362a',
   'sfx_breaking_and_falling.zip': 'e6ee04d91c5f4d30',
-  'park_ambience_birds.wav': 'ae939284b5d8cbdc',
+  'park_ambience_birds.wav': 'dc1a5ac34b89cab7',
   'wave_01_cc0-18363__jasinski__alkaibeach.flac': 'fcfca178eca2eac5',
   'wave_02_cc0-18363__jasinski__alkaibeach.flac': '53b5c28c0edc36f0',
   'wave_03_cc0-18363__jasinski__alkaibeach.flac': 'fc795f95f352b354',
@@ -60,7 +60,11 @@ const EFFECTS: Record<string, ReadonlyArray<readonly [Source, string]>> = {
   coins: kenney('handleCoins', 'handleCoins2'),
   item: kenney('cloth1', 'dropLeather', 'handleSmallLeather'),
   click: kenney('metalClick'),
+  // A blow taken is heard as a thud, apart from the ones given.
+  hurt: falls('hit_02', 'hit_06', 'hit_07'),
 };
+/** What each effect is passed through before anything else. */
+const FILTERS: Record<string, string> = { hurt: 'lowpass=f=900' };
 const LONGEST_SECONDS = 1.2;
 /** Silence around each effect: some browsers keep the padding of the format, which moves everything a little. */
 const GAP_SECONDS = 0.1;
@@ -98,7 +102,7 @@ function loudnessOf(samples: Float32Array): number {
   return Math.sqrt(loudest);
 }
 
-function trimmed(samples: Float32Array): Float32Array {
+function trimmed(samples: Float32Array, loudness = LOUDNESS): Float32Array {
   const silence = peakOf(samples) * 0.02;
   const start = samples.findIndex((value) => Math.abs(value) > silence);
   const end = Math.min(
@@ -106,7 +110,7 @@ function trimmed(samples: Float32Array): Float32Array {
     start + LONGEST_SECONDS * RATE,
   );
   const kept = samples.slice(start, end);
-  const gain = Math.min(LOUDNESS / loudnessOf(kept), PEAK / peakOf(kept));
+  const gain = Math.min(loudness / loudnessOf(kept), PEAK / peakOf(kept));
   const fade = Math.min(kept.length, RATE * 0.05);
   return kept.map((value, i) => value * gain * Math.min(1, (kept.length - i) / fade));
 }
@@ -130,6 +134,52 @@ function chime(): Float32Array {
   }
   return samples;
 }
+
+interface Note {
+  pitch: number;
+  /** When it starts, and how fast it dies. */
+  at: number;
+  decay: number;
+  /** Where the pitch ends up, as a share of where it starts. */
+  falls?: number;
+}
+
+/** Signals, made for this game: each is told apart by how long it lasts and how high it is. */
+function tune(seconds: number, notes: readonly Note[]): Float32Array {
+  const samples = new Float32Array(Math.round(RATE * seconds));
+  for (const { pitch, at, decay, falls = 1 } of notes) {
+    let phase = 0;
+    for (let i = Math.round(at * RATE); i < samples.length; i++) {
+      const since = i / RATE - at;
+      phase += (2 * Math.PI * pitch * (1 - (1 - falls) * Math.min(1, since / (seconds - at)))) / RATE;
+      const voice = Math.sin(phase) + 0.3 * Math.sin(phase * 2) + 0.12 * Math.sin(phase * 3);
+      samples[i] = (samples[i] ?? 0) + voice * 0.4 * Math.exp(-since * decay) * Math.min(1, since * 150);
+    }
+  }
+  return samples;
+}
+
+const SIGNALS: Record<string, Float32Array> = {
+  // Two low notes going down.
+  death: tune(0.7, [
+    { pitch: 196, at: 0, decay: 4, falls: 0.85 },
+    { pitch: 130.8, at: 0.24, decay: 3.5, falls: 0.75 },
+  ]),
+  // Four going up, the last one held.
+  quest: tune(0.95, [
+    { pitch: 392, at: 0, decay: 9 },
+    { pitch: 493.9, at: 0.11, decay: 9 },
+    { pitch: 587.3, at: 0.22, decay: 9 },
+    { pitch: 784, at: 0.33, decay: 3.5 },
+  ]),
+  // The same note twice, as a knock.
+  asked: tune(0.42, [
+    { pitch: 523.3, at: 0, decay: 22 },
+    { pitch: 523.3, at: 0.16, decay: 16 },
+  ]),
+  // One short high one.
+  said: tune(0.14, [{ pitch: 1046.5, at: 0, decay: 30 }]),
+};
 
 /** The foot leaving the wet ground, made for this game: a short hiss that closes as it dies. */
 function wet(step: Float32Array, seed: number): Float32Array {
@@ -220,12 +270,13 @@ const gap = new Float32Array(GAP_SECONDS * RATE);
 const parts: Float32Array[] = [gap];
 const effects: Record<string, Array<{ at: number; seconds: number }>> = {};
 const sounds = Object.entries(EFFECTS).flatMap(([name, takes]) =>
-  takes.map(([source, inside]) => [name, trimmed(read(source, inside))] as const),
+  takes.map(([source, inside]) => [name, trimmed(read(source, inside, FILTERS[name]))] as const),
 );
 const steps = sounds.filter(([name]) => name === 'step_soft');
 const own = [
   ...steps.slice(0, 3).map(([, step], i) => ['step_wet', trimmed(wet(step, i + 1))] as const),
   ['level', trimmed(chime())] as const,
+  ...Object.entries(SIGNALS).map(([name, samples]) => [name, trimmed(samples)] as const),
 ];
 for (const [name, samples] of [...sounds, ...own]) {
   const at = rounded(parts.reduce((sum, { length }) => sum + length, 0) / RATE);

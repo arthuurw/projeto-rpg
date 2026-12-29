@@ -95,7 +95,7 @@ describe('what is heard', () => {
     enter(70, 20);
     tell({ hits: [{ by: 'x', target: 'me', damage: 9, health: 0, max: 10 }] });
     tell({ leave: ['me'], enter: [person('me', 45, 47)] });
-    expect(ears.listen(state, 0.05)).toMatchObject([{ sound: 'punch', volume: 0.9 }]);
+    expect(ears.listen(state, 0.05)).toMatchObject([{ sound: 'hurt', volume: 0.9 }]);
   });
 
   it('tells blows with a weapon, with a fist, missed and deadly apart', () => {
@@ -161,6 +161,101 @@ describe('what is heard', () => {
     const cues = ears.listen(state, 0.05);
     expect(cues).toHaveLength(2);
     expect(cues[1]?.volume).toBeLessThan((cues[0]?.volume ?? 0) / 2);
+  });
+});
+
+describe('what happens to the player', () => {
+  const heard = (news: object = {}, after = 0.05) => {
+    tell(news);
+    return ears.listen(state, after);
+  };
+  const health = (now: number) => ({ you: { health: { now, max: 10 } } });
+  const blow = (damage: number, left: number) => ({
+    hits: [{ by: 'm', target: 'me', damage, health: left, max: 10 }],
+    ...health(left),
+  });
+  const says = (id: string) => ({ said: [{ id, name: id, text: 'oi' }] });
+  const asks = (id: string) => ({ you: { asked: { id, name: id } } });
+
+  beforeEach(() => {
+    enter(45, 50, monster('m', 46, 50), person('ana', 46, 51));
+    expect(heard(health(10))).toEqual([]);
+  });
+
+  it('sounds apart from what the player does to others', () => {
+    expect(named(heard(blow(2, 8)))).toEqual(['hurt']);
+    expect(named(heard(blow(0, 8)))).toEqual(['miss']);
+    expect(named(heard({ hits: [{ by: 'me', target: 'm', damage: 2, health: 4, max: 6 }] }))).toEqual([
+      'punch',
+    ]);
+  });
+
+  it('tells of death a moment after the blow that did it, once, and not of waking up', () => {
+    const cues = heard(blow(10, 0));
+    expect(cues).toMatchObject([{ sound: 'hurt' }, { sound: 'death', after: 0.25, distance: 0 }]);
+    expect(heard(health(0))).toEqual([]);
+    expect(heard(health(10))).toEqual([]);
+  });
+
+  it('gives the end of a quest one signal, whatever came with it', () => {
+    const quest = (step: string) => ({ quest: 'last_lamp', step, count: 0 });
+    heard({ you: { quests: [quest('lantern')], inventory: [], skills: { attack: 0 } } });
+    const news = { quests: [quest('done')], skills: { attack: 5000 } };
+    const inventory = [{ slot: 0, item: 'coin', quantity: 500 }];
+    expect(named(heard({ you: { ...news, inventory } }))).toEqual(['quest']);
+    expect(heard({ you: { quests: [quest('done')] } })).toEqual([]);
+  });
+
+  it('rings for what others say once in five seconds, whoever says it, and never for oneself', () => {
+    expect(heard(says('me'))).toEqual([]);
+    expect(named(heard(says('ana')))).toEqual(['said']);
+    for (let i = 0; i < 100; i++) expect(heard(says(i % 2 ? 'ana' : 'bia'), 0.04)).toEqual([]);
+    expect(named(heard(says('bia'), 1))).toEqual(['said']);
+  });
+
+  it('rings for a request when it appears, not while it stands, and rarely again for the same person', () => {
+    expect(named(heard(asks('ana')))).toEqual(['asked']);
+    expect(heard(asks('ana'), 6)).toEqual([]);
+    heard({ you: { asked: null } });
+    // Asking again right away, from the same person: thirty seconds in all have to go by.
+    expect(heard(asks('ana'), 6)).toEqual([]);
+    heard({ you: { asked: null } });
+    expect(named(heard(asks('ana'), 20))).toEqual(['asked']);
+  });
+
+  it('rings for one request in five seconds, when two take turns', () => {
+    expect(named(heard(asks('ana')))).toEqual(['asked']);
+    expect(heard(asks('bia'), 1)).toEqual([]);
+    expect(named(heard(asks('cid'), 5))).toEqual(['asked']);
+  });
+
+  it('says nothing of what was already so on coming in, or back', () => {
+    const quests = [{ quest: 'last_lamp', step: 'done', count: 0 }];
+    const you = { health: { now: 0, max: 10 }, asked: { id: 'ana', name: 'ana' }, quests };
+    const entities = [person('me', 45, 50)];
+    state.apply({
+      type: 'welcome',
+      tick: 9,
+      tickMs: 600,
+      self: 'me',
+      entities,
+      you: { ...you, inventory: [] },
+    });
+    expect(ears.listen(state, 0.05)).toEqual([]);
+    expect(heard({ you })).toEqual([]);
+  });
+});
+
+describe('signals', () => {
+  it('are told apart by how long they last', () => {
+    const lasting = (['said', 'asked', 'death', 'quest', 'level'] as const).map(
+      (name) => places.effects[name][0]?.seconds ?? 0,
+    );
+    for (let i = 1; i < lasting.length; i++)
+      expect(lasting[i]).toBeGreaterThan((lasting[i - 1] as number) + 0.1);
+    for (const name of ['said', 'asked', 'quest', 'death'] as const)
+      expect(places.effects[name]).toHaveLength(1);
+    expect(places.effects.hurt.length).toBeGreaterThanOrEqual(3);
   });
 });
 
