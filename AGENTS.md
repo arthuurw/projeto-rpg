@@ -39,7 +39,7 @@ Depois, sem esperar instrução, pegue o primeiro da **fila** que não esteja oc
 2. Marco com todas as issues integradas e sem validação.
 3. Market (`OPE-18`, `OPE-19`), liberado antes do alfa pelo dono em 2026-12-29, mesmo onde o Design Doc diz o contrário. Entra com interruptor próprio (`AD-037`), fechado, e o alfa abre sem esperar por ele.
 4. Issue de ciclo aprovado, na ordem numérica.
-5. Documento à espera de aprovação: apresente-o, comente nele que foi apresentado e pare. Se o comentário já existe, encerre em uma linha; mas, se o dono publicou depois dele o retorno do alfa, refaça a proposta a partir desse retorno.
+5. Documento à espera de aprovação: apresente-o, comente nele que foi apresentado e pare. Se o comentário já existe, encerre em uma linha; mas, se o dono publicou depois dele o retorno do alfa, refaça a proposta a partir desse retorno e comente de novo.
 6. Ciclo novo, um por vez e só com nada ocupado, a partir da validação, das pendências e do que ficou fora do escopo. Publique os documentos com "à espera de aprovação" no Status e siga o item 5.
 
 PvP e Boss (`OPE-20`, `OPE-21`) só entram na fila quando o dono decidir que o alfa passou.
@@ -50,7 +50,7 @@ PvP e Boss (`OPE-20`, `OPE-21`) só entram na fila quando o dono decidir que o a
 
 **Uma por funcionalidade, duas no total.** Outras sessões só enxergam o GitHub e o Linear: ao começar, comente na issue com a hora UTC, passe-a para In Progress e envie a branch; depois, faça push a cada fatia. Está **ocupada** a funcionalidade com comentário de início, commit em branch não integrada ou movimento em pull request nas últimas 3 horas, sem encerramento posterior. Validar um marco e preparar um ciclo também ocupam uma vaga: anuncie na última issue do marco. Com duas vagas ocupadas, encerre em uma linha.
 
-**Integração, uma por vez.** Comente "integrando" na issue, com a hora UTC, e espere a issue que comentou antes de você, há menos de 1 hora, chegar a Done. Rode `git fetch`: o que `main` já traz vai para Done, sem refazer. Espere o CI do último commit de `main` terminar verde. Se ela andou, traga-a para a branch, renumere os seus `AD-` repetidos em `.specs/STATE.md` e espere o CI verde de novo. Depois de integrar, espere o CI de `main`, ponha a issue em Done com o link do pull request e apague a branch, no GitHub e na cópia local. Apague também as que outras sessões deixaram em `git branch -r --merged origin/main` sem pull request aberto; as demais guardam trabalho.
+**Integração, uma por vez.** Comente "integrando" na issue, com a hora UTC, e espere a issue que comentou antes de você, há menos de 1 hora, chegar a Done. Aqui e ao pegar issue em andamento, rode `git fetch`: o que `main` já traz vai para Done, sem refazer. Espere o CI do último commit de `main` terminar verde. Se ela andou, traga-a para a branch, renumere os seus `AD-` repetidos em `.specs/STATE.md` e espere o CI verde de novo. Depois de integrar, espere o CI de `main`, ponha a issue em Done com o link do pull request e apague a branch, no GitHub e na cópia local. Apague também as que outras sessões deixaram em `git branch -r --merged origin/main` sem pull request aberto; as demais guardam trabalho.
 
 **Disjuntor.** Ao parar, comente na issue o encerramento e se houve **avanço**: fatia nova enviada, ou teste que falhava e passou. No terceiro encerramento seguido sem avanço na mesma issue, abra `OPE-22` (status Todo) com a issue, o erro exato e o que já foi tentado, e pare. Só o dono a fecha.
 
