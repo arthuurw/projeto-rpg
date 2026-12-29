@@ -3,7 +3,7 @@
 **Approved**: 2026-12-28 - user: "sim" - dito ao TDD de Direção de arte, cuja aprovação o `AGENTS.md` estende a este plano; o dono não viu este arquivo
 **Settled mid-build:** none
 **Review:** sent at 66e0901
-**Fix pass:** done - os 4 achados: telhados mais baixos, e o teste compara cada construção com a altura da antiga (1), o clique atravessa o vão das folhas (2), cada cristal é posto na face da pedra (3), chaminés acima do telhado (4). Das notas: os arquivos entram no lugar juntos, e capela, mina e barraca foram acertadas
+**Fix pass:** done - os 4 achados: telhados mais baixos, e o teste compara cada construção com a altura da antiga (1), o clique atravessa o vão das folhas (2), cada cristal é posto na face da pedra (3), chaminés acima do telhado (4). Das notas: os arquivos entram no lugar juntos, e capela, mina e barraca foram acertadas. Depois da revisão, o CI achou mais um: o clique que passa entre a mureta e o telhado do poço mandava a pessoa dar a volta; agora vale o lado de quem olha
 **Break the plan:** not owed - nenhuma escrita em terceiro e nenhuma porta sem volta: é arte e desenho no cliente
 
 ## Problem
