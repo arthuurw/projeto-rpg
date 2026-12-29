@@ -1,6 +1,6 @@
 import { type Browser, type BrowserContext, expect, type Page, test } from '@playwright/test';
 import { type Game, startGame } from '../tools/game-server.ts';
-import { clickTile, enterAsNewcomer } from './helpers.ts';
+import { clickTile, enterAsNewcomer, walk } from './helpers.ts';
 
 interface Tile {
   x: number;
@@ -82,6 +82,8 @@ test('two people walk the same world and see each other', async ({ browser }) =>
 
 test('a click on a building walks up to it', async ({ browser }) => {
   const page = await join(browser);
+  // Seen from the side, the click lands on the far half of the well, and the closest place is beside it.
+  await walk(page, { x: 45, y: 47 });
   await clickTile(page, { x: 45, y: 42 });
   await expect.poll(() => selfTile(page), { timeout: 10_000 }).toMatchObject({ y: 44 });
   await page.waitForTimeout(1500);
