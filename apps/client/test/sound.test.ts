@@ -1,9 +1,11 @@
 import { readFileSync } from 'node:fs';
+import { NodeIO } from '@gltf-transform/core';
 import { items, worldMap } from '@rpg/content';
 import { beforeEach, describe, expect, it } from 'vitest';
 import places from '../src/assets/sounds/sounds.json' with { type: 'json' };
+import { MOTIONS } from '../src/render/people.ts';
 import { keepPreference, readPreference } from '../src/sound/preference.ts';
-import { Backgrounds, type Cue, EARSHOT, Ears, volumeAt } from '../src/sound/rules.ts';
+import { Backgrounds, type Cue, EARSHOT, Ears, volumeAt, WORK } from '../src/sound/rules.ts';
 import { MAX_VOICES, Voices } from '../src/sound/voices.ts';
 import { WorldState } from '../src/world-state.ts';
 
@@ -248,6 +250,32 @@ describe('preference', () => {
     expect(readPreference(refusing)).toEqual({ volume: 0.5, muted: false });
     expect(() => keepPreference(refusing, { volume: 1, muted: false })).not.toThrow();
   });
+});
+
+it('has the strokes of work last as long as the motion of the arm', async () => {
+  const file = readFileSync(new URL('../src/assets/models/moves.glb', import.meta.url));
+  const motions = (await new NodeIO().readBinary(file)).getRoot().listAnimations();
+  const secondsOf = (name: string) =>
+    Math.max(
+      ...(motions.find((motion) => motion.getName() === name)?.listSamplers() ?? []).map(
+        (sampler) => sampler.getInput()?.getMax([])[0] ?? 0,
+      ),
+    );
+  expect(WORK.mining?.every).toBeCloseTo(secondsOf(MOTIONS.chop), 3);
+  expect(WORK.smithing?.every).toBeCloseTo(secondsOf(MOTIONS.chop), 3);
+  expect(WORK.cooking?.every).toBeCloseTo(secondsOf(MOTIONS.use), 3);
+});
+
+it('keeps up with the arm for as long as the work goes on, however the frames fall', () => {
+  tell({ look: [{ id: 'me', ...look, doing: 'mining' }] });
+  let strokes = 0;
+  // A minute in frames that never land on a stroke, and a slow one now and then.
+  for (let time = 0, i = 0; time < 60; i++) {
+    const frame = i % 50 === 0 ? 0.25 : 0.037;
+    strokes += ears.listen(state, frame).filter(({ sound }) => sound === 'mining').length;
+    time += frame;
+  }
+  expect(Math.abs(strokes - 60 / (29 / 30))).toBeLessThanOrEqual(1);
 });
 
 it('has every sound in the file, one after the other', () => {

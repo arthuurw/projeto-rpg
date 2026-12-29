@@ -61,6 +61,20 @@ test('two people talk, trade in two stages, and one is reported and silenced', a
   await bia.locator('#asked-yes').click();
   await expect(ana.locator('#trade-title')).toHaveText('Troca com Bia');
   await expect(bia.locator('#trade-title')).toHaveText('Troca com Ana');
+  // On a phone it stays beside the panel, and everything in it stays inside.
+  const large = bia.viewportSize();
+  await bia.setViewportSize({ width: 390, height: 844 });
+  const room = await bia.evaluate(() => {
+    const boxOf = (id: string) => document.getElementById(id)?.getBoundingClientRect() as DOMRect;
+    const trade = document.getElementById('trade') as HTMLElement;
+    return {
+      gap: boxOf('surroundings').left - boxOf('trade').right,
+      spill: trade.scrollWidth - trade.clientWidth,
+    };
+  });
+  expect(room.gap).toBeGreaterThanOrEqual(0);
+  expect(room.spill).toBeLessThanOrEqual(0);
+  if (large) await bia.setViewportSize(large);
 
   await carried(ana, /Vintém/).click({ button: 'right' });
   await ana.locator('#menu').getByRole('button', { name: 'Oferecer 10' }).click();

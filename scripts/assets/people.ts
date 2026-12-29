@@ -4,7 +4,6 @@
  * A person is a head, hair or a hood, and clothes, each with its share of the triangles a dressed body may
  * have. All of them take their colour from one picture, so that the game can sew them into a single mesh.
  */
-import { writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import {
   type Accessor,
@@ -32,7 +31,8 @@ import {
   TINT,
   TINTED_LIGHT,
 } from '../../apps/client/src/render/people.ts';
-import { Pack, run } from './pack.ts';
+import { fewer } from './mesh.ts';
+import { Pack, replaceTogether, run } from './pack.ts';
 
 const packs = process.argv[2] as string;
 const models = 'apps/client/src/assets/models';
@@ -125,6 +125,9 @@ const tintOf = (material: string) =>
 /** The packs count on more light than the game has. */
 const CLOTH_LIGHT = 1.8;
 
+/** The light trousers of the third clothes of each pack turn into bare legs in the afternoon sun. */
+const COLD_CLOTH = [0.74, 0.86, 1.04] as const;
+
 const toLinear = (byte: number) => (byte / 255) ** 2.2;
 const toByte = (linear: number) => Math.round(Math.min(1, Math.max(0, linear)) ** (1 / 2.2) * 255);
 
@@ -152,7 +155,12 @@ function worn(name: Outfit, dye: number): Cell {
     );
     const shade = wardrobe.pixels(`Textures/${outfit}/T_${outfit}_ORM.png`, size);
     return color.map((byte, i) =>
-      toByte(toLinear(byte) * CLOTH_LIGHT * ((shade[i - (i % 3)] as number) / 255) ** 0.7),
+      toByte(
+        toLinear(byte) *
+          (dye === 2 ? (COLD_CLOTH[i % 3] as number) : 1) *
+          CLOTH_LIGHT *
+          ((shade[i - (i % 3)] as number) / 255) ** 0.7,
+      ),
     ) as Buffer;
   });
 }
@@ -411,18 +419,7 @@ function reduce(name: string, part: Part, triangles: number): Part {
     looks.set(part.normals.slice(i * 3, i * 3 + 3), i * 5);
     looks.set(part.uvs.slice(i * 2, i * 2 + 2), i * 5 + 3);
   }
-  const [indices, error] = MeshoptSimplifier.simplifyWithAttributes(
-    new Uint32Array(part.indices),
-    new Float32Array(part.positions),
-    3,
-    looks,
-    5,
-    [0.2, 0.2, 0.2, 1, 1],
-    null,
-    Math.min(triangles * 3, part.indices.length),
-    1,
-    ['Permissive'],
-  );
+  const { indices, error } = fewer({ ...part, looks }, triangles);
   console.log(
     `${name}: ${part.indices.length / 3} -> ${indices.length / 3} triangles, off by ${error.toFixed(4)}`,
   );
@@ -606,4 +603,4 @@ await MeshoptSimplifier.ready;
 paintAtlas();
 await makePeople();
 await makeMotions();
-for (const { path, bytes } of files) writeFileSync(path, bytes);
+replaceTogether(files);

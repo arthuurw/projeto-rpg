@@ -1,5 +1,6 @@
 import type { Appearance } from '@rpg/content';
 import * as THREE from 'three';
+import { bringTonesTogether } from './atmosphere.ts';
 import { type Character, type CharacterLibrary, loadCharacters } from './characters.ts';
 
 /** A person standing in front of nothing, for whoever is choosing what to look like. */
@@ -20,6 +21,7 @@ export class Portrait {
     this.canvas = canvas;
     this.library = library;
     this.renderer = new THREE.WebGLRenderer({ canvas, antialias: true, alpha: true });
+    bringTonesTogether(this.renderer);
     this.renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
     const { clientWidth, clientHeight } = canvas;
     this.renderer.setSize(clientWidth, clientHeight, false);

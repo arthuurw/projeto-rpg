@@ -770,9 +770,13 @@ body:has(#entry:not([hidden])) {
   color: #c9f0a8;
   font-weight: 600;
   text-align: center;
+  /* Over sand in the sun, as the names are. */
   text-shadow:
-    0 0 3px #000,
-    0 0 3px #000;
+    1px 1px 0 #1a0f06,
+    -1px 1px 0 #1a0f06,
+    1px -1px 0 #1a0f06,
+    -1px -1px 0 #1a0f06,
+    0 0 4px #000;
   animation: gain 1.8s ease-out forwards;
 }
 
@@ -848,6 +852,10 @@ meter::-moz-meter-bar {
   width: 3.4rem;
   height: 6px;
   margin: 2px auto 0;
+  /* What was lost is as dark as a roof in the shade. */
+  box-shadow:
+    0 0 0 1px #000,
+    0 0 0 2px rgb(255 240 210 / 55%);
 }
 
 #condition {
@@ -1008,6 +1016,18 @@ meter::-moz-meter-bar {
   box-sizing: border-box;
   width: min(30rem, calc(100vw - var(--side) - 2.5rem));
   padding: 0.2rem 0.5rem 0.5rem;
+}
+
+@media (max-width: 34rem) {
+  /* No room for two columns beside the panel. */
+  #trade {
+    max-height: calc(100vh - 1.5rem);
+    overflow-y: auto;
+  }
+
+  #trade #trade-sides {
+    grid-template-columns: minmax(0, 1fr);
+  }
 }
 
 #trade[hidden],
