@@ -70,3 +70,45 @@ test('a sale and a purchase cross, and each collects what came of it', async ({ 
   await expect(offers(ana)).toHaveCount(0);
   await ana.screenshot({ path: test.info().outputPath('market.png') });
 });
+
+test('what the review found: the limit, the keyboard and prices gone stale', async ({ browser }) => {
+  const opened = spawnSync(process.execPath, ['apps/server/src/operator.ts', 'open', 'market'], {
+    env: { ...process.env, DATABASE_URL: game.databaseUrl },
+  });
+  expect(opened.status).toBe(0);
+  await game.restart();
+
+  const ana = await atCounter(browser, 'Ana');
+  await offer(ana, 'Vender', 8);
+  await expect(offers(ana)).toHaveCount(1);
+
+  const bia = await atCounter(browser, 'Bia');
+  const form = bia.locator('#goods .offer-form');
+  await form.getByLabel('Quero').selectOption({ label: 'Comprar' });
+  await form.getByLabel('Item').selectOption({ label: 'Pão' });
+  await expect(bia.locator('#goods .prices')).toContainText('À venda por: 8 (1)');
+
+  // More than the server takes stays in the form, and the window stays open.
+  await form.getByLabel('Preço de cada').fill('2000000000');
+  await form.getByRole('button', { name: 'Fazer oferta' }).click();
+  await expect(offers(bia)).toHaveCount(0);
+  await expect(bia.locator('#counter')).toBeVisible();
+
+  await form.getByLabel('Quantidade').fill('2');
+  await form.getByLabel('Preço de cada').fill('8');
+  await form.getByRole('button', { name: 'Fazer oferta' }).click();
+  const collect = offers(bia).getByRole('button', { name: 'Coletar' });
+  await collect.focus();
+  await bia.keyboard.press('Enter');
+  await expect(collect).toBeDisabled();
+  await bia.keyboard.press('Enter');
+  await expect(offers(bia)).toContainText('Faltam 1/2');
+
+  await bia.locator('#counter-close').click();
+  await expect(bia.locator('#counter')).toBeHidden();
+  // Ana's sale is over; what Bia still wants to buy goes, and Ana offers nothing new.
+  await offers(ana).getByRole('button', { name: 'Coletar' }).click();
+  await expect(offers(ana)).toHaveCount(0);
+  await bia.evaluate(() => Reflect.get(window, 'rpg').orders.go({ action: 'use', target: 'market' }));
+  await expect(bia.locator('#goods .prices')).toContainText('À venda por: ninguém');
+});

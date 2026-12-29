@@ -47,6 +47,8 @@ export class MarketWindow {
     for (const input of [this.quantity, this.price]) {
       input.type = 'number';
       input.min = '1';
+      // More than this is not an order the server understands.
+      input.max = '1000000000';
       input.required = true;
     }
     this.quantity.value = '1';
@@ -82,6 +84,12 @@ export class MarketWindow {
       // The offer changes what there is to see; what was typed stays.
       this.options.order({ action: 'browse', item: this.item.value });
     };
+  }
+
+  /** Coming back to the counter: what was seen before may be gone. */
+  opened(): void {
+    this.options.state.book = undefined;
+    if (this.item.value) this.options.order({ action: 'browse', item: this.item.value });
   }
 
   /** What goes in the counter, given what is known now. */
@@ -156,21 +164,19 @@ export class MarketWindow {
       offer.items > 0 ? `${offer.items} × ${name}` : '',
       offer.coins > 0 ? `${offer.coins} × ${contentText(`item.${COIN}`)}` : '',
     ].filter(Boolean);
-    const button = (label: TextKey, order: Order) => {
+    // Both always there: were one to vanish, the keyboard would land on the other, and undo what it did.
+    const button = (label: TextKey, order: Order, can: boolean) => {
       const made = element('button', text(label));
       made.type = 'button';
+      made.disabled = !can;
       made.onclick = () => this.options.order(order);
       return made;
     };
-    if (waiting.length > 0) {
-      row.append(
-        element('span', `${text('market.box')} ${waiting.join(', ')}`),
-        button('market.collect', { action: 'collect', offer: offer.id }),
-      );
-    }
-    if (offer.remaining > 0) {
-      row.append(button('market.cancel', { action: 'cancel_offer', offer: offer.id }));
-    }
+    if (waiting.length > 0) row.append(element('span', `${text('market.box')} ${waiting.join(', ')}`));
+    row.append(
+      button('market.collect', { action: 'collect', offer: offer.id }, waiting.length > 0),
+      button('market.cancel', { action: 'cancel_offer', offer: offer.id }, offer.remaining > 0),
+    );
     return row;
   }
 }

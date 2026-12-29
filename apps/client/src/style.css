@@ -1325,7 +1325,7 @@ meter::-moz-meter-bar {
 
 #goods.market select,
 #goods.market input {
-  width: 11rem;
+  width: min(11rem, 60%);
   font: inherit;
 }
 

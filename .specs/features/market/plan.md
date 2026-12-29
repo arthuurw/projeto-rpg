@@ -3,7 +3,7 @@
 **Approved**: 2026-12-26 - user: "implemente o MVP" - dito ao Design Doc do MVP, cuja aprovação o `AGENTS.md` estende a este plano; o dono não viu este arquivo. A construção antes do alfa foi liberada pelo dono em 2026-12-29 (`AGENTS.md`, fila, item 3)
 **Settled mid-build:** none
 **Review:** sent at 7c1a017
-**Fix pass:** pending
+**Fix pass:** done - os três achados: os campos têm o teto de 1.000.000.000; os dois botões de cada oferta ficam sempre na tela, para o teclado não cair no de cancelar; voltar ao balcão pede os preços de novo. Das notas: perder a corrida de cancelar deixa de contar como falha de gravação, e a janela cabe em tela estreita
 **Break the plan:** round 1 - critical: 0, high: 1 - a mochila é gravada inteira, decidida antes da transação: coletar tira da oferta exatamente o que foi reservado ou recusa tudo, e toda recusa ou recuperação relê as ofertas afetadas; critérios 8, 9 e 13
 
 ## Problem

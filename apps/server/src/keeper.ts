@@ -32,6 +32,9 @@ const MAX_WAIT_MS = 60_000;
  */
 export type WriteOutcome = 'written' | 'refused' | 'stale';
 
+/** What the market says no to in the course of play. */
+const MARKET_REFUSALS: ReadonlySet<string> = new Set(['nothing_left', 'offers_full']);
+
 /** Where the game has everything written down. */
 export interface Recorder {
   startPlaying(playSession: string, characterId: string): void;
@@ -134,6 +137,11 @@ export class Keeper implements Recorder {
       return 'written';
     } catch (error) {
       const characters = request.characters.map(({ characterId }) => characterId).join(', ');
+      // An offer that crossed just before being cancelled is the market at work, and no fault to raise.
+      if (error instanceof Refused && MARKET_REFUSALS.has(error.reason)) {
+        log('info', 'market.refused', { characters, reason: error.reason });
+        return 'refused';
+      }
       this.failures += 1;
       log('error', 'write.refused', { characters, message: String(error) });
       return error instanceof Refused && error.reason === STALE ? 'stale' : 'refused';

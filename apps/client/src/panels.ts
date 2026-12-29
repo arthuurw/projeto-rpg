@@ -81,7 +81,10 @@ export class Panels {
     if (state.revision === this.drawn) return;
     this.drawn = state.revision;
     const window = openTrade(state) ? 'trade' : state.window;
-    if (window !== this.amountFor) this.amount = 1;
+    if (window !== this.amountFor) {
+      this.amount = 1;
+      if (window === 'market') this.market.opened();
+    }
     this.amountFor = window;
     this.drawInventory();
     this.drawEquipment();
