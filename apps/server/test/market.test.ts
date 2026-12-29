@@ -197,8 +197,8 @@ describe('the market', { timeout: 40_000 }, () => {
         return { rows, rowCount: rows.length } as never;
       },
     };
-    const [{ name }] = await database.query<{ name: string }>('SELECT name FROM character');
-    expect(await deleteAccount(queryable, { name })).toBe('deleted');
+    const [seen] = await database.query<{ name: string }>('SELECT name FROM character');
+    expect(await deleteAccount(queryable, { name: seen?.name as string })).toBe('deleted');
     expect(await inBox()).toEqual([{ side: 'sell', remaining: '0', items: '2', coins: '0' }]);
     expect(await auditOf(world.database.url)).toEqual([]);
   });
@@ -238,9 +238,10 @@ describe('a market write whose answer is lost', () => {
 
   it.each(['before', 'after'] as const)('takes effect exactly once, lost %s committing', async (when) => {
     const keeper = new Keeper(writer);
-    const [{ id: account }] = await database.query<{ id: string }>(
+    const [made] = await database.query<{ id: string }>(
       "INSERT INTO account (provider, provider_id) VALUES ('github', '1') RETURNING id",
     );
+    const account = made?.id as string;
     await keeper.create(account, 'Vendedora', null);
     const loaded = await keeper.load(account);
     if (!loaded) throw new Error('no character');
