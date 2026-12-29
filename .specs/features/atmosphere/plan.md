@@ -1,7 +1,7 @@
 # Atmosphere
 
 **Approved**: 2026-12-28 - user: "sim" - dito ao TDD de Direção de arte, cuja aprovação o `AGENTS.md` estende a este plano; o dono não viu este arquivo
-**Settled mid-build:** none
+**Settled mid-build:** OPE-37 (S2), defeito aberto a pedido do dono em 2026-12-29: "sem mudar a cara que o dono aprovou"
 **Review:** sent at 66e0901
 **Fix pass:** done - o achado: a barra de vida ganhou contorno próprio. Das notas: a calça bege ficou acinzentada, porque ao sol parecia perna nua. Fica para o dono: esta máquina, sem placa de vídeo, leva mais tempo por quadro do que antes das duas fatias, sobretudo com a câmera baixa (375 contra 215 ms)
 **Break the plan:** not owed - nenhuma escrita em terceiro e nenhuma porta sem volta: é luz
@@ -72,6 +72,22 @@ None - reverter o pull request desfaz tudo
 4. The names e as barras de vida SHALL continuar legíveis, na sombra e na névoa
 5. IF a máquina é lenta THEN a resolução SHALL cair como hoje, e a luz SHALL não mudar
 6. The far end do mundo SHALL se desfazer na névoa antes de a câmera deixar de desenhar, e o que está perto SHALL ficar nítido
+
+### S2: OPE-37, leve também sem placa de vídeo (P1)
+
+**Acceptance Criteria**
+
+7. The time por quadro na praça e na floresta, sem placa de vídeo, SHALL ficar mais perto do de antes do cenário e da luz (`e7ff97b`) do que do de `c7891a5`
+8. The picture SHALL seguir com a mesma cara: mesmas copas, mesmas sombras e nos mesmos lugares, mesmas cores
+
+| Praça e floresta, 900 x 700, ms por quadro | `e7ff97b` | `c7891a5` | com S2 |
+| --- | --- | --- | --- |
+| praça, câmera inicial | 97 | 117 | 93 |
+| praça, câmera baixa | 121 | 203 | 139 |
+| floresta, câmera baixa | 106 | 235 | 152 |
+
+O que ainda separa os dois lados é a copa com textura, desenhada dos dois lados. Desenhá-la de um lado só devolvia os
+valores antigos, mas abria buracos nas árvores: ficou de fora.
 
 ## Out of scope
 

@@ -27,6 +27,9 @@ export async function loadScenery(
     new GLTFLoader().loadAsync(sceneryUrl),
     loadLayers(picturesUrl, MATTER_SIZE, MATTERS.length),
   ]);
+  // One size of the picture for each point, without blending the next: on parts this small no seam shows,
+  // and it halves what reading them costs.
+  pictures.minFilter = THREE.LinearMipmapNearestFilter;
   const material = sceneryMaterial(pictures);
   const shade = shadeMaterial(pictures);
   const shapeOf = (model: string) => {

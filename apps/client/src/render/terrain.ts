@@ -61,6 +61,8 @@ export function createTerrain(map: WorldMap, textures: THREE.DataArrayTexture): 
   const detail = new GroundDetail(map, heightAt);
   const group = new THREE.Group();
   group.add(seaFloor, ground, surface, water, planks, detail.group);
+  // After what stands on it: the ground is dear to colour, and what hides it is not coloured twice.
+  for (const under of [surface, seaFloor, planks]) under.renderOrder = 1;
   const info = { seaSeconds: 0, details: 0 };
   return {
     group,

@@ -49,9 +49,26 @@ export function createAtmosphere(size: number): Atmosphere {
  */
 export function prepare(renderer: THREE.WebGLRenderer): void {
   bringTonesTogether(renderer);
+  softenShadowsCheaply();
   renderer.shadowMap.enabled = true;
   renderer.shadowMap.autoUpdate = false;
   renderer.shadowMap.needsUpdate = true;
+}
+
+/** Where the library compares the point with its shadow: five places around it, turned by chance. */
+const FIVE_LOOKS =
+  /shadow = \(\s*texture\( shadowMap, vec3\( shadowCoord\.xy \+ vogelDiskSample\( 0,[\s\S]*?\) \* 0\.2;/;
+
+/**
+ * One look instead of five, for every point of the ground and of the scenery: the card already blends the
+ * four texels around it, and without a card that costs a good part of each frame.
+ */
+export function softenShadowsCheaply(): void {
+  const chunk = THREE.ShaderChunk.shadowmap_pars_fragment;
+  THREE.ShaderChunk.shadowmap_pars_fragment = chunk.replace(
+    FIVE_LOOKS,
+    'shadow = texture( shadowMap, shadowCoord.xyz );',
+  );
 }
 
 /** Also for whoever draws a person outside the world, who has to look the same in it. */

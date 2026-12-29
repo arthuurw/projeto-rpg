@@ -83,6 +83,19 @@ describe('ground', () => {
   });
 });
 
+describe('what the ground costs', () => {
+  it('is coloured after whatever stands on it, which hides it without paying for it twice', () => {
+    const under = terrain.group.children.filter(
+      (child) =>
+        child instanceof THREE.Mesh && child.visible && !(child.material as THREE.Material).transparent,
+    );
+    // The sea floor, the ground and the pier.
+    const late = under.filter(({ renderOrder }) => renderOrder > 0);
+    expect(late).toHaveLength(3);
+    expect(terrain.group.children.filter(({ renderOrder }) => renderOrder < 0)).toHaveLength(0);
+  });
+});
+
 describe('sea', () => {
   it('is shallow at the margin and deep over its floor, and knows how far land is out of it', () => {
     const margin = depthByte(WATER_LEVEL);
