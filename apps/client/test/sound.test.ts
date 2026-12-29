@@ -197,6 +197,15 @@ describe('what happens to the player', () => {
     expect(heard(health(10))).toEqual([]);
   });
 
+  it('wakes in silence, though what was lost leaves the backpack then', () => {
+    const coins = { slot: 0, item: 'coin', quantity: 100 };
+    const ore = { slot: 1, item: 'copper_ore', quantity: 5 };
+    heard({ you: { inventory: [coins, ore] } });
+    heard(blow(10, 0));
+    const back = { health: { now: 10, max: 10 }, inventory: [], equipment: [] };
+    expect(heard({ you: back })).toEqual([]);
+  });
+
   it('gives the end of a quest one signal, whatever came with it', () => {
     const quest = (step: string) => ({ quest: 'last_lamp', step, count: 0 });
     heard({ you: { quests: [quest('lantern')], inventory: [], skills: { attack: 0 } } });

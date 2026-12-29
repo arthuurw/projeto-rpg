@@ -174,6 +174,11 @@ export class WorldState {
           const wasDead = this.isDead;
           this.learn(message.you);
           if (!wasDead && this.isDead) this.noises.push({ kind: 'death' });
+          // Waking up in town makes no sound, though that is when what was lost leaves the backpack.
+          if (wasDead && !this.isDead) {
+            const rest = this.noises.splice(heard).filter(({ kind }) => !REWARDS.has(kind));
+            this.noises.push(...rest);
+          }
         }
         break;
       }

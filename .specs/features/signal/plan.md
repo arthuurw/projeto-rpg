@@ -3,7 +3,7 @@
 **Approved**: 2026-12-29 - user: "aprovo o TDD de som, pode publicar no Linear" - dito ao TDD de Som, cuja aprovação o `AGENTS.md` estende a este plano; o dono não viu este arquivo
 **Settled mid-build:** none
 **Review:** sent at ff0bc74
-**Fix pass:** pending
+**Fix pass:** done - o achado: a mensagem que acorda a pessoa na vila não toca moeda, item nem nível, embora seja nela que o que se perdeu sai da mochila
 **Break the plan:** not owed - nenhuma escrita em terceiro e nenhuma porta sem volta: o som é do cliente
 
 ## Problem
