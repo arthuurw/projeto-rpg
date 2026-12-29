@@ -9,7 +9,7 @@ import { pathToFileURL } from 'node:url';
 export interface Lookup {
   /** The branch checked out in a directory, or null when there is none. */
   branch(directory: string): string | null;
-  /** Why the pull request cannot be merged yet, or null when every check is green. */
+  /** Why the pull request cannot be merged yet, or null when it is from here and every check is green. */
   notGreen(repository: string | null, pullRequest: string | null, directory: string): string | null;
 }
 
@@ -214,6 +214,13 @@ export function unfinished(runs: CheckRun[]): string | null {
     : null;
 }
 
+/** Whoever sends a pull request from a copy also writes the checks it passes, so green proves nothing there. */
+export function outsider(base: string, head: string): string | null {
+  return base !== '' && head === base
+    ? null
+    : `comes from ${head || 'a copy that no longer exists'}, and only the owner merges what comes from outside`;
+}
+
 const machine: Lookup = {
   branch(directory) {
     try {
@@ -230,7 +237,11 @@ const machine: Lookup = {
       const number = /(\d+)\/?$/.exec(pullRequest ?? '')?.[1];
       if (!number)
         return 'Name the pull request by its number, so that its checks can be read before the merge.';
-      const head = run('gh', ['api', `repos/${repo}/pulls/${number}`, '--jq', '.head.sha'], directory);
+      const fields = '[.base.repo.full_name, .head.repo.full_name, .head.sha] | map(. // "") | join(" ")';
+      const pull = run('gh', ['api', `repos/${repo}/pulls/${number}`, '--jq', fields], directory);
+      const [base = '', from = '', head = ''] = pull.split(' ');
+      const stranger = outsider(base, from);
+      if (stranger) return `Pull request ${number} ${stranger}.`;
       const query = `repos/${repo}/commits/${head}/check-runs?per_page=100`;
       const runs = JSON.parse(run('gh', ['api', query, '--jq', '.check_runs'], directory)) as CheckRun[];
       const problem = unfinished(runs);

@@ -1,6 +1,6 @@
 import { spawnSync } from 'node:child_process';
 import { describe, expect, test } from 'vitest';
-import { type Lookup, refuse, unfinished } from '../guard.ts';
+import { type Lookup, outsider, refuse, unfinished } from '../guard.ts';
 
 const on = (branch: string, problem: string | null = null) => {
   const asked: unknown[] = [];
@@ -99,6 +99,20 @@ describe('merge', () => {
     expect(unfinished([check('completed', 'failure')])).toBe('browser: failure');
     expect(unfinished([check('completed', 'cancelled')])).toBe('browser: cancelled');
     expect(unfinished([check('completed', 'success')])).toBeNull();
+  });
+});
+
+describe('a pull request', () => {
+  test('from this repository may be merged', () => {
+    expect(outsider('a/b', 'a/b')).toBeNull();
+  });
+
+  test.each([
+    ['a/b', 'stranger/b'],
+    ['a/b', ''],
+    ['', ''],
+  ])('to %j from %j is left to the owner', (base, head) => {
+    expect(outsider(base, head)).toMatch(/only the owner/);
   });
 });
 
