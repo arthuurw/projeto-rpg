@@ -5,7 +5,7 @@ import * as THREE from 'three';
 import { beforeAll, describe, expect, it } from 'vitest';
 import { fillHoles } from '../src/render/layers.ts';
 import { FURNITURE, MATTER_SIZE, MATTERS } from '../src/render/matter.ts';
-import { isSolid, placement } from '../src/render/scenery.ts';
+import { isSolid, nearSide, placement } from '../src/render/scenery.ts';
 import { crystalGeometry } from '../src/render/workplaces.ts';
 
 const asset = (path: string) => new URL(`../src/assets/${path}`, import.meta.url);
@@ -174,6 +174,37 @@ describe('a click on a tree', () => {
   it('never goes through what has no holes', () => {
     expect(isSolid({ face, uv: hole }, made(MATTERS.indexOf('bark')), pictures)).toBe(true);
     expect(isSolid({ face: null, uv: hole }, made(leaves), pictures)).toBe(true);
+  });
+});
+
+describe('a click on what one sees through', () => {
+  const well = { x: 45, y: 42, size: [2, 2] as [number, number] };
+  const tileOf = ({ x, z }: THREE.Vector3) => [Math.round(x), Math.round(z)];
+  const from = (x: number, y: number, z: number, met: THREE.Vector3) =>
+    tileOf(
+      nearSide(
+        new THREE.Ray(
+          new THREE.Vector3(x, y, z),
+          met
+            .clone()
+            .sub(new THREE.Vector3(x, y, z))
+            .normalize(),
+        ),
+        well,
+        2.4,
+        met,
+      ),
+    );
+
+  it('counts for the side one looks from, even when it lands on the far end', () => {
+    const farEnd = new THREE.Vector3(45.2, 0.5, 42.2);
+    expect(from(47, 12, 54, farEnd)).toEqual([45, 43]);
+    expect(from(45, 12, 30, farEnd)).toEqual([45, 42]);
+    expect(from(57, 12, 42, farEnd)).toEqual([46, 42]);
+  });
+
+  it('stays where it landed when nothing of the well is behind that', () => {
+    expect(from(30, 3, 44.1, new THREE.Vector3(45, 2, 44.1))).toEqual([45, 44]);
   });
 });
 

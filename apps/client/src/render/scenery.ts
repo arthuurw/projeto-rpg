@@ -6,6 +6,9 @@ import picturesUrl from '../assets/textures/scenery.webp?url';
 import { loadLayers } from './layers.ts';
 import { CUT_OUT, type Furniture, MATTER_SIZE, MATTERS } from './matter.ts';
 
+/** Small enough to look through from any side: one sees the far end between the rim and the roof. */
+const OPEN: ReadonlySet<string> = new Set(['well']);
+
 /** How solid a point of a leaf has to be to be drawn. */
 const SOLID = 0.4;
 
@@ -36,12 +39,20 @@ export async function loadScenery(
   for (const [model, objects] of byModel) {
     const geometry = shapeOf(model);
     const mesh = new THREE.InstancedMesh(geometry, material, objects.length);
+    geometry.computeBoundingBox();
+    const height = geometry.boundingBox?.max.y ?? 0;
     mesh.customDepthMaterial = shade;
     mesh.raycast = (ray, hits) => {
       const all: THREE.Intersection[] = [];
       THREE.InstancedMesh.prototype.raycast.call(mesh, ray, all);
       // What is seen through a hole between the leaves is what gets the click.
-      for (const hit of all) if (isSolid(hit, geometry, pictures)) hits.push(hit);
+      for (const hit of all) {
+        const object = objects[hit.instanceId ?? -1];
+        if (!object || !isSolid(hit, geometry, pictures)) continue;
+        const ground = heightAt(object.x, object.y);
+        const top = ground + height * object.scale;
+        hits.push(OPEN.has(model) ? { ...hit, point: nearSide(ray.ray, object, top, hit.point) } : hit);
+      }
     };
     objects.forEach((object, index) => {
       mesh.setMatrixAt(index, placement(object, heightAt));
@@ -75,6 +86,24 @@ export function isSolid(
   const at = (value: number) => Math.floor(THREE.MathUtils.euclideanModulo(value, 1) * width);
   const alpha = data?.[((layer * width + at(uv.y)) * width + at(uv.x)) * 4 + 3] ?? 255;
   return alpha / 255 >= SOLID;
+}
+
+/**
+ * The side of a building that is towards whoever looks, up to its `top`: a click that lands on the far end
+ * of a well would send people around it.
+ */
+export function nearSide(
+  ray: THREE.Ray,
+  { x, y, size }: Pick<MapObject, 'x' | 'y' | 'size'>,
+  top: number,
+  met: THREE.Vector3,
+): THREE.Vector3 {
+  const area = new THREE.Box3(
+    new THREE.Vector3(x - 0.49, Number.NEGATIVE_INFINITY, y - 0.49),
+    new THREE.Vector3(x + size[0] - 0.51, top, y + size[1] - 0.51),
+  );
+  // Whoever clicks on the eaves is already on this side.
+  return ray.intersectBox(area, new THREE.Vector3()) ?? met;
 }
 
 /** Reads the colour of each point from the picture of what that corner of the mesh is made of. */
