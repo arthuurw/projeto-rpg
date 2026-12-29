@@ -3,7 +3,9 @@ import { type Appearance, isAppearance, SKILLS, type Skill } from '@rpg/content'
 import {
   type Experience,
   type LedgerLine,
+  type MarketOp,
   nameKey,
+  type Offer,
   type OwnedStack,
   type Snapshot,
   STARTER_KIT,
@@ -12,6 +14,7 @@ import {
 import pg from 'pg';
 import { characterIdOf, playerIdOf } from '../ids.ts';
 import { type GraveWrite, writeGrave } from './graves.ts';
+import { affectedBy, applyMarket, type OffersByCharacter, offersOf } from './market.ts';
 import { type Job, Refused } from './writer.ts';
 
 export interface LoadedCharacter extends Omit<Snapshot, 'x' | 'y'> {
@@ -22,6 +25,8 @@ export interface LoadedCharacter extends Omit<Snapshot, 'x' | 'y'> {
   /** What was chosen on creating it; `null` for whoever never chose. */
   appearance: Appearance | null;
   version: number;
+  /** Offers in the market that still hold or owe something. */
+  offers: Offer[];
 }
 
 export type CreateResult = 'created' | 'name_taken' | 'has_character';
@@ -54,6 +59,8 @@ export interface WriteRequest {
   grave: GraveWrite | null;
   /** Stretch of play that ends with this. */
   ended: string | null;
+  /** What the change does to the market, and who to tell what the offers became, once it is written. */
+  market?: { op: MarketOp; tell(offers: OffersByCharacter): void };
 }
 
 /** Refusal: somebody else wrote one of the characters, which the server lock is there to prevent. */
@@ -152,6 +159,7 @@ export function loadCharacter(accountId: string): Job<LoadedCharacter | null> {
         // Another version may have written options this one does not know; they stay in the database.
         appearance: isAppearance(row.appearance) ? row.appearance : null,
         version: Number(row.version),
+        offers: await offersOf(client, row.id),
       };
     },
   };
@@ -162,7 +170,9 @@ export function loadCharacter(accountId: string): Job<LoadedCharacter | null> {
  * explain them. `state` is looked at when the job's turn comes, and advances when it is written.
  */
 export function writeCharacters(request: WriteRequest, { versions, recorded }: WrittenState): Job<true> {
-  const { characters, change, grave, ended } = request;
+  const { characters, change, grave, ended, market } = request;
+  /** The offers as they are once this is written. */
+  let offers: OffersByCharacter | null = null;
   /** Version each character had when this started, so that a lost answer can be told from a lost write. */
   let before: number[] = [];
   return {
@@ -193,6 +203,11 @@ export function writeCharacters(request: WriteRequest, { versions, recorded }: W
       }
       if (grave) await writeGrave(client, grave);
       if (change) await insertLedger(client, change.id, change.ledger);
+      const asker = characters[0]?.characterId;
+      if (market && change && asker) {
+        await applyMarket(client, asker, market.op, (lines) => insertLedger(client, change.id, lines));
+        offers = await affectedBy(client, asker, market.op);
+      }
       if (ended) {
         await client.query('UPDATE play_session SET ended_at = now() WHERE id = $1 AND ended_at IS NULL', [
           ended,
@@ -219,13 +234,16 @@ export function writeCharacters(request: WriteRequest, { versions, recorded }: W
         'SELECT version FROM character WHERE id = $1',
         [first.characterId],
       );
-      return Number(rows[0]?.version) === (before[0] ?? 0) + 1 ? true : undefined;
+      if (Number(rows[0]?.version) !== (before[0] ?? 0) + 1) return undefined;
+      if (market) offers = await affectedBy(client, first.characterId, market.op);
+      return true;
     },
     written() {
       characters.forEach(({ characterId, ledger }, index) => {
         versions.set(characterId, (before[index] ?? 0) + 1);
         for (const line of ledger) recorded.add(line);
       });
+      if (offers) market?.tell(offers);
     },
   };
 }
@@ -323,7 +341,7 @@ async function insertLedger(client: pg.ClientBase, changeId: string, lines: read
 }
 
 export interface AuditDifference {
-  owner: 'character' | 'grave';
+  owner: 'character' | 'grave' | 'offer';
   ownerId: string;
   item: string;
   /** What the owner has. */
@@ -347,12 +365,19 @@ export async function audit(client: Pick<pg.ClientBase, 'query'>): Promise<Audit
       FROM item_stack GROUP BY 2, 3
       UNION ALL
       SELECT 'grave', grave_id::text, item, sum(quantity) FROM grave_item GROUP BY 2, 3
+      UNION ALL
+      -- A sale holds what is still to be sold, and a purchase the coins to pay for what is still to come.
+      SELECT 'offer', id::text, item, items + CASE side WHEN 'sell' THEN remaining ELSE 0 END
+      FROM market_offer WHERE items + CASE side WHEN 'sell' THEN remaining ELSE 0 END > 0
+      UNION ALL
+      SELECT 'offer', id::text, 'coin', coins + CASE side WHEN 'buy' THEN remaining * price ELSE 0 END
+      FROM market_offer WHERE coins + CASE side WHEN 'buy' THEN remaining * price ELSE 0 END > 0
     ), moved AS (
       SELECT to_kind AS kind, to_id AS id, item, quantity FROM value_ledger
-      WHERE to_kind IN ('character', 'grave')
+      WHERE to_kind IN ('character', 'grave', 'offer')
       UNION ALL
       SELECT from_kind, from_id, item, -quantity FROM value_ledger
-      WHERE from_kind IN ('character', 'grave')
+      WHERE from_kind IN ('character', 'grave', 'offer')
     ), recorded AS (
       SELECT kind, id, item, sum(quantity) AS quantity FROM moved GROUP BY 1, 2, 3
     )

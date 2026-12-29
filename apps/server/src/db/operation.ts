@@ -30,7 +30,7 @@ export function returns(which: string, timeZone: '$1' | '$2'): string {
 
 type Queryable = Pick<Database, 'query'>;
 
-export const SWITCHES = ['entrance', 'trades'] as const;
+export const SWITCHES = ['entrance', 'trades', 'market'] as const;
 export type SwitchName = (typeof SWITCHES)[number];
 
 /** What whoever runs the server has asked of it. */

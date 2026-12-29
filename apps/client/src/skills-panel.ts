@@ -71,7 +71,10 @@ export function explain(
   text: Text,
   contentText: ContentText,
 ): string {
-  const refusal = text(`refused.${reason}` as TextKey);
+  const isMarket = order?.action === 'create_offer' || order?.action === 'browse';
+  // Turned off for trades and for the market are not the same news.
+  const key = reason === 'switched_off' && isMarket ? 'market_off' : reason;
+  const refusal = text(`refused.${key}` as TextKey);
   const needs = order && requirementOf(order, inventory);
   if (reason === 'level_too_low' && needs?.skill) {
     return `${refusal} ${contentText(`skill.${needs.skill}`)} ${needs.level}.`;

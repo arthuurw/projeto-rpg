@@ -119,6 +119,12 @@ export async function deleteAccount(
        WHERE c.id = character_id AND c.account_id = $1 AND ended_at IS NOT NULL
      ), unopined AS (
        DELETE FROM feedback WHERE account_id = $1
+     ), withdrawn AS (
+       -- Nobody is left to trade with; what was left of the offers waits in their boxes.
+       UPDATE market_offer o SET remaining = 0,
+         items = items + CASE side WHEN 'sell' THEN remaining ELSE 0 END,
+         coins = coins + CASE side WHEN 'buy' THEN remaining * price ELSE 0 END
+       FROM character c WHERE c.id = o.character_id AND c.account_id = $1 AND remaining > 0
      ), unsaid AS (
        DELETE FROM chat_message USING character c WHERE c.id = character_id AND c.account_id = $1
      )

@@ -3,7 +3,11 @@ import { expect, it } from 'vitest';
 import {
   type Action,
   type Change,
+  isLive,
   type LedgerLine,
+  type MarketOp,
+  matchOffers,
+  type Offer,
   outcome,
   type Player,
   type Snapshot,
@@ -39,7 +43,44 @@ class Records {
     this.ledger.push(...player.ledger.splice(0), ...lines);
   }
 
-  writeChange({ players, grave, ledger }: Change): void {
+  /** What the database does to the offers, without the database. */
+  readonly offers = new Map<string, { owner: string; offer: Offer }>();
+
+  writeMarket(owner: string, op: MarketOp): void {
+    if (op.kind === 'create') {
+      const others = [...this.offers.values()].filter((other) => other.owner !== owner);
+      const { offer, executions } = matchOffers(
+        op.offer,
+        others.map((other) => other.offer),
+      );
+      this.offers.set(offer.id, { owner, offer });
+      for (const { resting, ledger } of executions) {
+        (this.offers.get(resting.id) as { offer: Offer }).offer = resting;
+        this.ledger.push(...ledger);
+      }
+      return;
+    }
+    const held = (this.offers.get(op.offer) as { offer: Offer }).offer;
+    if (op.kind === 'collect') {
+      // The server refuses the whole write otherwise.
+      expect(held.items >= op.items && held.coins >= op.coins).toBe(true);
+      held.items -= op.items;
+      held.coins -= op.coins;
+      return;
+    }
+    if (held.side === 'sell') held.items += held.remaining;
+    else held.coins += held.remaining * held.price;
+    held.remaining = 0;
+  }
+
+  offersOf(player: string): Offer[] {
+    return [...this.offers.values()]
+      .filter(({ owner, offer }) => owner === player && isLive(offer))
+      .map(({ offer }) => ({ ...offer }));
+  }
+
+  writeChange({ players, grave, ledger, market }: Change): void {
+    if (market) this.writeMarket((players[0] as Player).id, market);
     for (const player of players) this.write(player);
     if (grave)
       this.graves.set(
@@ -53,6 +94,14 @@ class Records {
   check(): void {
     for (const [id, { stacks }] of this.characters) this.checkOwner('character', id, stacks);
     for (const [id, stacks] of this.graves) this.checkOwner('grave', id, stacks);
+    for (const [id, { offer }] of this.offers) {
+      const { side, item, price, remaining, items: waiting, coins } = offer;
+      const held: Stack[] = [
+        { item, quantity: waiting + (side === 'sell' ? remaining : 0) },
+        { item: COIN, quantity: coins + (side === 'buy' ? remaining * price : 0) },
+      ].filter(({ quantity }) => quantity !== 0);
+      this.checkOwner('offer', id, held);
+    }
     const origins = this.ledger.flatMap(({ reason, origin }) => (reason === 'pick_up' ? [origin] : []));
     expect(new Set(origins).size).toBe(origins.length);
   }
@@ -66,7 +115,7 @@ class Records {
       if (from === kind && fromId === id) count(balance, item, -quantity);
     }
     const left = Object.fromEntries(Object.entries(balance).filter(([, quantity]) => quantity !== 0));
-    expect(left).toEqual(held);
+    expect(left, `${kind} ${id}`).toEqual(held);
   }
 }
 
@@ -77,7 +126,7 @@ it.each(Array.from({ length: 40 }, (_, seed) => seed))(
     const random = randomFrom(seed);
     const pick = <T>(list: readonly T[]): T => list[Math.floor(random() * list.length)] as T;
     const below = (limit: number) => Math.floor(random() * limit);
-    const { map } = sketch('SBQ...', '.G.M..', '......', 'F..O..', '......', 's..W.d');
+    const { map } = sketch('SBQK..', '.G.M..', '......', 'F..O..', '......', 's..W.d');
     const arena = new Arena(map);
     arena.random = random;
     const records = new Records();
@@ -115,6 +164,8 @@ it.each(Array.from({ length: 40 }, (_, seed) => seed))(
     const orderOf = (player: Player): Action => {
       const { exchange, asked } = player;
       if (asked && random() < 0.7) return { action: 'trade', target: asked.by };
+      // Whoever is at the counter of the market mostly stays to use it; offers would hardly ever cross.
+      if (!exchange && player.window === 'market' && random() < 0.6) return atMarket();
       if (!exchange || random() < 0.05) return order();
       if (exchange.stage === 'offer' && random() < 0.5) {
         const item = pick(['coin', 'bread', 'copper_ore', 'deck_knife', 'plank_shield', 'hammer']);
@@ -122,6 +173,22 @@ it.each(Array.from({ length: 40 }, (_, seed) => seed))(
       }
       if (random() < 0.1) return { action: 'reopen_trade' };
       return { action: 'confirm', revision: exchange.revision };
+    };
+
+    const atMarket = (): Action => {
+      const offer = () => pick([...records.offers.keys(), 'none']);
+      return pick<() => Action>([
+        () => ({
+          action: 'create_offer',
+          side: pick(['buy', 'sell'] as const),
+          item: pick(['bread', 'bread', 'deck_knife']),
+          quantity: pick([1, 2, 5]),
+          price: pick([3, 60, 60, 120]),
+        }),
+        () => ({ action: 'collect', offer: offer() }),
+        () => ({ action: 'collect', offer: offer() }),
+        () => ({ action: 'cancel_offer', offer: offer() }),
+      ])();
     };
 
     const order = (): Action => {
@@ -148,8 +215,11 @@ it.each(Array.from({ length: 40 }, (_, seed) => seed))(
         () => ({ action: 'attack', target: pick([...arena.world.monsters.keys()]) }),
         () => ({ action: 'eat', slot: below(8) }),
         () => ({ action: 'use', target: 'quiteria' }),
+        () => ({ action: 'use', target: 'market' }),
         () => ({ action: 'quest', quest: 'last_lamp' }),
         () => ({ action: 'quest', quest: 'last_lamp' }),
+        () => ({ action: 'use', target: 'forge' }),
+        () => ({ action: 'produce', recipe: 'copper_bar', quantity: pick([1, 5]) }),
         () => ({ action: 'trade', target: pick(['ana', 'bia', 'cid']) }),
         () => ({ action: 'open_grave', target: pick([...arena.world.graves.keys(), 'none']) }),
         () => ({ action: 'open_grave', target: pick([...arena.world.graves.keys(), 'none']) }),
@@ -161,7 +231,7 @@ it.each(Array.from({ length: 40 }, (_, seed) => seed))(
       ])();
     };
 
-    for (let tick = 0; tick < 900; tick++) {
+    for (let tick = 0; tick < 1500; tick++) {
       const orders = Object.fromEntries(
         players.filter(() => random() < 0.35).map((player) => [player.id, orderOf(player)]),
       );
@@ -174,6 +244,8 @@ it.each(Array.from({ length: 40 }, (_, seed) => seed))(
       if (random() < 0.5) {
         for (const change of arena.pending.splice(0)) arena.settleOne(change, Reflect.get(change, 'written'));
       }
+      // Heard from the database, sooner or later.
+      for (const player of players) player.offers = records.offersOf(player.id);
       for (const player of players) if (!player.change && random() < 0.05) records.write(player);
       // Few would last long enough to run out by themselves.
       for (const grave of arena.world.graves.values()) if (random() < 0.01) grave.expiresAt = 0;
@@ -192,18 +264,22 @@ it.each(Array.from({ length: 40 }, (_, seed) => seed))(
 it('went through every way things have of changing hands', () => {
   expect([...seen].sort()).toEqual([
     'buy',
+    'collect',
     'death',
     'drop',
     'eat',
     'gather',
     'grave_expired',
     'loot',
+    'match',
+    'offer',
     'pick_up',
     'produce',
     'quest',
     'reclaim',
     'sell',
     'starter',
+    'tax',
     'trade',
   ]);
 });

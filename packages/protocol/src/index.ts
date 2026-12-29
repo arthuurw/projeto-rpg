@@ -5,7 +5,7 @@ import { z } from 'zod';
 z.config({ jitless: true });
 
 /** Bumped whenever a client built before the change could no longer play. */
-export const PROTOCOL_VERSION = 12;
+export const PROTOCOL_VERSION = 13;
 
 /** Longest thing one can say, in characters. */
 export const MAX_SPEECH_LENGTH = 120;
@@ -76,6 +76,19 @@ const intentSchema = z.discriminatedUnion('action', [
   intent('cancel_trade', {}),
   /** In front of whoever gives it: accepts the quest, or ends the step under way. */
   intent('quest', { quest: id }),
+  /** At the counter of the market: what is offered leaves the backpack and stays there. */
+  intent('create_offer', {
+    side: z.enum(['buy', 'sell']),
+    item: id,
+    quantity: z.int().min(1).max(1_000_000_000),
+    price: z.int().min(1).max(1_000_000_000),
+  }),
+  /** What is left of one of one's own offers goes to its box. */
+  intent('cancel_offer', { offer: id }),
+  /** Takes from the box of an offer what fits in the backpack. */
+  intent('collect', { offer: id }),
+  /** The best prices for an item, on both sides. */
+  intent('browse', { item: id }),
   /** At the forge or the oven whose window is open. */
   intent('produce', { recipe: id, quantity }),
   intent('deposit', { slot: space, quantity }),
@@ -195,6 +208,20 @@ const tradeSchema = z.discriminatedUnion('state', [
   z.object({ state: z.enum(['saving', 'done', 'failed', 'cancelled']) }),
 ]);
 
+const offerSchema = z.object({
+  id,
+  side: z.enum(['buy', 'sell']),
+  item: z.string(),
+  price: count,
+  quantity: count,
+  remaining: count,
+  /** Waiting to be collected. */
+  items: count,
+  coins: count,
+});
+
+const pricesSchema = z.array(z.object({ price: count, quantity: count }));
+
 /** What only the player gets to know; a part that is absent has not changed. */
 const privateSchema = z.object({
   inventory: z.array(heldSchema).optional(),
@@ -203,6 +230,8 @@ const privateSchema = z.object({
   bank: z.array(heldSchema).optional(),
   /** Station whose window is open. */
   window: z.string().nullable().optional(),
+  /** Only while the market's window is open: whether it takes new offers, and one's own. */
+  market: z.object({ open: z.boolean(), offers: z.array(offerSchema) }).optional(),
   /** Experience by skill; a skill that is absent has none. */
   skills: z.record(z.string(), count).optional(),
   health: z.object({ now: count, max: count }).optional(),
@@ -246,6 +275,10 @@ const rejectionReasonSchema = z.enum([
   /** The backpack stays as it is until the trade is over. */
   'trading',
   'offer_changed',
+  /** As many offers in the market as one may have. */
+  'offers_full',
+  /** More coins than an offer may be worth. */
+  'too_much',
   /** In the last look nothing changes; one has to go back first. */
   'offer_closed',
   /** Not a refusal: the other was asked. */
@@ -312,6 +345,8 @@ const serverMessageSchema = z.discriminatedUnion('type', [
     reason: rejectionReasonSchema,
     until: untilSchema.optional(),
   }),
+  /** The answer to `browse`: the best prices, without saying whose. */
+  z.object({ type: z.literal('book'), item: z.string(), buys: pricesSchema, sells: pricesSchema }),
   /** The game is going to stop in this long, in milliseconds; `null` when it no longer is. */
   z.object({ type: z.literal('maintenance'), inMs: count.nullable() }),
   z.object({
@@ -338,6 +373,8 @@ export type Entity = z.infer<typeof entitySchema>;
 export type Look = z.infer<typeof lookSchema>;
 export type Held = z.infer<typeof heldSchema>;
 export type PrivateState = z.infer<typeof privateSchema>;
+export type MarketOffer = z.infer<typeof offerSchema>;
+export type MarketBook = Extract<ServerMessage, { type: 'book' }>;
 export type RejectionReason = z.infer<typeof rejectionReasonSchema>;
 export type ClosingReason = Extract<ServerMessage, { type: 'closing' }>['reason'];
 

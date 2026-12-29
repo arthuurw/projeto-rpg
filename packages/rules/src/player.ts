@@ -2,6 +2,7 @@ import { COIN, EQUIPMENT_SLOTS, items, type Tile } from '@rpg/content';
 import { maxHealth, type Style } from './combat.ts';
 import { add, type Container, createContainer, outcome, type Stack } from './container.ts';
 import type { Exchange, ExchangeEnd } from './exchange.ts';
+import type { Offer } from './market.ts';
 import { copyProgress, type QuestProgress } from './quest.ts';
 import type { Experience } from './skills.ts';
 
@@ -26,7 +27,7 @@ export const STARTER_KIT: readonly OwnedStack[] = [
   { place: 'inventory', position: 4, item: COIN, quantity: 25 },
 ];
 
-export type Owner = 'character' | 'ground' | 'shop' | 'game' | 'grave';
+export type Owner = 'character' | 'ground' | 'shop' | 'game' | 'grave' | 'offer';
 
 /** One line of the record of value created, moved or destroyed (D8). */
 export interface LedgerLine extends Stack {
@@ -44,7 +45,12 @@ export interface LedgerLine extends Stack {
     | 'reclaim'
     | 'grave_expired'
     | 'trade'
-    | 'quest';
+    | 'quest'
+    /** Into the market, out of it, between two offers, and what the market takes. */
+    | 'offer'
+    | 'collect'
+    | 'match'
+    | 'tax';
   from: Owner;
   fromId: string | null;
   to: Owner;
@@ -90,7 +96,8 @@ export type PrivatePart =
   | 'graves'
   | 'trade'
   | 'asked'
-  | 'quests';
+  | 'quests'
+  | 'market';
 
 export interface Player extends Tile {
   readonly id: string;
@@ -133,6 +140,8 @@ export interface Player extends Tile {
   readonly inventory: Container;
   readonly equipment: Container;
   readonly bank: Container;
+  /** Offers of theirs in the market that still hold or owe something, as last heard from the database. */
+  offers: readonly Offer[];
   /** Things this version does not know, kept as they are until one that does (D5). */
   readonly shelved: OwnedStack[];
   /** Station whose window is open. */
@@ -177,6 +186,7 @@ export function createPlayer(
     goal: null,
     activity: null,
     readyAt: 0,
+    offers: [],
     shelved: [],
     xp: { ...xp },
     health: Math.min(maxHealth(xp), health ?? Number.POSITIVE_INFINITY),

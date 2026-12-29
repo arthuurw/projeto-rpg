@@ -28,6 +28,7 @@ import {
   type LedgerLine,
   type Monster,
   maxHealth,
+  type Offer,
   offered,
   outcome as outcomeOf,
   type Player,
@@ -41,6 +42,7 @@ import {
 } from '@rpg/rules';
 import type { CharacterWrite } from './db/characters.ts';
 import type { GraveWrite, LoadedGrave } from './db/graves.ts';
+import type { OffersByCharacter } from './db/market.ts';
 import type { Tally } from './db/operation.ts';
 import { characterIdOf, playerIdOf } from './ids.ts';
 import type { Recorder, WriteOutcome } from './keeper.ts';
@@ -72,6 +74,8 @@ export interface Arrival extends Omit<Snapshot, 'x' | 'y'> {
   position: { x: number; y: number } | null;
   /** What they chose to look like; `null` for whoever never did. */
   appearance: Appearance | null;
+  /** Offers in the market that still hold or owe something. */
+  offers?: readonly Offer[];
   /** What happened to those things and is not known to be written down yet. */
   ledger?: readonly LedgerLine[];
   /** Id of the stretch of play that starts now. */
@@ -137,6 +141,8 @@ export interface GameOptions {
   recorder: Recorder;
   /** Whether trading is turned off for now. */
   tradesOff?: () => boolean;
+  /** Whether the market takes no new offers for now. */
+  marketOff?: () => boolean;
   /** Whether nobody can come into the world for now. */
   entranceClosed?: () => boolean;
   /** What was left behind before the server started. */
@@ -164,6 +170,7 @@ export function createGame({
   random,
   recorder,
   tradesOff = () => false,
+  marketOff = () => false,
   entranceClosed = () => false,
   graves = [],
 }: GameOptions): Game {
@@ -182,6 +189,8 @@ export function createGame({
   const settlements: Settlement[] = [];
   const lingeringTicks = Math.floor(MOST_LINGERING_MS / tickMs);
   const saveEveryTicks = Math.floor(SAVE_EVERY_MS / tickMs);
+  /** Offers as the database has them now, to be heard on the next tick. */
+  const offerNews: OffersByCharacter[] = [];
   /** Since the last tick. */
   let speeches: Array<{ speaker: Player; text: string }> = [];
   /** Deaths by monster, and ticks at each skill. */
@@ -243,15 +252,69 @@ export function createGame({
     for (const session of involved) session.savedTick = currentTick;
     const { id, ledger } = change;
     const grave = change.grave && writeOfGrave(change.grave);
-    void recorder.write({ characters, change: { id, ledger }, grave, ended: null }).then((outcome) => {
+    const market = change.market && {
+      op: change.market,
+      tell: (offers: OffersByCharacter) => void offerNews.push(offers),
+    };
+    const request = { characters, change: { id, ledger }, grave, ended: null, ...(market && { market }) };
+    void recorder.write(request).then((outcome) => {
       if (outcome === 'written') {
         involved.forEach(({ player }, index) => {
           forget(player, characters[index] as CharacterWrite);
         });
       }
+      // What was believed about the offers was wrong, or nothing would have refused it.
+      if (market && outcome === 'refused') for (const { characterId } of involved) refreshOffers(characterId);
       settlements.push({ change, outcome });
       if (whenDrained) settleAll();
     });
+  }
+
+  function refreshOffers(characterId: string): void {
+    recorder.offersOf(characterId).then(
+      (offers) => void offerNews.push(new Map([[characterId, offers]])),
+      (error: unknown) => log('warn', 'market.not_read', { character: characterId, message: String(error) }),
+    );
+  }
+
+  /** Whoever is in the world, or on the way out, gets their offers as the database has them. */
+  function hearOffers(): void {
+    for (const news of offerNews.splice(0)) {
+      for (const [characterId, offers] of news) {
+        const departure = leaving.get(characterId);
+        if (departure) departure.memory.offers = offers;
+        const player = sessions.get(characterId)?.player;
+        if (!player) continue;
+        player.offers = offers;
+        player.news.add('market');
+      }
+    }
+  }
+
+  function atMarket({ window }: Player): boolean {
+    return map.stations.some(({ id, kind }) => id === window && kind === 'market');
+  }
+
+  function viewMarket({ offers }: Player): NonNullable<PrivateState['market']> {
+    return {
+      open: !marketOff(),
+      offers: offers.map(({ gross, tax, ...offer }) => offer),
+    };
+  }
+
+  /** Prices are looked up outside the tick, and told when they come. */
+  function browse(session: Session, item: string, seq: number): void {
+    const { client, player } = session;
+    if (!client) return;
+    const refusal = !atMarket(player) ? 'not_there' : marketOff() ? 'switched_off' : null;
+    if (refusal) {
+      client.send({ type: 'rejected', seq, reason: refusal });
+      return;
+    }
+    recorder.book(item).then(
+      (book) => session.client?.send({ type: 'book', item, ...book }),
+      (error: unknown) => log('warn', 'market.not_read', { message: String(error) }),
+    );
   }
 
   function settleAll(): void {
@@ -309,6 +372,7 @@ export function createGame({
       name: player.name,
       position: { x, y },
       appearance,
+      offers: player.offers,
       ledger: player.ledger,
     };
     const departure = { memory, playSession, refusals: 0, retryTick: Number.POSITIVE_INFINITY };
@@ -453,6 +517,7 @@ export function createGame({
         quests: viewQuests(player),
         ...(player.fellAway && { fell: player.fellAway }),
         ...(isAtBank(player) && { bank: view(player.bank) }),
+        ...(atMarket(player) && { market: viewMarket(player) }),
       },
     });
     player.fellAway = null;
@@ -471,6 +536,8 @@ export function createGame({
       ...(player.news.has('equipment') && { equipment: view(equipment) }),
       ...(player.news.has('bank') && isAtBank(player) && { bank: view(bank) }),
       ...(player.news.has('window') && { window }),
+      ...((player.news.has('market') || player.news.has('window')) &&
+        atMarket(player) && { market: viewMarket(player) }),
       ...(player.news.has('skills') && { skills: { ...player.xp } }),
       ...(player.news.has('activity') && { activity: viewActivity(player) }),
       ...(player.news.has('health') && { health: viewHealth(player) }),
@@ -561,7 +628,7 @@ export function createGame({
     takeOver,
 
     join(client, arrival, tab) {
-      const { characterId, name, position, appearance, ledger = [], playSession } = arrival;
+      const { characterId, name, position, appearance, offers = [], ledger = [], playSession } = arrival;
       const present = takeOver(client, characterId, tab);
       if (present) return present;
       const { stacks, xp, health, style, quests, fellAway } = arrival;
@@ -588,6 +655,7 @@ export function createGame({
         look: '',
       };
       appearances.set(session.player.id, appearance);
+      session.player.offers = offers;
       session.look = JSON.stringify(seenAs(session.player));
       session.player.ledger.push(...ledger);
       sessions.set(characterId, session);
@@ -599,13 +667,17 @@ export function createGame({
 
     tick(tick) {
       currentTick = tick;
+      hearOffers();
       settleAll();
       const actions = new Map<string, Action & { seq: number }>();
       for (const { player, intent, client } of sessions.values()) {
         if (!intent) continue;
-        if (tradesOff() && TRADING.has(intent.action)) {
+        if (
+          (tradesOff() && TRADING.has(intent.action)) ||
+          (marketOff() && intent.action === 'create_offer')
+        ) {
           client?.send({ type: 'rejected', seq: intent.seq, reason: 'switched_off' });
-        } else actions.set(player.id, intent);
+        } else if (intent.action !== 'browse') actions.set(player.id, intent);
       }
       const { moves, rejections, changes, postponed, hits } = runTick(world, {
         actions,
@@ -615,6 +687,12 @@ export function createGame({
         holdGraves: entranceClosed(),
       });
       for (const change of changes) write(change);
+      for (const session of sessions.values()) {
+        const { intent, player } = session;
+        if (intent?.action === 'browse') browse(session, intent.item, intent.seq);
+        // Read again on the way in, in case something crossed while nobody was listening.
+        if (player.news.has('window') && atMarket(player)) refreshOffers(session.characterId);
+      }
       count({ hits });
       writeExtensions();
       for (const rejection of rejections) reject(rejection);

@@ -1,4 +1,5 @@
 import type { Appearance } from '@rpg/content';
+import type { Offer } from '@rpg/rules';
 import {
   type CreateResult,
   createCharacter,
@@ -18,6 +19,7 @@ import {
   markStopped,
   resumeGraves,
 } from './db/graves.ts';
+import { type Book, offersOf, readBook } from './db/market.ts';
 import { Refused, type Writer } from './db/writer.ts';
 import { log } from './log.ts';
 
@@ -30,6 +32,9 @@ const MAX_WAIT_MS = 60_000;
  */
 export type WriteOutcome = 'written' | 'refused' | 'stale';
 
+/** What the market says no to in the course of play. */
+const MARKET_REFUSALS: ReadonlySet<string> = new Set(['nothing_left', 'offers_full']);
+
 /** Where the game has everything written down. */
 export interface Recorder {
   startPlaying(playSession: string, characterId: string): void;
@@ -37,6 +42,10 @@ export interface Recorder {
   extendGraves(graves: ReadonlyArray<Pick<GraveWrite, 'id' | 'lastsMs'>>): void;
   /** Settles only when the fate of the write is known, however long that takes. */
   write(request: WriteRequest): Promise<WriteOutcome>;
+  /** The offers of a character as they are in the database, after every write asked for before. */
+  offersOf(characterId: string): Promise<Offer[]>;
+  /** The best prices for an item. */
+  book(item: string): Promise<Book>;
   /** Whether what changes hands now can expect to be written down soon. */
   readonly keepsUp: boolean;
 }
@@ -108,6 +117,14 @@ export class Keeper implements Recorder {
     });
   }
 
+  offersOf(characterId: string): Promise<Offer[]> {
+    return this.writer.enqueue({ run: (client) => offersOf(client, characterId) });
+  }
+
+  book(item: string): Promise<Book> {
+    return this.writer.enqueue(readBook(item));
+  }
+
   startPlaying(playSession: string, characterId: string): void {
     this.writer.enqueue(startPlaying(playSession, characterId, this.version)).catch((error: unknown) => {
       log('error', 'play_session.not_started', { character: characterId, message: String(error) });
@@ -120,6 +137,11 @@ export class Keeper implements Recorder {
       return 'written';
     } catch (error) {
       const characters = request.characters.map(({ characterId }) => characterId).join(', ');
+      // An offer that crossed just before being cancelled is the market at work, and no fault to raise.
+      if (error instanceof Refused && MARKET_REFUSALS.has(error.reason)) {
+        log('info', 'market.refused', { characters, reason: error.reason });
+        return 'refused';
+      }
       this.failures += 1;
       log('error', 'write.refused', { characters, message: String(error) });
       return error instanceof Refused && error.reason === STALE ? 'stale' : 'refused';
