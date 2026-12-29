@@ -123,3 +123,29 @@ test('the game goes on without sounds, and asks for them again', async ({ page }
   }).toPass({ timeout: 60_000 });
   expect(errors).toEqual([]);
 });
+
+test('what happens to the player is heard: somebody speaking, and dying', async ({ page, browser }) => {
+  await enterAsNewcomer(page, game.url);
+  await comeBack(page);
+  await step(page);
+  await expect.poll(async () => (await heard(page)).state).toBe('running');
+
+  const context = await browser.newContext({ locale: 'pt-BR' });
+  const other = await context.newPage();
+  await enterAsNewcomer(other, game.url);
+  await expect(async () => {
+    await other.locator('#world').press('Enter');
+    await other.keyboard.type('oi');
+    await other.keyboard.press('Enter');
+    await expect.poll(async () => (await heard(page)).played.said ?? 0, { timeout: 3000 }).toBeGreaterThan(0);
+  }).toPass({ timeout: 60_000 });
+  await context.close();
+
+  // As the server tells a page that its player fell.
+  await page.evaluate(() => {
+    const { state } = Reflect.get(window, 'rpg');
+    const you = { health: { now: 0, max: state.health.max } };
+    state.apply({ type: 'tick', tick: state.tick, enter: [], move: [], leave: [], you });
+  });
+  await expect.poll(async () => (await heard(page)).played.death ?? 0).toBe(1);
+});

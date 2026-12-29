@@ -18,7 +18,12 @@ export type Sound =
   | 'coins'
   | 'item'
   | 'click'
-  | 'level';
+  | 'level'
+  | 'hurt'
+  | 'death'
+  | 'quest'
+  | 'asked'
+  | 'said';
 
 /** Something to be heard, as loud as `volume` says, from 0 to 1. */
 export interface Cue {
@@ -28,6 +33,8 @@ export interface Cue {
   distance: number;
   /** How fast it is played; slower is also lower. */
   rate: number;
+  /** Seconds to wait before it starts. */
+  after?: number;
 }
 
 /** Tiles from which nothing is heard; people farther than this are out of sight as well. */
@@ -62,12 +69,22 @@ export const WORK: Record<string, { sound: Sound; every: number; volume: number 
 };
 
 /** What happens to the player is heard as it is, wherever they are. */
-const OWN: Partial<Record<Noise['kind'], { sound: Sound; volume: number }>> = {
+const OWN: Partial<Record<Noise['kind'], { sound: Sound; volume: number; after?: number }>> = {
   gathered: { sound: 'gathered', volume: 0.7 },
   level: { sound: 'level', volume: 0.9 },
   coins: { sound: 'coins', volume: 0.6 },
   item: { sound: 'item', volume: 0.5 },
+  // A moment after the blow that did it.
+  death: { sound: 'death', volume: 0.9, after: 0.25 },
+  quest: { sound: 'quest', volume: 0.8 },
+  asked: { sound: 'asked', volume: 0.7 },
+  said: { sound: 'said', volume: 0.35 },
 };
+
+/** Seconds between two signals that others ring: of messages, of requests, and of one person's requests (D17). */
+const SAID_EVERY = 5;
+const ASKED_EVERY = 5;
+const SAME_ASKS_EVERY = 30;
 
 export function volumeAt(distance: number): number {
   const share = 1 - (distance - CLOSE) / (EARSHOT - CLOSE);
@@ -82,6 +99,11 @@ export class Ears {
   private readonly strokes = new Map<string, { doing: string; left: number }>();
   /** Who is still walking what they walked while nobody was listening. */
   private readonly late = new Set<string>();
+  /** Seconds listened and not, and when what others ring was last heard. */
+  private clock = 0;
+  private said = Number.NEGATIVE_INFINITY;
+  private asked = Number.NEGATIVE_INFINITY;
+  private readonly askedBy = new Map<string, number>();
 
   constructor(map: WorldMap) {
     this.map = map;
@@ -94,6 +116,7 @@ export class Ears {
   }
 
   listen(state: WorldState, elapsed: number): Cue[] {
+    this.clock += elapsed;
     const noises = state.noises.splice(0);
     const { self } = state;
     if (!self) return [];
@@ -110,10 +133,12 @@ export class Ears {
         const at = struck?.id === self.id ? self.motion : (struck?.motion ?? striker?.motion);
         if (!at) continue;
         if (damage === 0) hear('miss', at, 0.5);
+        else if (struck?.id === self.id) hear('hurt', at, 0.9);
         else hear(striker?.look.weapon ? 'cut' : 'punch', at, 0.9);
         if (health === 0 && struck?.monster) hear('fall', at, 0.8);
         continue;
       }
+      if (!this.allows(noise)) continue;
       const own = OWN[noise.kind];
       if (own) cues.push({ ...own, distance: 0, rate: 1 });
     }
@@ -126,6 +151,20 @@ export class Ears {
     for (const known of [this.walks, this.strokes, this.late])
       for (const id of known.keys()) if (!state.entities.has(id)) known.delete(id);
     return cues;
+  }
+
+  /** Whether a signal that others can ring is due again; the clock is real time, however slow the page. */
+  private allows(noise: Noise): boolean {
+    if (noise.kind === 'said') {
+      if (this.clock - this.said < SAID_EVERY) return false;
+      this.said = this.clock;
+    } else if (noise.kind === 'asked') {
+      const same = this.askedBy.get(noise.by) ?? Number.NEGATIVE_INFINITY;
+      if (this.clock - this.asked < ASKED_EVERY || this.clock - same < SAME_ASKS_EVERY) return false;
+      this.asked = this.clock;
+      this.askedBy.set(noise.by, this.clock);
+    }
+    return true;
   }
 
   private stepOf({ id, motion }: EntityState): { sound: Sound; rate: number } | null {
