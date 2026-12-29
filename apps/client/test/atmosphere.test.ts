@@ -47,4 +47,15 @@ describe('late afternoon', () => {
     expect(renderer.shadowMap).toMatchObject({ enabled: true, autoUpdate: false, needsUpdate: true });
     expect(renderer.render).not.toHaveBeenCalled();
   });
+
+  it('looks at four fixed places of the shadow for each point, however the library looks at it', () => {
+    const renderer = { shadowMap: {} };
+    prepare(renderer as unknown as THREE.WebGLRenderer);
+    // A new version of the library may write its shader another way, and nothing would say so on screen.
+    const chunk = THREE.ShaderChunk.shadowmap_pars_fragment;
+    const start = chunk.indexOf('float getShadow( sampler2DShadow');
+    const soft = chunk.slice(start, chunk.indexOf('return mix(', start));
+    expect(soft.match(/texture\( shadowMap,/g)).toHaveLength(4);
+    expect(soft).not.toContain('vogelDiskSample');
+  });
 });

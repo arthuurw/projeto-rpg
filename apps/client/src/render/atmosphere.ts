@@ -29,7 +29,7 @@ export function createAtmosphere(size: number): Atmosphere {
   sun.castShadow = true;
   sun.shadow.mapSize.set(SHADOW_PIXELS, SHADOW_PIXELS);
   sun.shadow.bias = -0.0008;
-  sun.shadow.normalBias = 0.05;
+  sun.shadow.normalBias = 0.12;
   Object.assign(sun.shadow.camera, {
     left: -reach,
     right: reach,
@@ -49,9 +49,33 @@ export function createAtmosphere(size: number): Atmosphere {
  */
 export function prepare(renderer: THREE.WebGLRenderer): void {
   bringTonesTogether(renderer);
+  cheapenShadows();
   renderer.shadowMap.enabled = true;
   renderer.shadowMap.autoUpdate = false;
   renderer.shadowMap.needsUpdate = true;
+}
+
+/** Where the library compares the point with its shadow: five places around it, turned by chance. */
+const FIVE_LOOKS =
+  /shadow = \(\s*texture\( shadowMap, vec3\( shadowCoord\.xy \+ vogelDiskSample\( 0,[\s\S]*?\) \* 0\.2;/;
+/** The corners of a small square around the point, always the same, so that nothing is left to work out. */
+const FOUR_LOOKS = `vec2 half_ = 0.8 / shadowMapSize;
+vec2 across = vec2( half_.x, -half_.y );
+shadow = 0.25 * (
+	texture( shadowMap, vec3( shadowCoord.xy + half_, shadowCoord.z ) ) +
+	texture( shadowMap, vec3( shadowCoord.xy - half_, shadowCoord.z ) ) +
+	texture( shadowMap, vec3( shadowCoord.xy + across, shadowCoord.z ) ) +
+	texture( shadowMap, vec3( shadowCoord.xy - across, shadowCoord.z ) )
+);`;
+
+/**
+ * The same soft edge for less, on every point of the ground and of the scenery: without a graphics card,
+ * finding the places to look at costs as much as looking. A single look is cheaper still, but hardens the
+ * edge and streaks the leaves.
+ */
+export function cheapenShadows(): void {
+  const chunk = THREE.ShaderChunk.shadowmap_pars_fragment;
+  THREE.ShaderChunk.shadowmap_pars_fragment = chunk.replace(FIVE_LOOKS, FOUR_LOOKS);
 }
 
 /** Also for whoever draws a person outside the world, who has to look the same in it. */
