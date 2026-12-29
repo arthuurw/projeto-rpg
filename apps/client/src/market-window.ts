@@ -79,7 +79,8 @@ export class MarketWindow {
       if (!this.item.value || !(quantity >= 1) || !(price >= 1)) return;
       const side = this.side.value as MarketOffer['side'];
       this.options.order({ action: 'create_offer', side, item: this.item.value, quantity, price });
-      this.look();
+      // The offer changes what there is to see; what was typed stays.
+      this.options.order({ action: 'browse', item: this.item.value });
     };
   }
 
