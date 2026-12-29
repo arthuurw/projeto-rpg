@@ -2,7 +2,7 @@
 
 **Approved**: 2026-12-29 - user: "aprovo o TDD de som, pode publicar no Linear" - dito ao TDD de Som, cuja aprovação o `AGENTS.md` estende a este plano; o dono não viu este arquivo
 **Settled mid-build:** none
-**Review:** pending
+**Review:** sent at 9684949
 **Fix pass:** pending
 **Break the plan:** not owed - nenhuma escrita em terceiro e nenhuma porta sem volta: o som é do cliente
 
