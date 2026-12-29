@@ -53,11 +53,11 @@ const UNDERFOOT: Record<Terrain, { sound: Sound; rate: number }> = {
 };
 const STEP_VOLUME = 0.35;
 
-/** What work sounds like, and the seconds between two strokes; the first two follow the arm that is seen. */
-const WORK: Record<string, { sound: Sound; every: number; volume: number }> = {
-  mining: { sound: 'mining', every: 1.07, volume: 0.6 },
-  smithing: { sound: 'smithing', every: 1.07, volume: 0.6 },
-  cooking: { sound: 'cooking', every: 1.6, volume: 0.5 },
+/** What work sounds like, and the seconds between two strokes; all but fishing follow the arm that is seen. */
+export const WORK: Record<string, { sound: Sound; every: number; volume: number }> = {
+  mining: { sound: 'mining', every: 29 / 30, volume: 0.6 },
+  smithing: { sound: 'smithing', every: 29 / 30, volume: 0.6 },
+  cooking: { sound: 'cooking', every: 2, volume: 0.5 },
   fishing: { sound: 'fishing', every: 3.4, volume: 0.5 },
 };
 
@@ -155,7 +155,8 @@ export class Ears {
     const last = this.strokes.get(id);
     // The first comes when the arm falls, half a stroke after it goes up.
     const left = (last?.doing === doing ? last.left : work.every / 2) - elapsed;
-    this.strokes.set(id, { doing, left: left > 0 ? left : work.every });
+    // What a frame goes past the stroke counts for the next one, or the sound would fall behind the arm.
+    this.strokes.set(id, { doing, left: left > 0 ? left : work.every + (left % work.every) });
     return left > 0 ? null : work;
   }
 }
