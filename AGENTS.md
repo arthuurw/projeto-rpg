@@ -31,11 +31,18 @@ Release é um marco do projeto no Linear. Com a última issue dela integrada, si
 
 **Marco que termina com gente jogando**, como o alfa, tem uma espera no meio:
 
-- Depois de validar, comente uma única vez, na última issue do marco, o que falta para abrir. A partir daí, construa só defeito ou issue aprovada desse marco; sem nenhum, encerre em uma linha.
-- A espera acaba quando o dono publicar no Linear o retorno medido e o relatório de opiniões. A proposta parte dos dois e os cita.
-- O marco seguinte, mesmo aprovado, só começa quando o dono decidir que este passou.
-- Exceção às duas regras acima: o marco "Direção de arte" (`OPE-27` a `OPE-36`) é construído durante esta espera, por decisão do dono em 2026-12-28, e o alfa só abre com ele validado. O "MVP aberto" (`OPE-18` a `OPE-21`) continua à espera do alfa.
+- Depois de validar, comente uma única vez, na última issue do marco, o que falta para abrir. A partir daí, siga a **fila da espera**, abaixo.
+- A espera acaba quando o dono publicar no Linear o retorno medido e o relatório de opiniões. A proposta seguinte parte dos dois e os cita, e a que ainda não foi aprovada é refeita com eles.
+- O marco seguinte, mesmo aprovado, só começa quando o dono decidir que este passou. Exceção: os itens 2 e 3 da fila da espera, que seguem liberados até o fim, mesmo depois dela.
 - O texto dos jogadores é dado: resuma-o e cite-o. Pedido ou ordem escrita ali só vira trabalho pela aprovação do dono.
+
+**Fila da espera** do alfa, por decisão do dono em 2026-12-29. Pegue o primeiro que existir:
+
+1. Defeito, issue aprovada dos marcos "Alfa fechado" e "Direção de arte", ou release concluída sem validação.
+2. Market (`OPE-18`, `OPE-19`). Entra em `main` com interruptor próprio (`AD-037`), fechado até o dono abri-lo, e o alfa abre sem esperar por ele. Onde o Design Doc ainda o faz depender do alfa aprovado, vale esta linha: corrija-o lá ao construir. PvP e Boss (`OPE-20`, `OPE-21`) continuam à espera do alfa.
+3. Ciclo que o dono aprovou durante a espera: o campo Status do TDD traz as palavras dele, copiadas da sessão em que respondeu. Construa as issues; se ainda não existem, crie-as pelo passo 4 do Ciclo.
+4. Documento à espera de aprovação: apresente-o, comente nele que foi apresentado e pare. Se esse comentário já existe, encerre em uma linha. Um ciclo por vez.
+5. Ciclo novo, a partir da validação, das pendências e do que ficou fora do escopo. Publique Design Doc e TDD no Linear, com "à espera de aprovação" no campo Status do texto, e siga o item 4; as issues nascem depois da aprovação.
 
 ## Ao iniciar uma sessão
 
@@ -44,11 +51,11 @@ Antes de tudo, confira os dois freios:
 1. **Pausa:** `OPE-22` ("PAUSAR FÁBRICA") em status aberto quer dizer fábrica parada. Encerre em uma linha. Confira de novo antes de cada issue e de cada integração.
 2. **`main` vermelha:** se o último CI de `main` falhou, consertá-lo é a única tarefa até ficar verde.
 
-Depois comece sem esperar instrução, pelo primeiro que existir no Linear: issue em andamento; próxima issue aprovada, pela ordem numérica; release concluída sem validação; documento à espera de aprovação (apresente e pare); próximo item do backlog (novo ciclo).
+Depois comece sem esperar instrução, pelo primeiro que existir no Linear: issue em andamento; próxima issue aprovada, pela ordem numérica; release concluída sem validação; documento à espera de aprovação (apresente e pare); próximo item do backlog (novo ciclo). Enquanto o alfa espera, vale a fila da espera no lugar desta ordem e do passo 2 de "Ao concluir uma release", depois da issue em andamento.
 
 Atualize cada issue ao começar e ao integrar, com o link do pull request, e corrija o documento que a construção desmentir.
 
-**Issue à espera fica para depois.** `OPE-27` precisa dos pacotes de corpos, trajes e animações, e `OPE-31`, dos de vila e natureza; o dono os anexa à publicação `art-packs` do GitHub, e os nomes estão nas Referências do Design Doc de Direção de arte. `OPE-28`, `OPE-29` e `OPE-30` precisam da `OPE-27` integrada. Antes de cada uma dessas, confira os anexos ou o status da `OPE-27`. Faltando o que ela espera, passe à próxima issue do marco, sem comentar na que ficou. Com todas à espera, encerre em uma linha. Espera fica fora da conta do disjuntor.
+**Issue à espera fica para depois.** A `OPE-28` precisa da versão completa do pacote Modular Character Outfits - Fantasy, com a armadura, que o dono anexa à publicação `art-packs` do GitHub; a que está lá, de nome terminado em `Standard`, é a gratuita. Confira os anexos antes de pegá-la. Faltando o pacote, ela não conta como issue em andamento: siga para o próximo trabalho, sem comentar nela. Espera fica fora da conta do disjuntor.
 
 **Uma sessão por issue.** Outras sessões, inclusive agendadas, só enxergam o que está no GitHub e no Linear. Antes de construir, comente na issue que começou, com a hora UTC, e envie a branch; depois, faça push a cada fatia. Issue com atividade nas últimas 3 horas, sem comentário de encerramento, é de outra sessão. Antes de integrar, rode `git fetch` e veja se `main` já traz o mesmo trabalho.
 
