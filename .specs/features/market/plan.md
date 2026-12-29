@@ -4,7 +4,7 @@
 **Settled mid-build:** none
 **Review:** pending
 **Fix pass:** pending
-**Break the plan:** pending
+**Break the plan:** round 1 - critical: 0, high: 1 - a mochila é gravada inteira, decidida antes da transação: coletar tira da oferta exatamente o que foi reservado ou recusa tudo, e toda recusa ou recuperação relê as ofertas afetadas; critérios 8, 9 e 13
 
 ## Problem
 
@@ -22,7 +22,7 @@ Do TDD (4.3, 4.4) e das decisões D2, D3 e D8.
 | --- | --- | --- |
 | item ou ouro criado, sumido ou com dois donos | toda mudança é uma transação da fila única de gravação, com linha no livro-razão; a auditoria conta a oferta como dono | 7, 13, 17 |
 | queda no meio da gravação deixar um lado só | idem, e `recover` confere o que ficou | 8 |
-| executar ou coletar duas vezes o mesmo resto | a transação lê e trava as ofertas no banco; coletar só tira o que ainda está lá | 9, 14 |
+| executar ou coletar duas vezes o mesmo resto | a transação trava a oferta e tira exatamente o que foi reservado na mochila; se não houver tudo, recusa e nada é gravado, nem o personagem; depois de recusa ou queda, as ofertas são relidas | 8, 9, 14 |
 | alguém ofertar, sem querer, contra si mesmo | ofertas do mesmo personagem não se cruzam | 10 |
 | o mercado desligado prender o que é de alguém | cancelar e coletar não olham o interruptor | 16 |
 

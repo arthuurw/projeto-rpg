@@ -14,6 +14,7 @@ import { INVENTORY_SIZE, levelAt, STYLES } from '@rpg/rules';
 import type { TextKey } from './i18n.ts';
 import { iconOf } from './icons.ts';
 import { isKnownStep, isStepDone, journal, stepOf } from './journal.ts';
+import { MarketWindow } from './market-window.ts';
 import { fillMeter } from './names.ts';
 import type { Order, Orders } from './orders.ts';
 import { countOf, describeActivity, skillRows } from './skills-panel.ts';
@@ -53,10 +54,12 @@ export class Panels {
   /** What the amount was chosen for: it does not go along to the next window. */
   private amountFor: string | null = null;
   private drawn = -1;
+  private readonly market: MarketWindow;
 
   constructor(options: PanelsOptions) {
     this.options = options;
-    const { text } = options;
+    const { text, state, orders, contentText } = options;
+    this.market = new MarketWindow({ state, order: (order) => orders.queue(order), text, contentText });
     this.addTabs();
     this.inventory.ariaLabel = text('inventory');
     this.equipment.ariaLabel = text('equipment');
@@ -345,14 +348,14 @@ export class Panels {
     );
     const goods = byId('goods');
     goods.className = counter.kind;
-    byId('amounts').hidden = counter.kind === 'giver';
+    byId('amounts').hidden = counter.kind === 'giver' || counter.kind === 'market';
     if (counter.kind === 'giver') update(goods, this.conversation(counter.id));
     else if (counter.kind === 'bank') update(goods, this.stored());
     else if (counter.kind === 'shop') update(goods, this.offered(counter.id));
+    else if (counter.kind === 'market') update(goods, this.market.draw());
     else update(goods, this.makeable(counter.kind));
-    const hint = ({ bank: 'hint.bank', shop: 'hint.shop', giver: null } as Record<string, TextKey | null>)[
-      counter.kind
-    ];
+    const hints = { bank: 'hint.bank', shop: 'hint.shop', market: 'hint.market', giver: null };
+    const hint = (hints as Record<string, TextKey | null>)[counter.kind];
     byId('counter-hint').textContent = hint === null ? '' : text(hint ?? 'hint.make');
   }
 

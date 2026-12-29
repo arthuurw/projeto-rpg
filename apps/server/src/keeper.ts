@@ -1,4 +1,5 @@
 import type { Appearance } from '@rpg/content';
+import type { Offer } from '@rpg/rules';
 import {
   type CreateResult,
   createCharacter,
@@ -18,6 +19,7 @@ import {
   markStopped,
   resumeGraves,
 } from './db/graves.ts';
+import { type Book, offersOf, readBook } from './db/market.ts';
 import { Refused, type Writer } from './db/writer.ts';
 import { log } from './log.ts';
 
@@ -37,6 +39,10 @@ export interface Recorder {
   extendGraves(graves: ReadonlyArray<Pick<GraveWrite, 'id' | 'lastsMs'>>): void;
   /** Settles only when the fate of the write is known, however long that takes. */
   write(request: WriteRequest): Promise<WriteOutcome>;
+  /** The offers of a character as they are in the database, after every write asked for before. */
+  offersOf(characterId: string): Promise<Offer[]>;
+  /** The best prices for an item. */
+  book(item: string): Promise<Book>;
   /** Whether what changes hands now can expect to be written down soon. */
   readonly keepsUp: boolean;
 }
@@ -106,6 +112,14 @@ export class Keeper implements Recorder {
         if (character) this.state.versions.set(character.id, character.version);
       },
     });
+  }
+
+  offersOf(characterId: string): Promise<Offer[]> {
+    return this.writer.enqueue({ run: (client) => offersOf(client, characterId) });
+  }
+
+  book(item: string): Promise<Book> {
+    return this.writer.enqueue(readBook(item));
   }
 
   startPlaying(playSession: string, characterId: string): void {

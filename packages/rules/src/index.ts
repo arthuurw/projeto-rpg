@@ -9,6 +9,17 @@ export {
   REQUEST_TICKS,
   sidesOf,
 } from './exchange.ts';
+export {
+  type Execution,
+  isLive,
+  MAX_OFFERS,
+  MAX_TOTAL,
+  type MarketAction,
+  type MarketOp,
+  matchOffers,
+  type Offer,
+  type Side as OfferSide,
+} from './market.ts';
 export * from './name.ts';
 export * from './player.ts';
 export { currentStep, isReady, type QuestProgress } from './quest.ts';

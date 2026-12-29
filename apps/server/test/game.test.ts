@@ -43,6 +43,8 @@ function recorderByHand() {
       this.extended.push(...graves);
     },
     startPlaying: (playSession: string) => started.push(playSession),
+    offersOf: async () => [],
+    book: async () => ({ buys: [], sells: [] }),
     write: (request: WriteRequest) =>
       new Promise<WriteOutcome>((resolve) => {
         const answer = async (outcome: WriteOutcome) => {

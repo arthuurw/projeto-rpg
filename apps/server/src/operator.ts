@@ -8,8 +8,8 @@
  *   npm run operator -- unmute "Character Name"
  *   npm run operator -- ban "Character Name" [--hours 72]
  *   npm run operator -- unban "Character Name"
- *   npm run operator -- close entrance | trades
- *   npm run operator -- open entrance | trades
+ *   npm run operator -- close entrance | trades | market
+ *   npm run operator -- open entrance | trades | market
  *   npm run operator -- announce [--minutes 5]
  *   npm run operator -- cancel-announce
  *   npm run operator -- feedback [--days 30]
@@ -82,7 +82,7 @@ const numbers = [values.days, values.hours, values.minutes].every(
 if (!run || extra.length > 0 || !numbers) {
   console.error(
     `usage: npm run operator -- audit | reports [--days 7] | feedback [--days 30]
-  | close | open  entrance | trades
+  | close | open  entrance | trades | market
   | announce [--minutes 5] | cancel-announce
   | mute | unmute | ban | unban | delete-account  "<name>" or --account <provider>:<id>
     mute and ban take --hours; without it there is no end

@@ -591,7 +591,7 @@ body:has(#entry:not([hidden])) {
   min-height: 42px;
 }
 
-#goods:not(.bank, .giver) > div {
+#goods:not(.bank, .giver, .market) > div {
   display: grid;
   grid-template-columns: 38px 1fr auto;
   align-items: center;
@@ -1301,4 +1301,39 @@ meter::-moz-meter-bar {
 
 .feedback button {
   margin-bottom: 0.6rem;
+}
+
+#goods.market,
+#goods.market .offer-form,
+#goods.market .offer {
+  display: flex;
+  flex-direction: column;
+  gap: 0.35rem;
+}
+
+#goods.market > [hidden],
+#goods.market .offer-form[hidden] {
+  display: none;
+}
+
+#goods.market label {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 0.5rem;
+}
+
+#goods.market select,
+#goods.market input {
+  width: 11rem;
+  font: inherit;
+}
+
+#goods.market .prices:empty {
+  display: none;
+}
+
+#goods.market .offer {
+  border-top: 1px solid rgb(255 255 255 / 15%);
+  padding-top: 0.35rem;
 }

@@ -537,6 +537,7 @@ export function createGameServer(
         random: Math.random,
         recorder: keeper,
         tradesOff: () => orders.off.has('trades'),
+        marketOff: () => orders.off.has('market'),
         entranceClosed: () => orders.off.has('entrance'),
         graves,
       });

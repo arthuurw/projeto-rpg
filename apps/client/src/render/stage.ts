@@ -23,6 +23,7 @@ const ITEM_LABEL_HEIGHT = 0.8;
 const CLERKS: Partial<Record<Station['kind'], Looks>> = {
   bank: { body: 'male', hair: 'bearded', skin: '#c08a5e', hairColor: '#8d8a86', dye: 2 },
   shop: { body: 'male', hair: 'cropped', skin: '#6f4529', hairColor: '#1f1a18', dye: 1 },
+  market: { body: 'female', hair: 'long', skin: '#a9713f', hairColor: '#3a2416', dye: 2 },
   giver: { body: 'female', hair: 'buns', skin: '#dba77f', hairColor: '#8d8a86', dye: 0 },
 };
 /** Places to work are only named from this close, in tiles; there are many of them. */

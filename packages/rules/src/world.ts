@@ -35,6 +35,7 @@ import {
   reopen,
   settleExchange,
 } from './exchange.ts';
+import { applyMarketAction, type MarketAction, type MarketOp } from './market.ts';
 import { createPathfinder, type FindPath } from './pathfinding.ts';
 import { createPlayer, type LedgerLine, PLACES, type Player, type Snapshot } from './player.ts';
 import { advanceQuest, noteDefeat } from './quest.ts';
@@ -91,6 +92,7 @@ export type Action =
   | { action: 'cancel_trade' }
   | { action: 'quest'; quest: string }
   | { action: 'reopen_trade' }
+  | MarketAction
   | OwnAction;
 
 export const REJECTION_REASONS = [
@@ -121,6 +123,10 @@ export const REJECTION_REASONS = [
   /** The backpack stays as it is until the trade is over. */
   'trading',
   'offer_changed',
+  /** As many offers in the market as one may have. */
+  'offers_full',
+  /** More coins than an offer may be worth. */
+  'too_much',
   /** Turned off for now by whoever runs the server. */
   'switched_off',
   /** In the last look nothing changes; one has to go back first. */
@@ -152,6 +158,8 @@ export interface Change {
   readonly picked: GroundItem | null;
   /** Made, emptied or taken away by this. */
   readonly grave: Grave | null;
+  /** What it does to the offers of the market. */
+  readonly market?: MarketOp;
 }
 
 export interface Rejection {
@@ -319,6 +327,8 @@ const TOUCHES_INVENTORY: ReadonlySet<Action['action']> = new Set([
   'withdraw',
   'buy',
   'sell',
+  'create_offer',
+  'collect',
 ]);
 
 type ChangeContext = Pick<TickInput, 'newId' | 'canChange'> & { changes: Change[] };
@@ -415,6 +425,10 @@ function act(
       return null;
     case 'drop':
       return drop(player, action, context);
+    case 'create_offer':
+    case 'cancel_offer':
+    case 'collect':
+      return applyMarketAction(player, action, stationOf(world, player.window), context);
     default:
       return applyOwnAction(player, action, stationOf(world, player.window));
   }

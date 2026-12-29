@@ -1,5 +1,5 @@
 import { monsters, resources, type Skill } from '@rpg/content';
-import type { Entity, Held, Look, PrivateState, ServerMessage, TickMessage } from '@rpg/protocol';
+import type { Entity, Held, Look, MarketBook, PrivateState, ServerMessage, TickMessage } from '@rpg/protocol';
 import { levelAt } from '@rpg/rules';
 import { Motion } from './motion.ts';
 
@@ -47,6 +47,10 @@ export class WorldState {
   inventory: readonly Held[] = [];
   equipment: readonly Held[] = [];
   bank: readonly Held[] = [];
+  /** Own offers, and whether new ones are taken, as of when the market's window was last open. */
+  market: PrivateState['market'];
+  /** The prices last asked for. */
+  book: MarketBook | undefined;
   /** Station whose window is open. */
   window: string | null = null;
   /** Experience by skill. */
@@ -91,6 +95,10 @@ export class WorldState {
 
   apply(message: ServerMessage): void {
     switch (message.type) {
+      case 'book':
+        this.book = message;
+        this.revision += 1;
+        break;
       case 'maintenance':
         this.maintenanceAt = message.inMs === null ? null : performance.now() + message.inMs;
         break;
@@ -99,6 +107,8 @@ export class WorldState {
         this.ground.clear();
         this.spent.clear();
         this.trade = undefined;
+        this.market = undefined;
+        this.book = undefined;
         // Told again right after this when there still is one.
         this.maintenanceAt = null;
         this.selfId = message.self;
@@ -184,6 +194,7 @@ export class WorldState {
       inventory,
       equipment,
       bank,
+      market,
       window,
       skills,
       activity,
@@ -198,6 +209,7 @@ export class WorldState {
     if (inventory) this.inventory = inventory;
     if (equipment) this.equipment = equipment;
     if (bank) this.bank = bank;
+    if (market) this.market = market;
     if (window !== undefined) this.window = window;
     if (skills) this.skills = skills;
     if (activity !== undefined) this.activity = activity;
