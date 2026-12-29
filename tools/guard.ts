@@ -135,7 +135,9 @@ function refuseGh(args: string[], directory: string, lookup: Lookup): string | n
         !arg.startsWith('-') && !/^(-R|--repo|-t|--subject|-b|--body|-F|--body-file)$/.test(rest[i - 1] ?? '')
       );
     });
-    return lookup.notGreen(repository, pullRequest ?? null, directory);
+    // An address says by itself which repository it is of.
+    const named = /github\.com\/([^/]+\/[^/]+)\/pull\/\d+/.exec(pullRequest ?? '')?.[1];
+    return lookup.notGreen(named ?? repository, pullRequest ?? null, directory);
   }
   if (args[0] !== 'api') return null;
 
@@ -221,7 +223,14 @@ export function outsider(base: string, head: string): string | null {
     : `comes from ${head || 'a copy that no longer exists'}, and only the owner merges what comes from outside`;
 }
 
-const machine: Lookup = {
+interface PullRequest {
+  base: { repo: { full_name: string } };
+  /** No repository when the copy it came from was deleted. */
+  head: { sha: string; repo: { full_name: string } | null };
+}
+
+/** `run` answers what a program prints, and throws when it fails. */
+export const lookupWith = (run: (program: string, args: string[], directory: string) => string): Lookup => ({
   branch(directory) {
     try {
       return run('git', ['branch', '--show-current'], directory) || null;
@@ -237,12 +246,12 @@ const machine: Lookup = {
       const number = /(\d+)\/?$/.exec(pullRequest ?? '')?.[1];
       if (!number)
         return 'Name the pull request by its number, so that its checks can be read before the merge.';
-      const fields = '[.base.repo.full_name, .head.repo.full_name, .head.sha] | map(. // "") | join(" ")';
-      const pull = run('gh', ['api', `repos/${repo}/pulls/${number}`, '--jq', fields], directory);
-      const [base = '', from = '', head = ''] = pull.split(' ');
-      const stranger = outsider(base, from);
+      const { base, head } = JSON.parse(
+        run('gh', ['api', `repos/${repo}/pulls/${number}`], directory),
+      ) as PullRequest;
+      const stranger = outsider(base.repo.full_name, head.repo?.full_name ?? '');
       if (stranger) return `Pull request ${number} ${stranger}.`;
-      const query = `repos/${repo}/commits/${head}/check-runs?per_page=100`;
+      const query = `repos/${repo}/commits/${head.sha}/check-runs?per_page=100`;
       const runs = JSON.parse(run('gh', ['api', query, '--jq', '.check_runs'], directory)) as CheckRun[];
       const problem = unfinished(runs);
       return problem ? `Pull request ${number} is not green (${problem}). ${advice}` : null;
@@ -250,13 +259,13 @@ const machine: Lookup = {
       return `The checks of the pull request could not be read (${(error as Error).message}). ${advice}`;
     }
   },
-};
+});
 
 if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
   let input = '';
   for await (const chunk of process.stdin) input += chunk;
   const call = JSON.parse(input) as { cwd?: string; tool_input?: { command?: string } };
-  const reason = refuse(call.tool_input?.command ?? '', call.cwd ?? process.cwd(), machine);
+  const reason = refuse(call.tool_input?.command ?? '', call.cwd ?? process.cwd(), lookupWith(run));
   if (reason) {
     // Exit code 2 refuses the command and hands this text to the agent.
     console.error(`Refused by tools/guard.ts: ${reason}`);
