@@ -286,6 +286,10 @@ describe('variation', () => {
     }
   });
 
+  it('keeps every miss as short as a swing', () => {
+    for (const { seconds } of places.effects.miss) expect(seconds).toBeLessThanOrEqual(0.3);
+  });
+
   it('never plays the same recording twice in a row, and plays all of them', () => {
     for (const count of [3, 4]) {
       let last: number | undefined;

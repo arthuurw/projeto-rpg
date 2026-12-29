@@ -63,8 +63,15 @@ const EFFECTS: Record<string, ReadonlyArray<readonly [Source, string]>> = {
   // A blow taken is heard as a thud, apart from the ones given.
   hurt: falls('hit_02', 'hit_06', 'hit_07'),
 };
-/** What each effect is passed through before anything else. */
-const FILTERS: Record<string, string> = { hurt: 'lowpass=f=900' };
+/** A long, even rush of air cut to the shape of a swing: it rises and dies in a quarter of a second. */
+const swing = (from: number) =>
+  `atrim=${from}:${from + 0.22},asetpts=PTS-STARTPTS,afade=t=in:d=0.09,afade=t=out:st=0.09:d=0.13`;
+/** What each effect, or one recording of it, is passed through before anything else. */
+const FILTERS: Record<string, string> = {
+  hurt: 'lowpass=f=900',
+  'sfx100v2_air_01.ogg': swing(0.1),
+  'sfx100v2_air_02.ogg': swing(0.2),
+};
 const LONGEST_SECONDS = 1.2;
 /** Silence around each effect: some browsers keep the padding of the format, which moves everything a little. */
 const GAP_SECONDS = 0.1;
@@ -270,7 +277,9 @@ const gap = new Float32Array(GAP_SECONDS * RATE);
 const parts: Float32Array[] = [gap];
 const effects: Record<string, Array<{ at: number; seconds: number }>> = {};
 const sounds = Object.entries(EFFECTS).flatMap(([name, takes]) =>
-  takes.map(([source, inside]) => [name, trimmed(read(source, inside, FILTERS[name]))] as const),
+  takes.map(
+    ([source, inside]) => [name, trimmed(read(source, inside, FILTERS[inside] ?? FILTERS[name]))] as const,
+  ),
 );
 const steps = sounds.filter(([name]) => name === 'step_soft');
 const own = [
