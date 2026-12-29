@@ -1,6 +1,6 @@
 import { spawnSync } from 'node:child_process';
 import { describe, expect, test } from 'vitest';
-import { type Lookup, refuse, unfinished } from '../guard.ts';
+import { type Lookup, lookupWith, outsider, refuse, unfinished } from '../guard.ts';
 
 const on = (branch: string, problem: string | null = null) => {
   const asked: unknown[] = [];
@@ -72,6 +72,8 @@ describe('merge', () => {
   test.each([
     ['gh pr merge 7 --squash', [null, '7']],
     ['gh pr merge --merge -R a/b 7', ['a/b', '7']],
+    ['gh pr merge https://github.com/c/d/pull/7', ['c/d', 'https://github.com/c/d/pull/7']],
+    ['gh pr merge -R a/b https://github.com/c/d/pull/7', ['c/d', 'https://github.com/c/d/pull/7']],
     ['gh api -X PUT repos/a/b/pulls/7/merge -f merge_method=merge', ['a/b', '7']],
     ['gh api --method=PUT /repos/a/b/pulls/7/merge', ['a/b', '7']],
   ])('waits for green checks: %s', (script, pullRequest) => {
@@ -99,6 +101,40 @@ describe('merge', () => {
     expect(unfinished([check('completed', 'failure')])).toBe('browser: failure');
     expect(unfinished([check('completed', 'cancelled')])).toBe('browser: cancelled');
     expect(unfinished([check('completed', 'success')])).toBeNull();
+  });
+});
+
+describe('a pull request', () => {
+  test('from this repository may be merged', () => {
+    expect(outsider('a/b', 'a/b')).toBeNull();
+  });
+
+  test.each([
+    ['a/b', 'stranger/b'],
+    ['a/b', ''],
+    ['', ''],
+  ])('to %j from %j is left to the owner', (base, head) => {
+    expect(outsider(base, head)).toMatch(/only the owner/);
+  });
+
+  const verdict = (from: string | null, conclusion: string) =>
+    lookupWith((program, args) => {
+      if (program === 'git') return 'https://github.com/a/b.git';
+      if (args[1] === 'repos/a/b/pulls/7')
+        return JSON.stringify({
+          base: { repo: { full_name: 'a/b' } },
+          head: { sha: 'abc', repo: from === null ? null : { full_name: from } },
+        });
+      if (args[1]?.startsWith('repos/a/b/commits/abc/check-runs'))
+        return JSON.stringify([{ name: 'check', status: 'completed', conclusion }]);
+      throw new Error(`not expected: ${args.join(' ')}`);
+    }).notGreen(null, '7', '.');
+
+  test('is judged by where GitHub says it came from, and then by its checks', () => {
+    expect(verdict('a/b', 'success')).toBeNull();
+    expect(verdict('a/b', 'failure')).toMatch(/not green \(check: failure\)/);
+    expect(verdict('stranger/b', 'success')).toMatch(/comes from stranger\/b/);
+    expect(verdict(null, 'success')).toMatch(/no longer exists/);
   });
 });
 

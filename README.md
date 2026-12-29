@@ -99,3 +99,7 @@ npm run operator -- delete-account "Nome"
 ## Licença
 
 Código sob [AGPL-3.0](LICENSE). A arte é CC0, com as fontes em [CREDITS.md](CREDITS.md).
+As skills em `.claude/skills` são do [Tech Leads Club](https://github.com/tech-leads-club/agent-skills), sob
+[CC BY 4.0](https://creativecommons.org/licenses/by/4.0/).
+
+Achou uma falha de segurança? Veja [SECURITY.md](SECURITY.md).
