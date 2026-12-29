@@ -82,8 +82,8 @@ test('two people walk the same world and see each other', async ({ browser }) =>
 
 test('a click on a building walks up to it', async ({ browser }) => {
   const page = await join(browser);
-  // Seen from the side, the click lands on the far half of the well, and the closest place is beside it.
-  await walk(page, { x: 45, y: 47 });
+  // From here one sees the far end of the well between its rim and its roof, and the click lands there.
+  await walk(page, { x: 47, y: 45 });
   await clickTile(page, { x: 45, y: 42 });
   await expect.poll(() => selfTile(page), { timeout: 10_000 }).toMatchObject({ y: 44 });
   await page.waitForTimeout(1500);
