@@ -1,4 +1,5 @@
 verified_sha: 6d108e99213d2ee2234f3e7fede5127bf948df3d
+fix_pass_sha: 6e7565e83d905e56cd0d81eff02ca2ea0adac38c
 
 # Revisão: Signal (OPE-38)
 
