@@ -2,7 +2,7 @@ import backgroundsUrl from '../assets/sounds/backgrounds.mp3?url';
 import effectsUrl from '../assets/sounds/effects.mp3?url';
 import places from '../assets/sounds/sounds.json' with { type: 'json' };
 import type { Preference } from './preference.ts';
-import type { Cue, Sound } from './rules.ts';
+import { type Cue, nextTake, type Sound } from './rules.ts';
 import { Voices } from './voices.ts';
 
 /** Seconds a change of volume takes, so that it does not click. */
@@ -20,6 +20,8 @@ export class Speaker {
   /** What was played since the page was opened, for tests to look at. */
   readonly info = { state: 'off', playing: 0, played: {} as Partial<Record<Sound, number>>, sea: 0, town: 0 };
   private readonly voices = new Voices();
+  /** Which recording of each effect played last. */
+  private readonly last: Partial<Record<Sound, number>> = {};
   private context: AudioContext | null = null;
   private master: GainNode | null = null;
   private effects: AudioBuffer | null = null;
@@ -45,7 +47,8 @@ export class Speaker {
   play({ sound, volume, distance, rate, after = 0 }: Cue): void {
     const { context, master, effects } = this;
     const takes = places.effects[sound];
-    const take = takes[Math.floor(Math.random() * takes.length)];
+    const chosen = nextTake(takes.length, this.last[sound], Math.random());
+    const take = takes[chosen];
     if (!context || !master || !effects || !take || context.state !== 'running' || this.loudness === 0)
       return;
     const isPlayed = this.voices.play(distance, (ended) => {
@@ -63,7 +66,9 @@ export class Speaker {
       source.start(context.currentTime + after, take.at, take.seconds + SLACK);
       return () => source.stop();
     });
-    if (isPlayed) this.info.played[sound] = (this.info.played[sound] ?? 0) + 1;
+    if (!isPlayed) return;
+    this.last[sound] = chosen;
+    this.info.played[sound] = (this.info.played[sound] ?? 0) + 1;
   }
 
   /** To be called every frame, with how loud each background is where the player stands. */

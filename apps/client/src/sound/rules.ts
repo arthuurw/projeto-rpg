@@ -25,6 +25,16 @@ export type Sound =
   | 'asked'
   | 'said';
 
+/** Those that tell something, and have to be known: one recording each. The others vary. */
+export const SIGNALS: ReadonlySet<Sound> = new Set(['level', 'death', 'quest', 'asked', 'said']);
+
+/** Which of `count` recordings plays now, never the one played last; `draw` is in [0, 1). */
+export function nextTake(count: number, last: number | undefined, draw: number): number {
+  if (count < 2 || last === undefined) return Math.floor(draw * count);
+  const pick = Math.floor(draw * (count - 1));
+  return pick < last ? pick : pick + 1;
+}
+
 /** Something to be heard, as loud as `volume` says, from 0 to 1. */
 export interface Cue {
   sound: Sound;
