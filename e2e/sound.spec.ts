@@ -16,6 +16,7 @@ interface Heard {
   played: Record<string, number>;
   sea: number;
   town: number;
+  coast: number;
 }
 const heard = (page: Page) => page.evaluate(() => structuredClone(Reflect.get(window, 'rpg').sound as Heard));
 
@@ -56,7 +57,7 @@ test('the world is silent until the first click, and then it is heard as loud as
     await step(page);
     await expect.poll(async () => (await heard(page)).played.step_hard ?? 0).toBeGreaterThan(0);
   }).toPass({ timeout: 60_000 });
-  expect(await heard(page)).toMatchObject({ state: 'running', town: 1 });
+  expect(await heard(page)).toMatchObject({ state: 'running', town: 1, coast: 0 });
   expect(asked).toHaveLength(2);
 
   // As the browser tells a page that it is hidden. What goes on meanwhile is not heard later either.

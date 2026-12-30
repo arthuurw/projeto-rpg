@@ -2,7 +2,7 @@ import backgroundsUrl from '../assets/sounds/backgrounds.mp3?url';
 import effectsUrl from '../assets/sounds/effects.mp3?url';
 import places from '../assets/sounds/sounds.json' with { type: 'json' };
 import type { Preference } from './preference.ts';
-import { type Cue, nextTake, type Sound } from './rules.ts';
+import { type Cue, nextTake, SILENCE, type Sound, type Surroundings } from './rules.ts';
 import { Voices } from './voices.ts';
 
 /** Seconds a change of volume takes, so that it does not click. */
@@ -13,12 +13,10 @@ const BACKGROUND_VOLUME = 0.6;
 /** Some browsers move the sounds of a file a little; there is silence between them to spare. */
 const SLACK = 0.06;
 
-type Background = keyof typeof places.loops;
-
 /** Plays what it is told. Before the first click or key of the page it asks for nothing and makes no sound. */
 export class Speaker {
   /** What was played since the page was opened, for tests to look at. */
-  readonly info = { state: 'off', playing: 0, played: {} as Partial<Record<Sound, number>>, sea: 0, town: 0 };
+  readonly info = { state: 'off', playing: 0, played: {} as Partial<Record<Sound, number>>, ...SILENCE };
   private readonly voices = new Voices();
   /** Which recording of each effect played last. */
   private readonly last: Partial<Record<Sound, number>> = {};
@@ -26,7 +24,7 @@ export class Speaker {
   private master: GainNode | null = null;
   private effects: AudioBuffer | null = null;
   private loading = false;
-  private readonly backgrounds = new Map<Background, GainNode>();
+  private readonly backgrounds = new Map<keyof Surroundings, GainNode>();
   private preference: Preference;
   private readonly over = new AbortController();
 
@@ -72,7 +70,7 @@ export class Speaker {
   }
 
   /** To be called every frame, with how loud each background is where the player stands. */
-  surround(levels: Record<Background, number>): void {
+  surround(levels: Readonly<Surroundings>): void {
     Object.assign(this.info, levels, { playing: this.voices.count, state: this.context?.state ?? 'off' });
     if (!this.context) return;
     for (const [name, gain] of this.backgrounds)
@@ -133,7 +131,7 @@ export class Speaker {
         gain.gain.value = 0;
         source.connect(gain).connect(master);
         source.start(0, at);
-        this.backgrounds.set(name as Background, gain);
+        this.backgrounds.set(name as keyof Surroundings, gain);
       }
     } catch {
       // Silence is what there was before.

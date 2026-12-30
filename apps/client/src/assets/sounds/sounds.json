@@ -285,6 +285,18 @@
     "town": {
       "at": 27,
       "seconds": 40
+    },
+    "mine": {
+      "at": 69,
+      "seconds": 40
+    },
+    "marsh": {
+      "at": 111,
+      "seconds": 36
+    },
+    "coast": {
+      "at": 149,
+      "seconds": 40
     }
   }
 }
