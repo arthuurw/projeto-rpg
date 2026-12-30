@@ -12,6 +12,7 @@ import {
   Ears,
   nextTake,
   SIGNALS,
+  SILENCE,
   type Sound,
   volumeAt,
   WORK,
@@ -350,13 +351,51 @@ describe('backgrounds', () => {
     expect(mine.sea + mine.town).toBeLessThan(0.15);
   });
 
-  it('come and go little by little', () => {
-    for (let x = 14; x < 90; x += 0.25) {
-      const [here, there] = [backgrounds.at(x, 40), backgrounds.at(x + 0.25, 40)];
-      expect(Math.abs(here.sea - there.sea)).toBeLessThan(0.08);
-      expect(Math.abs(here.town - there.town)).toBeLessThan(0.08);
-    }
+  it('have one of their own in the mine, the marsh and the inland coast, and none of them in town', () => {
+    expect(backgrounds.at(78, 16)).toMatchObject({ mine: 1, marsh: 0 });
+    expect(backgrounds.at(80, 53)).toMatchObject({ marsh: 1, mine: 0 });
+    // Far inland: no region of its own, and out of reach of the sea and the houses.
+    expect(backgrounds.at(45, 14)).toMatchObject({ coast: 1, mine: 0, marsh: 0, town: 0 });
+    expect(backgrounds.at(45, 45)).toMatchObject({ town: 1, mine: 0, marsh: 0, coast: 0 });
   });
+
+  it('leave no tile where one walks in silence, and never add up to more than two', () => {
+    const silent: string[] = [];
+    let most = 0;
+    for (let y = 0; y < worldMap.size; y++) {
+      for (let x = 0; x < worldMap.size; x++) {
+        if (!worldMap.isWalkable(x, y)) continue;
+        const levels = Object.values(backgrounds.at(x, y));
+        if (Math.max(...levels) < 0.2) silent.push(`${x},${y}`);
+        most = Math.max(
+          most,
+          levels.reduce((sum, level) => sum + level, 0),
+        );
+      }
+    }
+    expect(silent).toEqual([]);
+    expect(most).toBeLessThanOrEqual(2 + 1e-9);
+  });
+
+  it('come and go little by little, whichever way one walks', () => {
+    let steepest = 0;
+    for (let y = 0; y < worldMap.size - 1; y += 0.5) {
+      for (let x = 0; x < worldMap.size - 1; x += 0.5) {
+        const here = backgrounds.at(x, y);
+        for (const [dx, dy] of [
+          [0.25, 0],
+          [0, 0.25],
+          [0.18, 0.18],
+          [0.18, -0.18],
+        ] as const) {
+          const there = backgrounds.at(x + dx, y + dy);
+          for (const name of Object.keys(here) as Array<keyof typeof here>)
+            steepest = Math.max(steepest, Math.abs(here[name] - there[name]));
+        }
+      }
+    }
+    expect(steepest).toBeLessThan(0.08);
+  }, 60_000);
 });
 
 describe('preference', () => {
@@ -419,6 +458,22 @@ it('keeps up with the arm for as long as the work goes on, however the frames fa
     time += frame;
   }
   expect(Math.abs(strokes - 60 / (29 / 30))).toBeLessThanOrEqual(1);
+});
+
+it('has every background whole in its file, with no gap where it starts again, in 2 MB of sound', () => {
+  const bytesOf = (name: string) =>
+    readFileSync(new URL(`../src/assets/sounds/${name}`, import.meta.url)).length;
+  const loops = Object.values(places.loops);
+  expect(Object.keys(places.loops).sort()).toEqual(Object.keys(SILENCE).sort());
+  for (const [i, { at, seconds }] of loops.entries()) {
+    expect(seconds).toBeLessThanOrEqual(40);
+    // A second of the loop itself on each side.
+    const next = loops[i + 1];
+    if (next) expect(next.at - (at + seconds)).toBeCloseTo(2, 3);
+  }
+  const last = loops.at(-1);
+  expect(bytesOf('backgrounds.mp3') / 8000).toBeGreaterThan((last?.at ?? 0) + (last?.seconds ?? 0) + 1);
+  expect(bytesOf('backgrounds.mp3') + bytesOf('effects.mp3')).toBeLessThanOrEqual(2 * 1024 * 1024);
 });
 
 it('has every sound in the file, one after the other', () => {

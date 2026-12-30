@@ -210,21 +210,48 @@ export class Ears {
   }
 }
 
-/** Up to this many tiles from them they are as loud as they get. */
+/** Up to this many tiles from them the sea and the town are as loud as they get. */
 const BESIDE = 3;
 /** Tiles past that from the margin at which the sea is no longer heard, and from the houses for the town. */
 const SEA_REACH = 12;
 const TOWN_REACH = 9;
+/** Tiles beyond its region at which the background of a wild place is no longer heard. */
+const WILD_REACH = 6;
+/** Where all add up: never more than twice one of them alone (where the sea meets the town). */
+const MOST = 2;
+
+/** The regions with a background of their own, and what it is called. */
+const WILD = { mina_da_encosta: 'mine', charco_dos_naufragos: 'marsh', costa: 'coast' } as const;
+
+export interface Surroundings {
+  sea: number;
+  town: number;
+  mine: number;
+  marsh: number;
+  coast: number;
+}
+export const SILENCE: Readonly<Surroundings> = { sea: 0, town: 0, mine: 0, marsh: 0, coast: 0 };
+
+type Tiles = Array<{ x: number; y: number }>;
 
 /** How loud each background is at a place, from 0 to 1. */
 export class Backgrounds {
-  private readonly shore: Array<{ x: number; y: number }> = [];
-  private readonly town: Array<{ x: number; y: number }> = [];
+  private readonly tiles: Record<keyof Surroundings, Tiles> = {
+    sea: [],
+    town: [],
+    mine: [],
+    marsh: [],
+    coast: [],
+  };
 
   constructor(map: WorldMap) {
     for (let y = 0; y < map.size; y++) {
       for (let x = 0; x < map.size; x++) {
-        if (map.regionAt(x, y).id === 'porto_candeia') this.town.push({ x, y });
+        const region = map.regionAt(x, y).id;
+        if (region === 'porto_candeia') this.tiles.town.push({ x, y });
+        const wild = WILD[region as keyof typeof WILD];
+        // Only where one walks: the coast is also all the water around.
+        if (wild && map.isWalkable(x, y)) this.tiles[wild].push({ x, y });
         if (map.terrainAt(x, y) !== 'water') continue;
         const beside = [
           [x - 1, y],
@@ -232,17 +259,28 @@ export class Backgrounds {
           [x, y - 1],
           [x, y + 1],
         ] as const;
-        if (beside.some(([a, b]) => map.isWalkable(a, b))) this.shore.push({ x, y });
+        if (beside.some(([a, b]) => map.isWalkable(a, b))) this.tiles.sea.push({ x, y });
       }
     }
   }
 
-  at(x: number, y: number): { sea: number; town: number } {
-    const near = (tiles: ReadonlyArray<{ x: number; y: number }>, reach: number) => {
+  at(x: number, y: number): Surroundings {
+    const near = (tiles: Tiles, beside: number, reach: number) => {
       let nearest = Number.POSITIVE_INFINITY;
-      for (const tile of tiles) nearest = Math.min(nearest, Math.hypot(tile.x - x, tile.y - y));
-      return Math.min(1, Math.max(0, 1 - (nearest - BESIDE) / reach)) ** 1.5;
+      for (const tile of tiles) nearest = Math.min(nearest, (tile.x - x) ** 2 + (tile.y - y) ** 2);
+      return Math.min(1, Math.max(0, 1 - (Math.sqrt(nearest) - beside) / reach)) ** 1.5;
     };
-    return { sea: near(this.shore, SEA_REACH), town: near(this.town, TOWN_REACH) };
+    const { sea, town, mine, marsh, coast } = this.tiles;
+    const levels = {
+      sea: near(sea, BESIDE, SEA_REACH),
+      town: near(town, BESIDE, TOWN_REACH),
+      mine: near(mine, 0, WILD_REACH),
+      marsh: near(marsh, 0, WILD_REACH),
+      coast: near(coast, 0, WILD_REACH),
+    };
+    const sum = Object.values(levels).reduce((all, level) => all + level, 0);
+    if (sum > MOST)
+      for (const name of Object.keys(levels) as Array<keyof Surroundings>) levels[name] *= MOST / sum;
+    return levels;
   }
 }

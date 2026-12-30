@@ -2,7 +2,7 @@ import { worldMap } from '@rpg/content';
 import type { TextKey } from '../i18n.ts';
 import type { WorldState } from '../world-state.ts';
 import { keepPreference, readPreference } from './preference.ts';
-import { Backgrounds, Ears } from './rules.ts';
+import { Backgrounds, Ears, SILENCE } from './rules.ts';
 import { Speaker } from './speaker.ts';
 
 const store = () => localStorage;
@@ -69,6 +69,6 @@ export class SoundControl {
     // The closest first: they are the ones to be heard if there are not enough voices.
     for (const cue of cues.sort((a, b) => a.distance - b.distance)) this.speaker.play(cue);
     const { self } = this.state;
-    this.speaker.surround(self ? this.backgrounds.at(self.motion.x, self.motion.y) : { sea: 0, town: 0 });
+    this.speaker.surround(self ? this.backgrounds.at(self.motion.x, self.motion.y) : SILENCE);
   }
 }

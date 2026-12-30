@@ -4,7 +4,7 @@
  *   opengameart/<file>    from https://opengameart.org/sites/default/files/<file>
  *
  * Every effect is trimmed, brought to the same loudness and laid in one file, one after the other;
- * `sounds.json` says where each is. The two backgrounds are in another, each joined to its own beginning.
+ * `sounds.json` says where each is. The backgrounds are in another, each joined to its own beginning.
  */
 import { spawnSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
@@ -28,6 +28,13 @@ const VERSIONS = {
   'wave_02_cc0-18363__jasinski__alkaibeach.flac': '53b5c28c0edc36f0',
   'wave_03_cc0-18363__jasinski__alkaibeach.flac': 'fc795f95f352b354',
   'wave_04_cc0-18363__jasinski__alkaibeach.flac': '3c490e736365fdd6',
+  'dungeon_ambient_1.ogg': 'df491823e4877371',
+  'park_ambience_wind.wav': '5c381856745b4706',
+  'Forest_Ambience.mp3': '9850aa1d0d5d66bd',
+  'cricketsounds090613.wav': 'ecc088a3d1ab9672',
+  'croak_01.mp3': 'a514e4d52a99efcd',
+  'croak_03.mp3': '4d3c72d1f1736966',
+  'croak_04.mp3': 'af592902c410ddcd',
 };
 type Source = keyof typeof VERSIONS;
 
@@ -253,6 +260,57 @@ function town(): Float32Array {
   return evened(circle(TOWN_SECONDS, [{ samples, at: 0, gain: 1 }]), 0.05);
 }
 
+const MINE_SECONDS = 40;
+const MARSH_SECONDS = 36;
+const COAST_SECONDS = 40;
+
+/** A loop's worth of one recording, and a second more to run into its beginning, brought to a loudness. */
+function stretch(samples: Float32Array, from: number, seconds: number, loudness: number): Float32Array {
+  const slice = samples.slice(from * RATE, (from + seconds + 1) * RATE);
+  if (slice.length < (seconds + 1) * RATE) throw new Error(`a recording is shorter than ${seconds} s`);
+  return evened(slice, loudness);
+}
+
+/** Low wind and drops in a cave. */
+function mine(): Float32Array {
+  const cave = stretch(read('dungeon_ambient_1.ogg', null, 'lowpass=f=8000'), 4, MINE_SECONDS, 0.06);
+  return evened(circle(MINE_SECONDS, [{ samples: cave, at: 0, gain: 1 }]), 0.05);
+}
+
+/** Crickets all along, and a frog now and then, each where it is told so that the file does not change. */
+function marsh(): Float32Array {
+  const hiss = 'highpass=f=1200,afftdn=nr=18:nf=-45';
+  const night = stretch(read('cricketsounds090613.wav', null, hiss), 0, MARSH_SECONDS, 0.04);
+  const loop = circle(MARSH_SECONDS, [{ samples: night, at: 0, gain: 1 }]);
+  const frogs = (['croak_01.mp3', 'croak_03.mp3', 'croak_04.mp3'] as const).map((name) =>
+    trimmed(read(name, null, 'lowpass=f=2800'), 0.11),
+  );
+  const calls = [1.3, 2.4, 6.8, 9.1, 9.9, 14.6, 18.2, 19, 23.7, 27.5, 28.4, 32.9];
+  for (const [i, at] of calls.entries()) {
+    const frog = frogs[(i * 2) % frogs.length] as Float32Array;
+    // Some are farther than others.
+    const gain = 0.45 + 0.55 * Math.abs(Math.sin(i * 1.7));
+    for (const [j, value] of frog.entries()) {
+      const place = (Math.round(at * RATE) + j) % loop.length;
+      loop[place] = (loop[place] ?? 0) + value * gain;
+    }
+  }
+  return evened(loop, 0.045);
+}
+
+/** Wind in the open, and the woods behind it. */
+function coast(): Float32Array {
+  const wind = stretch(
+    read('park_ambience_wind.wav', null, 'highpass=f=120,lowpass=f=6000'),
+    60,
+    COAST_SECONDS,
+    0.05,
+  );
+  const woods = stretch(read('Forest_Ambience.mp3', null), 1, COAST_SECONDS, 0.025);
+  const pieces = [wind, woods].map((samples) => ({ samples, at: 0, gain: 1 }));
+  return evened(circle(COAST_SECONDS, pieces), 0.05);
+}
+
 function write(samples: Float32Array, name: string): void {
   const input = ['-f', 'f32le', '-ar', String(RATE), '-ac', '1', '-i', '-'];
   const quality = ['-c:a', 'libmp3lame', '-b:a', '64k', '-map_metadata', '-1'];
@@ -300,6 +358,9 @@ const strips: Float32Array[] = [];
 for (const [name, loop] of [
   ['sea', sea()],
   ['town', town()],
+  ['mine', mine()],
+  ['marsh', marsh()],
+  ['coast', coast()],
 ] as const) {
   const at = strips.reduce((sum, { length }) => sum + length, 0) / RATE + 1;
   loops[name] = { at, seconds: loop.length / RATE };
