@@ -47,24 +47,31 @@ const falls = (...names: string[]) =>
 const EFFECTS: Record<string, ReadonlyArray<readonly [Source, string]>> = {
   step_soft: kenney('footstep04', 'footstep05', 'footstep06', 'footstep09'),
   step_hard: kenney('footstep00', 'footstep01', 'footstep02', 'footstep03'),
-  step_wood: kenney('footstep07', 'footstep08'),
+  step_wood: kenney('footstep07', 'footstep08', 'footstep09'),
   cut: rpg('blade_01', 'blade_02', 'blade_03'),
   punch: metal('wood_hit_05', 'wood_hit_07', 'wood_hit_09'),
-  miss: mixed('air_03'),
-  fall: rpg('creature_die_01'),
+  miss: mixed('air_01', 'air_02', 'air_03'),
+  fall: rpg('creature_die_01', 'creature_hurt_01', 'creature_hurt_02'),
   mining: [...falls('rock_hit_01'), ...rpg('stones_01', 'stones_04')],
   smithing: [...mixed('metal_hit_01'), ...metal('metal_hit_01', 'metal_hit_04')],
   cooking: rpg('spell_fire_03', 'spell_fire_04', 'spell_fire_05'),
-  fishing: water('splash_09', 'splash_10'),
-  gathered: rpg('item_misc_01', 'item_misc_02'),
-  coins: kenney('handleCoins', 'handleCoins2'),
+  fishing: water('splash_08', 'splash_09', 'splash_10'),
+  gathered: rpg('item_misc_01', 'item_misc_02', 'item_misc_03'),
+  coins: [...kenney('handleCoins', 'handleCoins2'), ...rpg('item_coins_01')],
   item: kenney('cloth1', 'dropLeather', 'handleSmallLeather'),
-  click: kenney('metalClick'),
+  click: kenney('metalClick', 'metalLatch', 'handleSmallLeather2'),
   // A blow taken is heard as a thud, apart from the ones given.
   hurt: falls('hit_02', 'hit_06', 'hit_07'),
 };
-/** What each effect is passed through before anything else. */
-const FILTERS: Record<string, string> = { hurt: 'lowpass=f=900' };
+/** A long, even rush of air cut to the shape of a swing: it rises and dies in a quarter of a second. */
+const swing = (from: number) =>
+  `atrim=${from}:${from + 0.22},asetpts=PTS-STARTPTS,afade=t=in:d=0.09,afade=t=out:st=0.09:d=0.13`;
+/** What each effect, or one recording of it, is passed through before anything else. */
+const FILTERS: Record<string, string> = {
+  hurt: 'lowpass=f=900',
+  'sfx100v2_air_01.ogg': swing(0.1),
+  'sfx100v2_air_02.ogg': swing(0.2),
+};
 const LONGEST_SECONDS = 1.2;
 /** Silence around each effect: some browsers keep the padding of the format, which moves everything a little. */
 const GAP_SECONDS = 0.1;
@@ -270,7 +277,9 @@ const gap = new Float32Array(GAP_SECONDS * RATE);
 const parts: Float32Array[] = [gap];
 const effects: Record<string, Array<{ at: number; seconds: number }>> = {};
 const sounds = Object.entries(EFFECTS).flatMap(([name, takes]) =>
-  takes.map(([source, inside]) => [name, trimmed(read(source, inside, FILTERS[name]))] as const),
+  takes.map(
+    ([source, inside]) => [name, trimmed(read(source, inside, FILTERS[inside] ?? FILTERS[name]))] as const,
+  ),
 );
 const steps = sounds.filter(([name]) => name === 'step_soft');
 const own = [

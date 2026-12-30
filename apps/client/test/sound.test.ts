@@ -5,7 +5,17 @@ import { beforeEach, describe, expect, it } from 'vitest';
 import places from '../src/assets/sounds/sounds.json' with { type: 'json' };
 import { MOTIONS } from '../src/render/people.ts';
 import { keepPreference, readPreference } from '../src/sound/preference.ts';
-import { Backgrounds, type Cue, EARSHOT, Ears, volumeAt, WORK } from '../src/sound/rules.ts';
+import {
+  Backgrounds,
+  type Cue,
+  EARSHOT,
+  Ears,
+  nextTake,
+  SIGNALS,
+  type Sound,
+  volumeAt,
+  WORK,
+} from '../src/sound/rules.ts';
 import { MAX_VOICES, Voices } from '../src/sound/voices.ts';
 import { WorldState } from '../src/world-state.ts';
 
@@ -265,6 +275,35 @@ describe('signals', () => {
     for (const name of ['said', 'asked', 'quest', 'death'] as const)
       expect(places.effects[name]).toHaveLength(1);
     expect(places.effects.hurt.length).toBeGreaterThanOrEqual(3);
+  });
+});
+
+describe('variation', () => {
+  it('draws every common effect from three recordings or more, and every signal from one', () => {
+    for (const [name, takes] of Object.entries(places.effects)) {
+      const signal = SIGNALS.has(name as Sound);
+      expect([name, signal ? takes.length === 1 : takes.length >= 3]).toEqual([name, true]);
+    }
+  });
+
+  it('keeps every miss as short as a swing', () => {
+    for (const { seconds } of places.effects.miss) expect(seconds).toBeLessThanOrEqual(0.3);
+  });
+
+  it('never plays the same recording twice in a row, and plays all of them', () => {
+    for (const count of [3, 4]) {
+      let last: number | undefined;
+      const seen = new Set<number>();
+      for (let i = 0; i < 1000; i++) {
+        const take = nextTake(count, last, (i * 0.618_034) % 1);
+        expect(take).not.toBe(last);
+        seen.add(take);
+        last = take;
+      }
+      expect([...seen].sort()).toEqual(Array.from({ length: count }, (_, i) => i));
+    }
+    // A signal has one, and it is always that one.
+    expect(nextTake(1, 0, 0.99)).toBe(0);
   });
 });
 
