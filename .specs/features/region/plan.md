@@ -3,7 +3,7 @@
 **Approved**: 2026-12-29 - user: "aprovo o TDD de som, pode publicar no Linear" - dito ao TDD de Som, cuja aprovação o `AGENTS.md` estende a este plano; o dono não viu este arquivo
 **Settled mid-build:** none
 **Review:** sent at 7558abb
-**Fix pass:**
+**Fix pass:** done - os ambientes novos vazavam para Porto Candeia, Cais Velho, Farol e Vazante: agora entram do lado de fora, ao longo de 5 quadrados, com teste; o total decodificado foi medido
 **Break the plan:** not owed - nenhuma escrita em terceiro e nenhuma porta sem volta: o som é do cliente
 
 ## Problem
@@ -75,6 +75,8 @@ None - reverter o pull request desfaz tudo
 6. WHEN a volta de cada ambiente recomeça THEN SHALL não haver degrau nem silêncio; cada volta tem até 40 s e os arquivos somam até 2 MB
 7. WHEN um arquivo de som entra THEN as fontes SHALL estar em `CREDITS.md`, todas CC0
 
+8. WHEN alguém está em Porto Candeia, Cais Velho, Farol ou Vazante THEN SHALL tocar só a vila e o mar
+
 ## Out of scope
 
 | Excluded | Why |
@@ -87,5 +89,9 @@ None - reverter o pull request desfaz tudo
 | Assumption | Chosen default | Rationale | Confirmed? |
 | --- | --- | --- | --- |
 | fontes de mata e brejo | trocadas: vento de Thimras, mata de TinyWorlds, grilos de syncopika e sapos de EZduzziteh, no lugar do pacote publicado por yorgen | a gravação de mata dele é de maciej janasik (radio aporee), marcada "Public Domain Mark" e não CC0, e a de grilos e sapos não tem autor; o Design Doc manda trocar o que não se confirma | n |
-| até onde um ambiente novo vaza | 6 quadrados além da região dele | troca gradual sem mudar o meio das regiões que já soavam | n |
+| até onde um ambiente novo vaza | 6 quadrados além da região dele, nunca para dentro de Porto Candeia, Cais Velho, Farol ou Vazante, onde entra do lado de fora ao longo de 5 quadrados | o Design Doc diz que essas quatro soam "como hoje" | n |
 | ambiente sob o limite de soma | reduzidos por igual | mantém a proporção entre eles | n |
+
+## Measured
+
+Som decodificado no Chromium a 48 kHz, um canal: ambientes 190 s, 36,5 MB; efeitos 25 s, 4,8 MB. Total 41 MB. Arquivos: 1,7 MB.

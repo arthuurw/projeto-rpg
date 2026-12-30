@@ -217,6 +217,12 @@ const SEA_REACH = 12;
 const TOWN_REACH = 9;
 /** Tiles beyond its region at which the background of a wild place is no longer heard. */
 const WILD_REACH = 6;
+/** The regions that sound as the sea and the town make them: no wild background reaches into them. */
+const SETTLED: ReadonlySet<string> = new Set(['porto_candeia', 'cais_velho', 'farol', 'vazante']);
+/** Tiles outside them over which the wild backgrounds come in. */
+const WAY_OUT = 5;
+/** As far as a place inside a tile may be from its middle. */
+const WITHIN_TILE = Math.SQRT1_2;
 /** Where all add up: never more than twice one of them alone (where the sea meets the town). */
 const MOST = 2;
 
@@ -244,12 +250,15 @@ export class Backgrounds {
     coast: [],
   };
 
+  private readonly settled: Tiles = [];
+
   constructor(map: WorldMap) {
     for (let y = 0; y < map.size; y++) {
       for (let x = 0; x < map.size; x++) {
         const region = map.regionAt(x, y).id;
         if (region === 'porto_candeia') this.tiles.town.push({ x, y });
         const wild = WILD[region as keyof typeof WILD];
+        if (SETTLED.has(region) && map.isWalkable(x, y)) this.settled.push({ x, y });
         // Only where one walks: the coast is also all the water around.
         if (wild && map.isWalkable(x, y)) this.tiles[wild].push({ x, y });
         if (map.terrainAt(x, y) !== 'water') continue;
@@ -265,18 +274,21 @@ export class Backgrounds {
   }
 
   at(x: number, y: number): Surroundings {
-    const near = (tiles: Tiles, beside: number, reach: number) => {
+    const distanceTo = (tiles: Tiles) => {
       let nearest = Number.POSITIVE_INFINITY;
       for (const tile of tiles) nearest = Math.min(nearest, (tile.x - x) ** 2 + (tile.y - y) ** 2);
-      return Math.min(1, Math.max(0, 1 - (Math.sqrt(nearest) - beside) / reach)) ** 1.5;
+      return Math.sqrt(nearest);
     };
+    const near = (tiles: Tiles, beside: number, reach: number) =>
+      Math.min(1, Math.max(0, 1 - (distanceTo(tiles) - beside) / reach)) ** 1.5;
+    const outside = Math.min(1, Math.max(0, (distanceTo(this.settled) - WITHIN_TILE) / WAY_OUT));
     const { sea, town, mine, marsh, coast } = this.tiles;
     const levels = {
       sea: near(sea, BESIDE, SEA_REACH),
       town: near(town, BESIDE, TOWN_REACH),
-      mine: near(mine, 0, WILD_REACH),
-      marsh: near(marsh, 0, WILD_REACH),
-      coast: near(coast, 0, WILD_REACH),
+      mine: Math.min(near(mine, 0, WILD_REACH), outside),
+      marsh: Math.min(near(marsh, 0, WILD_REACH), outside),
+      coast: Math.min(near(coast, 0, WILD_REACH), outside),
     };
     const sum = Object.values(levels).reduce((all, level) => all + level, 0);
     if (sum > MOST)

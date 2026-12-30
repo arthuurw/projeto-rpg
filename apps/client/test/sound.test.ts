@@ -359,6 +359,14 @@ describe('backgrounds', () => {
     expect(backgrounds.at(45, 45)).toMatchObject({ town: 1, mine: 0, marsh: 0, coast: 0 });
   });
 
+  it('leave the town, the pier, the lighthouse and the ebb as the sea and the town make them', () => {
+    const settled = ['porto_candeia', 'cais_velho', 'farol', 'vazante'];
+    for (let y = 0; y < worldMap.size; y++)
+      for (let x = 0; x < worldMap.size; x++)
+        if (worldMap.isWalkable(x, y) && settled.includes(worldMap.regionAt(x, y).id))
+          expect(backgrounds.at(x, y)).toMatchObject({ mine: 0, marsh: 0, coast: 0 });
+  });
+
   it('leave no tile where one walks in silence, and never add up to more than two', () => {
     const silent: string[] = [];
     let most = 0;
