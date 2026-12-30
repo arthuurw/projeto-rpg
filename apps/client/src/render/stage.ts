@@ -182,6 +182,11 @@ export class Stage {
     this.renderer.setAnimationLoop(() => this.frame());
   }
 
+  /** How the camera is turned around the player, in radians; 0 with north up. */
+  get yaw(): number {
+    return this.orbit.yaw;
+  }
+
   /** Where a tile is on the page, for tests to click on. */
   screenOf({ x, y }: Tile): { x: number; y: number } {
     // Of a tile at sea, what one sees is the water.

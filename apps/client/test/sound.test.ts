@@ -14,6 +14,7 @@ import {
   SIGNALS,
   SILENCE,
   type Sound,
+  sideOf,
   volumeAt,
   WORK,
 } from '../src/sound/rules.ts';
@@ -263,6 +264,44 @@ describe('what happens to the player', () => {
     });
     expect(ears.listen(state, 0.05)).toEqual([]);
     expect(heard({ you })).toEqual([]);
+  });
+});
+
+describe('sides', () => {
+  const mining = (dx: number, dy: number, yaw: number) => {
+    enter(45, 50, person('ana', 45 + dx, 50 + dy, { doing: 'mining' }));
+    return ears.listen(state, 1, yaw).find(({ sound }) => sound === 'mining')?.pan ?? Number.NaN;
+  };
+
+  it('are those of the screen, however the camera is turned', () => {
+    // North up: east is right. Then from each of the other three sides.
+    expect(mining(8, 0, 0)).toBeCloseTo(0.35);
+    expect(mining(-8, 0, 0)).toBeCloseTo(-0.35);
+    expect(mining(8, 0, Math.PI)).toBeCloseTo(-0.35);
+    expect(mining(0, 8, Math.PI / 2)).toBeCloseTo(-0.35);
+    expect(mining(0, 8, -Math.PI / 2)).toBeCloseTo(0.35);
+    // Straight up or down the screen is in the middle.
+    expect(mining(0, 8, 0)).toBeCloseTo(0);
+  });
+
+  it('never leave an ear out', () => {
+    expect(sideOf(EARSHOT, 0, 0)).toBeCloseTo(0.7);
+    expect(sideOf(-100, 0, 0)).toBeCloseTo(-0.7);
+    for (let yaw = 0; yaw < 7; yaw += 0.1) expect(Math.abs(sideOf(30, -30, yaw))).toBeLessThanOrEqual(0.7);
+  });
+
+  it('are the middle for what happens to the player', () => {
+    enter(45, 50, monster('m', 49, 50));
+    const blow = (by: string, target: string, damage: number) => {
+      tell({ hits: [{ by, target, damage, health: 5, max: 6 }] });
+      return ears.listen(state, 0.05, 0).map(({ sound, pan = 0 }) => [sound, Math.sign(pan)]);
+    };
+    expect(blow('m', 'me', 2)).toEqual([['hurt', 0]]);
+    expect(blow('m', 'me', 0)).toEqual([['miss', 0]]);
+    expect(blow('me', 'm', 2)).toEqual([['punch', 1]]);
+    expect(blow('me', 'm', 0)).toEqual([['miss', 1]]);
+    tell({ you: { inventory: [] } });
+    for (const { pan = 0 } of ears.listen(state, 0.05, 0)) expect(pan).toBe(0);
   });
 });
 

@@ -277,7 +277,7 @@ async function play(): Promise<void> {
   // Only then the server is called: it does not wait long for a page that opens a connection and says nothing.
   await stage.drawn();
   if (leaving.signal.aborted) return stage.stop();
-  const sound = new SoundControl(state, text, leaving.signal);
+  const sound = new SoundControl(state, () => stage.yaw, text, leaving.signal);
   const orders = start(stage, state, sound);
   // Lets the browser tests click on a tile, cross the map and look at what the page knows.
   if (debugging) {

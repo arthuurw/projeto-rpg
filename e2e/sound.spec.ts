@@ -14,6 +14,7 @@ test.afterEach(async ({ page }) => {
 interface Heard {
   state: string;
   played: Record<string, number>;
+  sides: Record<string, number>;
   sea: number;
   town: number;
   coast: number;
@@ -149,4 +150,22 @@ test('what happens to the player is heard: somebody speaking, and dying', async 
     state.apply({ type: 'tick', tick: state.tick, enter: [], move: [], leave: [], you });
   });
   await expect.poll(async () => (await heard(page)).played.death ?? 0).toBe(1);
+});
+
+test('what is to the right on the screen is heard to the right', async ({ page }) => {
+  await enterAsNewcomer(page, game.url);
+  await comeBack(page);
+  await step(page);
+  await expect.poll(async () => (await heard(page)).state).toBe('running');
+  // Someone at work some tiles east, as the server would tell of them.
+  const across = await page.evaluate(() => {
+    const { state, screenOf } = Reflect.get(window, 'rpg');
+    const { x, y } = state.self;
+    const look = { weapon: null, shield: null, head: null, body: null, appearance: null, doing: 'mining' };
+    const enter = [{ id: 'far', kind: 'player', name: 'Longe', x: x + 8, y, look }];
+    state.apply({ type: 'tick', tick: state.tick, enter, move: [], leave: [] });
+    return screenOf({ x: x + 8, y }).x - screenOf({ x, y }).x;
+  });
+  expect(across).toBeGreaterThan(0);
+  await expect.poll(async () => (await heard(page)).sides.mining ?? 0).toBeGreaterThan(0.2);
 });
