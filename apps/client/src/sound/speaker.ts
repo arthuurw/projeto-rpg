@@ -16,7 +16,14 @@ const SLACK = 0.06;
 /** Plays what it is told. Before the first click or key of the page it asks for nothing and makes no sound. */
 export class Speaker {
   /** What was played since the page was opened, for tests to look at. */
-  readonly info = { state: 'off', playing: 0, played: {} as Partial<Record<Sound, number>>, ...SILENCE };
+  readonly info = {
+    state: 'off',
+    playing: 0,
+    played: {} as Partial<Record<Sound, number>>,
+    /** The side each sound was last played on. */
+    sides: {} as Partial<Record<Sound, number>>,
+    ...SILENCE,
+  };
   private readonly voices = new Voices();
   /** Which recording of each effect played last. */
   private readonly last: Partial<Record<Sound, number>> = {};
@@ -42,7 +49,7 @@ export class Speaker {
     if (this.context) this.master?.gain.setTargetAtTime(this.loudness, this.context.currentTime, GLIDE);
   }
 
-  play({ sound, volume, distance, rate, after = 0 }: Cue): void {
+  play({ sound, volume, distance, rate, after = 0, pan = 0 }: Cue): void {
     const { context, master, effects } = this;
     const takes = places.effects[sound];
     const chosen = nextTake(takes.length, this.last[sound], Math.random());
@@ -55,10 +62,17 @@ export class Speaker {
       source.buffer = effects;
       // Never quite the same twice.
       source.playbackRate.value = rate * (0.95 + Math.random() * 0.1);
-      gain.gain.value = volume;
-      source.connect(gain).connect(master);
+      // A browser without sides plays everything in the middle.
+      const panner = pan !== 0 && context.createStereoPanner ? context.createStereoPanner() : null;
+      // The panner shares one channel between two at constant power: this keeps the middle as loud as before.
+      gain.gain.value = panner ? volume * Math.SQRT2 : volume;
+      if (panner) {
+        panner.pan.value = pan;
+        source.connect(gain).connect(panner).connect(master);
+      } else source.connect(gain).connect(master);
       source.onended = () => {
         gain.disconnect();
+        panner?.disconnect();
         ended();
       };
       source.start(context.currentTime + after, take.at, take.seconds + SLACK);
@@ -67,6 +81,7 @@ export class Speaker {
     if (!isPlayed) return;
     this.last[sound] = chosen;
     this.info.played[sound] = (this.info.played[sound] ?? 0) + 1;
+    this.info.sides[sound] = pan;
   }
 
   /** To be called every frame, with how loud each background is where the player stands. */

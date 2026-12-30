@@ -45,12 +45,25 @@ export interface Cue {
   rate: number;
   /** Seconds to wait before it starts. */
   after?: number;
+  /** From -1, all left, to 1, all right; without it, in the middle. */
+  pan?: number;
 }
 
 /** Tiles from which nothing is heard; people farther than this are out of sight as well. */
 export const EARSHOT = 16;
 /** Up to this many tiles it is as loud as if it were here. */
 const CLOSE = 1.5;
+/** As far to one side as anything goes, so that no ear is ever left out (D19). */
+const WIDEST = 0.7;
+
+/**
+ * Which side of the screen something is on, as the camera is turned (`yaw`, 0 with north up): from
+ * `-WIDEST` to `WIDEST`, growing with how far across the screen it is.
+ */
+export function sideOf(dx: number, dy: number, yaw: number): number {
+  const across = dx * Math.cos(yaw) - dy * Math.sin(yaw);
+  return WIDEST * Math.min(1, Math.max(-1, across / EARSHOT));
+}
 /** Tiles between two steps, of someone running. */
 const STRIDE = 1;
 /** A jump longer than this is not a walk: they woke up in town, or the page was away. */
@@ -125,16 +138,17 @@ export class Ears {
     for (const { id, motion } of state.entities.values()) if (motion.moving) this.late.add(id);
   }
 
-  listen(state: WorldState, elapsed: number): Cue[] {
+  listen(state: WorldState, elapsed: number, yaw = 0): Cue[] {
     this.clock += elapsed;
     const noises = state.noises.splice(0);
     const { self } = state;
     if (!self) return [];
     const cues: Cue[] = [];
-    const hear = (sound: Sound, at: { x: number; y: number }, volume: number, rate = 1) => {
-      const distance = Math.hypot(at.x - self.motion.x, at.y - self.motion.y);
+    const hear = (sound: Sound, at: { x: number; y: number }, volume: number, rate = 1, own = false) => {
+      const [dx, dy] = [at.x - self.motion.x, at.y - self.motion.y];
+      const distance = Math.hypot(dx, dy);
       const heard = volume * volumeAt(distance);
-      if (heard > 0) cues.push({ sound, volume: heard, distance, rate });
+      if (heard > 0) cues.push({ sound, volume: heard, distance, rate, pan: own ? 0 : sideOf(dx, dy, yaw) });
     };
     for (const noise of noises) {
       if (noise.kind === 'blow') {
@@ -142,8 +156,9 @@ export class Ears {
         // Whoever fell may have woken up in town already, and it is still on them that the blow fell.
         const at = struck?.id === self.id ? self.motion : (struck?.motion ?? striker?.motion);
         if (!at) continue;
-        if (damage === 0) hear('miss', at, 0.5);
-        else if (struck?.id === self.id) hear('hurt', at, 0.9);
+        // What falls on the player is heard in the middle.
+        if (damage === 0) hear('miss', at, 0.5, 1, struck?.id === self.id);
+        else if (struck?.id === self.id) hear('hurt', at, 0.9, 1, true);
         else hear(striker?.look.weapon ? 'cut' : 'punch', at, 0.9);
         if (health === 0 && struck?.monster) hear('fall', at, 0.8);
         continue;

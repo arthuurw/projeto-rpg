@@ -14,10 +14,13 @@ export class SoundControl {
   private readonly ears = new Ears(worldMap);
   private readonly backgrounds = new Backgrounds(worldMap);
   private readonly state: WorldState;
+  private readonly yaw: () => number;
   private last = performance.now();
 
-  constructor(state: WorldState, text: (key: TextKey) => string, leaving: AbortSignal) {
+  /** `yaw` says how the camera is turned, which is what left and right follow. */
+  constructor(state: WorldState, yaw: () => number, text: (key: TextKey) => string, leaving: AbortSignal) {
     this.state = state;
+    this.yaw = yaw;
     const mute = document.getElementById('mute') as HTMLButtonElement;
     const volume = document.getElementById('volume') as HTMLInputElement;
     mute.ariaLabel = text('sound.mute');
@@ -64,7 +67,7 @@ export class SoundControl {
   /** To be called every frame. */
   refresh(): void {
     const now = performance.now();
-    const cues = this.ears.listen(this.state, (now - this.last) / 1000);
+    const cues = this.ears.listen(this.state, (now - this.last) / 1000, this.yaw());
     this.last = now;
     // The closest first: they are the ones to be heard if there are not enough voices.
     for (const cue of cues.sort((a, b) => a.distance - b.distance)) this.speaker.play(cue);
